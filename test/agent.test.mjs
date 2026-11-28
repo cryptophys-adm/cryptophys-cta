@@ -186,7 +186,9 @@ test("AG6 the model router: the key, the switch, the daily cap, Reflection's ref
   assert.equal(answer.last.url, "https://api.reflection.ai/openai/v1/chat/completions");
   assert.equal(answer.last.init.headers.authorization, "Bearer rk-test");
   assert.deepEqual([sent.model, sent.reasoning_effort, sent.max_completion_tokens], ["Beam-1.0-501B-A23B", "low", 2000]);
-  assert.deepEqual(ok.s.calls[0], { purpose: "audit_summary", model: "Beam-1.0-501B-A23B", status: "ok", retention: "zero", tokens_in: 1000, tokens_out: 500, cost_usd: 0.001 });
+  const { ms, ...call } = ok.s.calls[0];
+  assert.ok(Number.isInteger(ms) && ms >= 0, "each call's duration in milliseconds");
+  assert.deepEqual(call, { purpose: "audit_summary", model: "Beam-1.0-501B-A23B", status: "ok", retention: "zero", tokens_in: 1000, tokens_out: 500, cost_usd: 0.001 });
   assert.ok(!JSON.stringify(ok.s.calls).includes("Fine") && !JSON.stringify(ok.s.calls).includes("hi"), "the log keeps no text");
   const off = store(); off.s.settings.agent_model = { enabled: false, reason: "turned off in the studio" };
   assert.equal((await askModel(env, off, { purpose: "t", messages: msgs, fetcher: () => { throw new Error("no call"); } })).skipped, "off");
@@ -731,4 +733,35 @@ test("AG20 Command's CTA Beam row is the switch: read at most once a minute, fai
   assert.equal(await reportPaidSign({ AGENTS: kp }, store(), "http_402", t0), true);
   assert.deepEqual(kp.calls, [{ agent: "cta-model-router", capability: "model_router.report_paid", input: { signal: "http_402" } }]);
   assert.equal(await reportPaidSign({}, store(), "http_402", t0), false, "no binding: not reported (the studio's switch then goes off)");
+});
+
+test("AG16 every model call: one telemetry line with counts and times only, and its duration in model_calls (orchestrator 2026-11-28)", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { recordModelCall, recentModelCalls, ensureDesk } = await import("../src/desk.mjs");
+  // an older Desk: model_calls without the ms column gets it once, its rows kept
+  const db = new DatabaseSync(":memory:");
+  const sql = { exec: (q, ...b) => { const st = db.prepare(q); const isRead = /^\s*(SELECT|PRAGMA)/i.test(q); const r = isRead ? st.all(...b) : (st.run(...b), []); return { toArray: () => r }; } };
+  db.exec("CREATE TABLE model_calls (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, purpose TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL, tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, retention TEXT, detail TEXT)");
+  db.exec("INSERT INTO model_calls (at, purpose, model, status) VALUES ('2026-11-27T00:00:00.000Z', 'reply:threads', 'm', 'ok')");
+  ensureDesk(sql); ensureDesk(sql);
+  recordModelCall(sql, { purpose: "write:threads", model: "m", status: "ok", tokens_in: 10, tokens_out: 5, ms: 1234 }, { now: Date.parse("2026-11-28T00:00:00Z") });
+  assert.deepEqual(recentModelCalls(sql, { limit: 5 }).map((r) => [r.purpose, r.ms]), [["write:threads", 1234], ["reply:threads", null]]);
+  // the line: purpose, status, ms, tokens, retention; never the prompt or the answer
+  const lines = [], log = console.log;
+  console.log = (...a) => { if (a[0] === "cta_model_call") lines.push(JSON.parse(a[1])); else log(...a); };
+  try {
+    const kernel = { syscall: async () => ({ outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } }) };
+    const saved = {}, calls = [];
+    const store = { setting: async (k) => (saved[k] ? { value: saved[k] } : null), saveSetting: async (i) => { saved[i.key] = i.value; }, record: async (c) => { calls.push(c); return true; }, spendSince: async () => ({ calls: 0, tokens_in: 0, tokens_out: 0, cost_usd: 0 }) };
+    const r = await askModel({ REFLECTION_API_KEY: "rk-test", AGENTS: kernel }, store, { purpose: "reply:threads", messages: [{ role: "user", content: "secret question" }],
+      fetcher: async () => Response.json({ choices: [{ message: { content: "secret answer" } }], usage: { prompt_tokens: 300, completion_tokens: 60 } }, { headers: { "reflection-data-retention": "zero" } }) });
+    assert.equal(r.ok, true);
+    await askModel({ REFLECTION_API_KEY: "rk-test", AGENTS: kernel }, store, { purpose: "reply:threads", messages: [], fetcher: async () => Response.json({ error: { code: "rate_limited" } }, { status: 429 }) });
+  } finally { console.log = log; }
+  assert.equal(lines.length, 2);
+  const [{ ms, ...first }, second] = lines;
+  assert.ok(Number.isInteger(ms) && ms >= 0);
+  assert.deepEqual(first, { purpose: "reply:threads", status: "ok", tokens_in: 300, tokens_out: 60, retention: "zero" });
+  assert.equal(second.status, "http_429");
+  assert.ok(!JSON.stringify(lines).includes("secret"), "no text in the line");
 });

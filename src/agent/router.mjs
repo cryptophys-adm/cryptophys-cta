@@ -138,13 +138,21 @@ export async function askModel(env, store, { purpose, messages, maxTokens = 2000
   if (Number.isFinite(waitUntil) && now < waitUntil) return { ok: false, skipped: "rate", until: wait.value.until };
   const command = await kernelSwitch(env, store, now);
   if (!command.on) return { ok: false, skipped: "command_off", reason: command.reason };
-  const log = (c) => store.record({ purpose, model: cfg.model, ...c }).catch(() => false);
+  // Each call: a row in the Desk's model_calls and one telemetry line, counts and times only, never its text
+  // (cta_model_call; orchestrator 2026-11-28, so Beam's results can be read from telemetry).
+  let started = null;
+  const log = (c) => {
+    const ms = started == null ? null : Math.max(0, Date.now() - started);
+    console.log("cta_model_call", JSON.stringify({ purpose, status: c.status, ms, tokens_in: c.tokens_in ?? 0, tokens_out: c.tokens_out ?? 0, retention: c.retention ?? null }));
+    return store.record({ purpose, model: cfg.model, ms, ...c }).catch(() => false);
+  };
   // Free only: the model goes off with the reason (the studio shows it) and one log line; callers fall back.
   const turnOff = async (reason) => {
     await store.saveSetting({ key: "agent_model", value: { enabled: false, reason }, actor: "cta-agent" }).catch(() => null);
     console.log("cta_model_off", JSON.stringify({ purpose, reason }));
   };
   let res;
+  started = Date.now();
   try {
     res = await fetcher(`${cfg.base}/chat/completions`, {
       method: "POST",

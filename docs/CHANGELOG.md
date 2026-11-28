@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 (each model call in telemetry, with its duration)
+- feat(router): every Beam call now writes one telemetry line, `cta_model_call` {purpose, status, ms, tokens_in, tokens_out, retention}. It carries counts and times only, never the prompt or the answer. Beam's results can then be read from telemetry, not only from the studio's Agent page (Orchestrator, 28 Nov, after the owner's "check hasil kerja beam di cta").
+- feat(desk): `model_calls` gets the column `ms`, each call's duration, and the Agent page's latest calls show it.
+  - An existing Desk gets the column once (`ensureDesk`: a probe SELECT, then `ALTER TABLE ... ADD COLUMN`). Its rows are kept, with `ms` null.
+- Tests: AG16, and AG6 now checks the duration.
+
 ## 2026-11-28 (the running commit in /health, CtaHealth and the DNA)
 - feat(version): desired_version, option B, organ side (Orchestrator, 28 Nov).
   - The new binding `CF_VERSION_METADATA` reads back the deploy's `--tag <commit12>`.
