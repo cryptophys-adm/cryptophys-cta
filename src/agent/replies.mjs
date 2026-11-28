@@ -137,6 +137,9 @@ export function replyMode(env, setting, now = Date.now()) {
   return { mode: "live", ...base };
 }
 
+/** The channel says the post no longer exists (deleted): Meta's 400 with code 100, or its "does not exist" text. */
+export const postGone = (e) => Number(e?.status) === 400 && (Number(e?.code) === 100 || /does not exist/i.test(String(e?.message ?? "")));
+
 /** An author's id for the caps, without keeping more than needed: a SHA-256 of the channel and the username. */
 export async function authorKey(channel, username) {
   const data = new TextEncoder().encode(`${channel}:${String(username ?? "").toLowerCase()}`);
@@ -158,7 +161,13 @@ export async function runReplies(channel, mode, deps, { now = Date.now() } = {})
   };
   for (const post of deps.posts) {
     let replies = [];
-    try { replies = await deps.fetchReplies(post.remote_id); } catch (e) { out.error = String(e?.message ?? e).slice(0, 160); break; }
+    // A post deleted on the channel (Threads 400, code 100 "does not exist") is skipped and the rest are read; any
+    // other error (the token, a rate limit) stops the run as before. Before 2026-11-28 one deleted post stopped every run.
+    try { replies = await deps.fetchReplies(post.remote_id); }
+    catch (e) {
+      if (postGone(e)) { skip("post_gone"); (out.gone ??= []).push(String(post.remote_id)); continue; }
+      out.error = String(e?.message ?? e).slice(0, 160); break;
+    }
     for (const r of replies) {
       if (r.own) continue;
       if (await deps.seen(r.id)) continue;
