@@ -18,7 +18,7 @@ import { lintPost, textFor } from "../src/agent/lint.mjs";
 import { CHANNELS } from "../src/channels.mjs";
 import { askModel, modelConfig, costOf, wibDayStartIso, MODEL_DEFAULTS, AGENT_SECRETS, MODEL_STOPS, RATE_KEY, rateUntil, KERNEL_KEY, reportPaidSign } from "../src/agent/router.mjs";
 import { weeklySummary, summaryOk, summaryKey } from "../src/agent/weekly.mjs";
-import { triage, checkReply, shapeAnswer, replyMode, runReplies, roomReply, roomOf, ROOM_MAX_AGE_MIN, MARKET_REPLY, DISCLAIMER, REPLY_CHANNELS, REPLY_CAPS, DRY_RUN_HOURS } from "../src/agent/replies.mjs";
+import { triage, checkReply, shapeAnswer, replyMode, runReplies, postGone, roomReply, roomOf, ROOM_MAX_AGE_MIN, MARKET_REPLY, DISCLAIMER, REPLY_CHANNELS, REPLY_CAPS, DRY_RUN_HOURS } from "../src/agent/replies.mjs";
 import { autoAt, dueNow, AUTO_WINDOW_MINUTES } from "../src/agent/auto-approve.mjs";
 import { AUTO_KINDS, AUTO_DEFAULTS, normalizeSettings } from "../src/settings.mjs";
 import { chartOf } from "../src/card.mjs";
@@ -311,6 +311,25 @@ test("AG9 Replies: the triage, the fixed market answer, the reply checks, the dr
     { id: "1", text: "should I buy now?", username: "a" }, { id: "2", text: "how do you pick the zones on the chart?", username: "b" },
     { id: "3", text: "🔥", username: "c" }, { id: "4", text: "and how often do you post these?", username: "b" }, { id: "5", text: "mine", username: "us", own: true }
   ];
+  // a post deleted on Threads is skipped and the other posts are still read (2026-11-27: one deleted post stopped every run)
+  {
+    const gone = Object.assign(new Error("400 Unsupported get request. Object with ID '17962433250012216' does not exist"), { status: 400, code: 100 });
+    const log = [];
+    const out = await runReplies("threads", { mode: "dry_run" }, {
+      posts: [{ id: "gone", remote_id: "17962433250012216", text: "x" }, { id: "d2", remote_id: "222", text: "y" }],
+      fetchReplies: async (m) => { if (m === "17962433250012216") throw gone; return [{ id: "9", text: "🔥", username: "z" }]; },
+      seen: async () => false, answeredInThread: async () => false, sentSince: async () => 0, record: async (r) => { log.push(r); },
+      ask: async () => ({ ok: false, skipped: "off" }), send: async () => ({ remote_id: "r" })
+    }, { now: T0 });
+    assert.deepEqual([out.read, out.skipped.post_gone, out.error], [1, 1, undefined], JSON.stringify(out));
+    assert.equal(postGone(Object.assign(new Error("401 Invalid OAuth access token"), { status: 401, code: 190 })), false, "a token error still stops the run");
+    const stopped = await runReplies("threads", { mode: "dry_run" }, {
+      posts: [{ id: "a", remote_id: "1", text: "x" }, { id: "b", remote_id: "2", text: "y" }],
+      fetchReplies: async () => { throw Object.assign(new Error("401 Invalid OAuth access token"), { status: 401, code: 190 }); },
+      seen: async () => false, answeredInThread: async () => false, sentSince: async () => 0, record: async () => {}, ask: async () => ({ ok: false }), send: async () => ({})
+    }, { now: T0 });
+    assert.match(stopped.error, /^401/);
+  }
   const dry = await run("dry_run", R);
   assert.equal(dry.sends.length, 0, "the dry run sends nothing");
   assert.deepEqual(dry.log.map((r) => [r.reply_id, r.bucket, r.status]), [["1", "market", "dry_run"], ["2", "question", "dry_run"], ["3", "support", "no_answer"], ["4", "question", "capped_person"]], "our own reply skipped; 1 per person per thread");

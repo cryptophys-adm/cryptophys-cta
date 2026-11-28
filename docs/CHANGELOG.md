@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 (Replies read past a deleted post)
+- fix(replies): a post deleted on Threads no longer stops the Replies run. The read gets Meta's 400 with code 100 ("does not exist"). That post is now skipped and counted as `post_gone`, and the other posts are read.
+  - Any other read error, such as a token or rate error, still stops the run.
+  - Since 27 Nov 08:30Z, every run had failed on the deleted 0.00-projection post (`Object with ID '17962433250012216' does not exist`), so no reply under any other post had been read.
+  - Found while checking Beam's results for the owner (telemetry `cta_agent_replies`). Test in `test/agent.test.mjs`.
+
 ## 2026-11-28 (the running commit in /health, CtaHealth and the DNA)
 - feat(version): desired_version, option B, organ side (Orchestrator, 28 Nov).
   - The new binding `CF_VERSION_METADATA` reads back the deploy's `--tag <commit12>`.
