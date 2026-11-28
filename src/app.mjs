@@ -1349,6 +1349,9 @@ export async function agentWeekly(env, { now = Date.now(), fetcher } = {}) {
  * the last REPLY_WINDOW_DAYS, answered within the caps. The first run starts the dry run (DRY_RUN_HOURS); a live answer
  * goes out only on a channel that publishes (PUBLISH_CHANNELS).
  */
+/** The studio setting of the posts a reply channel says no longer exist ("<channel>:<remote id>", the newest kept). */
+export const REPLIES_GONE_KEY = "agent_replies_gone";
+const REPLIES_GONE_MAX = 200;
 export async function agentReplies(env, { now = Date.now(), fetcher, sleep } = {}) {
   const d = desk(env);
   const setting = (await d.studioSetting("agent_replies"))?.value ?? null;
@@ -1360,11 +1363,14 @@ export async function agentReplies(env, { now = Date.now(), fetcher, sleep } = {
     mode = replyMode(env, value, now);
   }
   const out = {};
+  // Posts the channel says no longer exist (deleted there): remembered, never read again, and logged once per post id.
+  const goneRow = (await d.studioSetting(REPLIES_GONE_KEY))?.value ?? null;
+  const gone = new Set(Array.isArray(goneRow?.ids) ? goneRow.ids.map(String) : []);
   for (const channel of REPLY_CHANNELS) {
     if (mode.mode === "live" && !publishChannels(env).includes(channel)) { out[channel] = { status: "channel_not_publishing" }; continue; }
     const account = await accountFor(env, channel, { now, ...(fetcher ? { fetcher } : {}) }).catch(() => null);
     if (!account?.access_token) { out[channel] = { status: "account_not_configured" }; continue; }
-    const recent = (await d.publishedSince(new Date(now - REPLY_WINDOW_DAYS * 86_400_000).toISOString(), 50)).filter((p) => p.channel === channel && /^\d+$/.test(String(p.remote_id ?? "")));
+    const recent = (await d.publishedSince(new Date(now - REPLY_WINDOW_DAYS * 86_400_000).toISOString(), 50)).filter((p) => p.channel === channel && /^\d+$/.test(String(p.remote_id ?? "")) && !gone.has(`${channel}:${p.remote_id}`));
     const posts = [];
     for (const p of recent) posts.push({ id: p.id, remote_id: String(p.remote_id), text: (await d.get(p.id))?.text ?? "" });
     const store = modelStore(env, now);
@@ -1378,6 +1384,15 @@ export async function agentReplies(env, { now = Date.now(), fetcher, sleep } = {
       room: async (source) => (typeof env.PROJECTION?.warroom === "function" ? env.PROJECTION.warroom({ source }) : null),
       send: (text, replyToId) => publishThreadsReply({ account, text, replyToId, ...f, ...(sleep ? { sleep } : {}) })
     }, { now });
+    for (const remote of out[channel].gone ?? []) {
+      const key = `${channel}:${remote}`;
+      if (gone.has(key)) continue;
+      gone.add(key);
+      console.log("cta_replies_post_gone", JSON.stringify({ channel, remote_id: remote, post_id: recent.find((p) => String(p.remote_id) === remote)?.id ?? null }));
+    }
+  }
+  if (gone.size !== (Array.isArray(goneRow?.ids) ? goneRow.ids.length : 0)) {
+    await d.saveStudioSetting({ key: REPLIES_GONE_KEY, value: { at: new Date(now).toISOString(), ids: [...gone].slice(-REPLIES_GONE_MAX) }, actor: "cta-agent" }, now);
   }
   return { status: mode.mode, channels: out };
 }
