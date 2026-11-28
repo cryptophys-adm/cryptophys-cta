@@ -165,7 +165,7 @@ export async function runReplies(channel, mode, deps, { now = Date.now() } = {})
     // other error (the token, a rate limit) stops the run as before. Before 2026-11-28 one deleted post stopped every run.
     try { replies = await deps.fetchReplies(post.remote_id); }
     catch (e) {
-      if (postGone(e)) { skip("post_gone"); continue; }
+      if (postGone(e)) { skip("post_gone"); (out.gone ??= []).push(String(post.remote_id)); continue; }
       out.error = String(e?.message ?? e).slice(0, 160); break;
     }
     for (const r of replies) {

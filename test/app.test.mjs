@@ -947,6 +947,38 @@ test("the agent's Replies end to end (owner 2026-11-25): the first run starts a 
   assert.equal((await agentReplies({ ...e, AGENT_REPLIES: "off" }, { now: later, fetcher: f2 })).status, "off", "the var stops it too");
 });
 
+test("Replies past a deleted post (2026-11-28): skipped, the others read, logged once per post id, never fetched again", async () => {
+  resetKeyCacheForTests();
+  const { env: e, d } = env({ AGENT_REPLIES: "on", CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77" });
+  const T0 = Date.parse("2026-11-28T06:00:00Z");
+  // the deleted post is the newest, so it is read first: before the fix it stopped the run before the other
+  for (const [id, remote, at] of [["gone1", "17962433250012216", T0 - 1_800_000], ["live1", "888", T0 - 3_600_000]]) {
+    addDrafts(d.sql, [{ id, channel: "threads", kind: "custom", text: "Education · XAUUSD\n\nGold held its range.\n\nNot financial advice.", status: "pending" }], { now: at - 7_200_000 });
+    decideDraft(d.sql, { id, decision: "approve", actor: "owner" }, { now: at - 7_100_000 });
+    recordPublish(d.sql, { id, remoteId: remote }, { now: at });
+  }
+  const asked = [];
+  const fetcher = async (url) => {
+    const u = String(url);
+    if (u.includes("/me?")) return Response.json({ id: "77" });
+    if (u.includes("/17962433250012216/replies")) { asked.push("gone"); return Response.json({ error: { message: "Unsupported get request. Object with ID '17962433250012216' does not exist", code: 100 } }, { status: 400 }); }
+    if (u.includes("/888/replies")) { asked.push("live"); return Response.json({ data: [{ id: "601", text: "🔥", username: "carol" }] }); }
+    throw new Error(`unexpected ${u}`);
+  };
+  const logged = [], log = console.log;
+  console.log = (...a) => { if (a[0] === "cta_replies_post_gone") logged.push(JSON.parse(a[1])); else log(...a); };
+  try {
+    const first = await agentReplies(e, { now: T0, fetcher });
+    assert.deepEqual([first.channels.threads.read, first.channels.threads.skipped.post_gone, first.channels.threads.error], [1, 1, undefined], JSON.stringify(first));
+    const second = await agentReplies(e, { now: T0 + 15 * 60_000, fetcher });
+    assert.equal(second.channels.threads.error, undefined);
+    assert.equal(second.channels.threads.skipped.post_gone, undefined, "remembered: not read again");
+  } finally { console.log = log; }
+  assert.deepEqual(asked, ["gone", "live", "live"], "the deleted post is asked for once");
+  assert.deepEqual(logged, [{ channel: "threads", remote_id: "17962433250012216", post_id: "gone1" }], "logged once per post id");
+  assert.deepEqual(studioSetting(d.sql, "agent_replies_gone").value.ids, ["threads:17962433250012216"]);
+});
+
 test("auto-approve end to end (owner 2026-11-25): a Threads pattern draft goes out by itself 15 minutes after it is ready; an edited one waits", async () => {
   resetKeyCacheForTests();
   const { env: e, d } = env({ CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads,telegram", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77", TELEGRAM_BOT_TOKEN: "B", TELEGRAM_CHAT_ID: "@c" });
