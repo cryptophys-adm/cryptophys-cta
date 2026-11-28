@@ -81,7 +81,20 @@ const rows = (sql, q, ...b) => sql.exec(q, ...b).toArray();
 const clip = (v, n) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n) : "");
 const iso = (ms) => new Date(ms).toISOString();
 
-export function ensureDesk(sql) { for (const q of DESK_SCHEMA) sql.exec(q); }
+const migrated = new WeakSet();
+/**
+ * The schema, then the columns added after a table was first made (once per SQL handle; a column that is already
+ * there is left as it is): model_calls.ms, each call's duration (orchestrator 2026-11-28).
+ */
+export function ensureDesk(sql) {
+  for (const q of DESK_SCHEMA) sql.exec(q);
+  if (migrated.has(sql)) return;
+  // A probe rather than PRAGMA: a SELECT of the column fails only when it is not there yet.
+  let has = true;
+  try { sql.exec("SELECT ms FROM model_calls LIMIT 0").toArray(); } catch { has = false; }
+  if (!has) sql.exec("ALTER TABLE model_calls ADD COLUMN ms INTEGER");
+  migrated.add(sql);
+}
 
 /** Kinds whose text is the analysis itself, price levels included (the guardian's allowLevels). */
 export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap"]);
@@ -803,9 +816,9 @@ export function credsStatus(sql) {
 export function recordModelCall(sql, c, { now = Date.now() } = {}) {
   ensureDesk(sql);
   const n = (v) => Math.max(0, Math.round(Number(v) || 0));
-  sql.exec("INSERT INTO model_calls (at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  sql.exec("INSERT INTO model_calls (at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     iso(now), clip(c?.purpose, 40) || "unknown", clip(c?.model, 80) || "unknown", clip(c?.status, 40) || "unknown", n(c?.tokens_in), n(c?.tokens_out),
-    Math.max(0, Number(c?.cost_usd) || 0), clip(c?.retention ?? "", 20) || null, clip(c?.detail ?? "", 200) || null);
+    Math.max(0, Number(c?.cost_usd) || 0), clip(c?.retention ?? "", 20) || null, clip(c?.detail ?? "", 200) || null, Number.isFinite(Number(c?.ms)) && c?.ms != null ? n(c.ms) : null);
   return true;
 }
 /** The calls and their cost since `sinceIso`. */
@@ -817,7 +830,7 @@ export function modelSpendSince(sql, sinceIso) {
 /** The latest model calls, newest first. */
 export function recentModelCalls(sql, { limit = 20 } = {}) {
   ensureDesk(sql);
-  return rows(sql, "SELECT at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail FROM model_calls ORDER BY id DESC LIMIT ?", Math.min(100, Math.max(1, Number(limit) || 20)));
+  return rows(sql, "SELECT at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail, ms FROM model_calls ORDER BY id DESC LIMIT ?", Math.min(100, Math.max(1, Number(limit) || 20)));
 }
 
 // ---- The CTA agent's Replies (src/agent/replies.mjs) ----

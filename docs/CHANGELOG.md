@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 (each model call in telemetry, with its duration)
+- feat(router): every Beam call now writes one telemetry line, `cta_model_call` {purpose, status, ms, tokens_in, tokens_out, retention}. It carries counts and times only, never the prompt or the answer. Beam's results can then be read from telemetry, not only from the studio's Agent page (Orchestrator, 28 Nov, after the owner's "check hasil kerja beam di cta").
+- feat(desk): `model_calls` gets the column `ms`, each call's duration, and the Agent page's latest calls show it.
+  - An existing Desk gets the column once (`ensureDesk`: a probe SELECT, then `ALTER TABLE ... ADD COLUMN`). Its rows are kept, with `ms` null.
+- Tests: AG16, and AG6 now checks the duration.
+
 ## 2026-11-28 (Replies read past a deleted post)
 - fix(replies): a post deleted on Threads no longer stops the Replies run. The read gets Meta's 400 with code 100 ("does not exist"). That post is now skipped and counted as `post_gone`, and the other posts are read.
   - The post is remembered in studio setting `agent_replies_gone` and never read again. It is logged once per post id as `cta_replies_post_gone` {channel, remote_id, post_id}.
