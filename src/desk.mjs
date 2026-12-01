@@ -9,7 +9,7 @@
 // Each change is an event with who and why. An approval runs the guardian again on the stored text.
 import { checkContentDraft, levelFailures } from "./guardian.mjs";
 import { initialStatus, mediaStatusOf } from "./channels.mjs";
-import { chartsOfId, patternOfId, patternLookbackMs } from "./analysis-drafts.mjs";
+import { chartsOfId, patternOfId, patternLookbackMs, DAILY_MAX_EXEMPT_PREFIXES } from "./analysis-drafts.mjs";
 
 export const DESK_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS drafts (
@@ -468,10 +468,15 @@ export function saveChannelSettings(sql, { channel, settings, actor }, { now = D
   event(sql, { at: iso(now), id: `settings:${channel}`, action: "settings_saved", actor: clip(actor, 200) || "unknown", detail: data.slice(0, 2000) });
   return { ok: true, channel, settings, updated_at: iso(now) };
 }
-/** How many drafts each channel got since `sinceIso` (every kind): the daily maximum's count. */
+/**
+ * How many drafts each channel got since `sinceIso` (every kind): the daily maximum's count. The M15 pattern posts
+ * (`DAILY_MAX_EXEMPT_PREFIXES`, owner 2026-12-01) are not counted: they are outside the maximum.
+ */
 export function channelCountsSince(sql, sinceIso) {
   ensureDesk(sql);
-  return Object.fromEntries(rows(sql, "SELECT channel, COUNT(*) AS n FROM drafts WHERE created_at >= ? GROUP BY channel", sinceIso).map((r) => [r.channel, Number(r.n)]));
+  const ex = DAILY_MAX_EXEMPT_PREFIXES.map(() => " AND NOT (id >= ? AND id < ?)").join("");
+  const binds = DAILY_MAX_EXEMPT_PREFIXES.flatMap((p) => [p, p + "\uffff"]);
+  return Object.fromEntries(rows(sql, `SELECT channel, COUNT(*) AS n FROM drafts WHERE created_at >= ?${ex} GROUP BY channel`, sinceIso, ...binds).map((r) => [r.channel, Number(r.n)]));
 }
 
 // ---- Content management (owner 2026-11-16: "content management"): the library, edits, copies, the calendar, media ----

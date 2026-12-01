@@ -87,6 +87,37 @@ test("the desk stores one row per channel, with who changed it; counts every kin
   assert.equal(recheck(draft("x", "pattern")).pass, true);
 });
 
+test("M15 pattern posts are outside the channel's daily maximum (owner 2026-12-01, option a); everything else keeps the 32", () => {
+  const sql = sqlite();
+  const at = Date.parse("2026-12-01T05:00:00Z"), since = "2026-11-30T17:00:00.000Z";
+  // 32 drafts that count (maps, recaps, H1 patterns, an M15 invalidation) and 5 M15 pattern posts that do not
+  const counted = [];
+  for (let i = 0; i < 28; i++) counted.push({ ...draft("telegram", "key_levels", i), id: `levels:H1:2026120${i % 10}T0${i % 10}0000Z:telegram:${i}` });
+  counted.push({ ...draft("telegram", "pattern_recap", 1), id: "precap:20261201T04:telegram" });
+  counted.push({ ...draft("telegram", "pattern", 1), id: "pattern:H1:wedge_rising:confirmed:3713:3657:telegram" });
+  counted.push({ ...draft("telegram", "pattern", 2), id: "pattern:H4:double_top_adam_adam:confirmed:3705:3616:telegram" });
+  counted.push({ ...draft("telegram", "pattern_invalidated", 1), id: "pinvalid:M15:triangle_descending:3675:3669:telegram" });
+  const m15 = [0, 1, 2, 3, 4].map((i) => ({ ...draft("telegram", "pattern", 10 + i), id: `pattern:M15:wedge_rising:confirmed:${3650 + i}:3640:telegram` }));
+  addDrafts(sql, [...counted, ...m15], { now: at });
+  const today = channelCountsSince(sql, since);
+  assert.deepEqual(today, { telegram: 32 }, "the M15 pattern posts are not counted");
+  const s = effectiveSettings({ telegram: { max_per_day: 32, kinds: KINDS } });
+  const dropped = [];
+  const fresh = [
+    { ...draft("telegram", "pattern", 20), id: "pattern:M15:broadening_wedge_ascending:confirmed:3681:3659:telegram" },
+    { ...draft("telegram", "key_levels", 40), id: "levels:H1:20261201T050000Z:telegram" },
+    { ...draft("telegram", "pattern", 21), id: "pattern:H1:broadening_wedge_descending:confirmed:3643:3570:telegram" },
+    { ...draft("telegram", "pattern_invalidated", 2), id: "pinvalid:M15:wedge_rising:3650:3640:telegram" },
+    { ...draft("telegram", "pattern", 22), id: "pattern:M15:wedge_rising:confirmed:3675:3662:telegram" }
+  ];
+  const out = applySettings(fresh, s, { today, dropped });
+  assert.deepEqual(out.map((d) => d.id), ["pattern:M15:broadening_wedge_ascending:confirmed:3681:3659:telegram", "pattern:M15:wedge_rising:confirmed:3675:3662:telegram"], "the M15 pattern posts still go out at 32");
+  assert.deepEqual(dropped.map((d) => [d.id.split(":").slice(0, 2).join(":"), d.reason, d.max]), [["levels:H1", "max_per_day", 32], ["pattern:H1", "max_per_day", 32], ["pinvalid:M15", "max_per_day", 32]], "the 33rd counted draft is dropped, an M15 invalidation included");
+  // under the cap an M15 pattern post still uses no room: 31 counted + 1 M15 + 1 map both fit
+  const room = applySettings([fresh[0], fresh[1]], s, { today: { telegram: 31 } });
+  assert.deepEqual(room.map((d) => d.id), [fresh[0].id, fresh[1].id]);
+});
+
 test("the Channels page: editable settings, saved through the studio API; no token in the markup, no inline script", () => {
   const html = readFileSync(new URL("../public/studio/index.html", import.meta.url), "utf8");
   const js = readFileSync(new URL("../public/studio/studio.js", import.meta.url), "utf8");
