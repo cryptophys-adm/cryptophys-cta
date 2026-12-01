@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-01 (M15 pattern posts outside the daily maximum)
+- feat(settings): a confirmed M15 pattern post is no longer counted against the channel's daily maximum (`max_per_day`, at most 32), and it is never dropped by it. The owner chose option (a) on 1 Dec ("sesuai rekomendasimu", relayed by the Orchestrator).
+  - Telemetry showed 24 drafts dropped as `max_per_day` on 30 Nov and 1 Dec, M15 pattern posts among them, once Telegram and Threads reached 32 at about 12:18Z each day.
+  - Changed: `outsideDailyMax` in `applySettings`, and `channelCountsSince` (`DAILY_MAX_EXEMPT_PREFIXES`, `pattern:M15:`).
+  - The 32 still applies to everything else: maps, recaps, H1/H4/D1 patterns, and every invalidated post, M15 included.
+  - The M15 guards stay the same:
+    - the seen set;
+    - one post per pattern and overlapping band (`patternDrafted`);
+    - one post per chart and breakout band (`sameBand`, `bandDrafted`);
+    - the 4-hour cooldown per chart, name and status (`PATTERN_COOLDOWN_MS`);
+    - the fresh-breakout rule (2 bars);
+    - `projection_reached`;
+    - the guardian, with the projection rechecked at publish;
+    - the 2-hour expiry;
+    - Threads' posting slots.
+  - Test in `test/settings.test.mjs`.
+
 ## 2026-11-28 (each model call in telemetry, with its duration)
 - feat(router): every Beam call now writes one telemetry line, `cta_model_call` {purpose, status, ms, tokens_in, tokens_out, retention}. It carries counts and times only, never the prompt or the answer. Beam's results can then be read from telemetry, not only from the studio's Agent page (Orchestrator, 28 Nov, after the owner's "check hasil kerja beam di cta").
 - feat(desk): `model_calls` gets the column `ms`, each call's duration, and the Agent page's latest calls show it.

@@ -223,6 +223,14 @@ export function postablePatterns(analysis) {
 }
 /** The charts whose confirmed patterns have no daily cap (owner 2026-11-27: "Tanpa batas khusus"): each new one is posted. */
 export const UNCAPPED_PATTERN_CHARTS = Object.freeze(["M15"]);
+/**
+ * Whether a draft is outside the channel's daily maximum (`max_per_day`) too: a confirmed pattern post of an uncapped
+ * chart (owner 2026-12-01, "sesuai rekomendasimu", option (a): the M15 pattern posts are truly "Tanpa batas khusus").
+ * Its invalidated post, the recap, the maps and the other charts' patterns still count against the 32.
+ */
+export const outsideDailyMax = (d) => d?.kind === "pattern" && UNCAPPED_PATTERN_CHARTS.some((c) => String(d?.id ?? "").startsWith(`pattern:${c}:`));
+/** The id prefixes `outsideDailyMax` leaves out of the channel's daily count (the Desk's `channelCountsSince`). */
+export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze(UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`));
 export const patternKey = (p) => `${p.chart}:${p.pattern}:${p.status}:${Math.round(p.upper)}:${Math.round(p.lower)}`;
 
 /**

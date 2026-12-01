@@ -7,14 +7,14 @@
 //   format       text | image | video: only the formats the channel's publisher can post today (FORMATS); the others
 //                are listed as planned (PLANNED_FORMATS) and refused until their publisher is built
 //   kinds        which drafts the channel gets: key-level map, chart pattern, daily recap
-//   max_per_day  at most this many drafts a day for the channel (all kinds)
+//   max_per_day  at most this many drafts a day for the channel (all kinds but the M15 pattern posts: outsideDailyMax)
 //   schedule     posting slots: days of the week and times in WIB (UTC+7). The per-channel scheduler
 //                (src/scheduler.mjs) publishes the channel's oldest approved post at each slot; no slots: at approval
 //   hashtags     the hashtag line of the channel's drafts (only #words; the guardian checks the draft again)
 // Never a token or account id: accounts are Worker secrets set through the platform, shown only as connected or not.
 import { CHANNELS, CHANNEL_SPECS, HASHTAGS, initialStatus } from "./channels.mjs";
 import { CHART_CREDIT } from "./drafts.mjs";
-import { kindFamily, TEXT_ONLY_KINDS } from "./analysis-drafts.mjs";
+import { kindFamily, TEXT_ONLY_KINDS, outsideDailyMax } from "./analysis-drafts.mjs";
 
 export const KINDS = Object.freeze(["key_levels", "pattern", "daily_recap"]);
 export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap" });
@@ -145,7 +145,9 @@ export function applySettings(drafts, settings, { today = {}, recheck = null, dr
     if (!s || !s.enabled) { drop("channel_off"); continue; }
     // The pattern family (invalidated, hourly recap) follows the channel's Chart pattern kind (owner 2026-11-27).
     if (!s.kinds.includes(kindFamily(d.kind))) { drop("kind_off"); continue; }
-    if ((count[d.channel] ?? 0) >= s.max_per_day) { drop("max_per_day"); continue; }
+    // An M15 pattern post neither meets nor uses the daily maximum (outsideDailyMax, owner 2026-12-01).
+    const exempt = outsideDailyMax(d);
+    if (!exempt && (count[d.channel] ?? 0) >= s.max_per_day) { drop("max_per_day"); continue; }
     let draft = d;
     // A draft the guardian held is queued as it is (the studio shows why); only a passing draft gets the hashtags.
     const base = HASHTAGS[d.channel];
@@ -162,7 +164,7 @@ export function applySettings(drafts, settings, { today = {}, recheck = null, dr
     // The channel's format, chosen by a person before anything is drafted, scheduled or not; a text-only kind keeps
     // its text (owner 2026-11-27: "recap jadi tidak perlu gambar").
     if (!TEXT_ONLY_KINDS.includes(d.kind)) draft = withFormat(draft, s.format, { recheck });
-    count[d.channel] = (count[d.channel] ?? 0) + 1;
+    if (!exempt) count[d.channel] = (count[d.channel] ?? 0) + 1;
     out.push(draft);
   }
   return out;
