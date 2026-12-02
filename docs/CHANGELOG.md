@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-02 (Instagram: an EAA... token finds its account id)
+- feat(connect): the owner's "buatkan PR auto-detect ID Instagram". A Meta business token (EAA...) pasted without the Instagram account id now finds it.
+  - `instagramAccountOf` (`src/oauth.mjs`) reads `GET graph.facebook.com/v21.0/me/accounts?fields=name,instagram_business_account{id,username}`.
+    - It reads at most `IG_DISCOVERY_PAGES` pages, following Meta's own `paging.next` only.
+    - With exactly one linked Instagram professional account, that account is used.
+    - With none, more than one, or a refused call, it asks for the id and says where to find it (Business settings, Accounts, Instagram accounts). With several, it names them.
+  - An entered id is still checked against Meta, and it must be a number.
+  - The studio's label says the field is optional.
+  - Tests: one account found, none, two named, a refused call, paging, a malformed id.
+
 ## 2026-12-02 (E4: Instagram reels as MP4, no transcoding service)
 - feat(agent): the owner's "Siapkan jalur konversi MP4" (2026-12-02). Option (1): the browser itself records MP4/H.264, with no new vendor.
   - **Recorder** (`src/video.mjs`): `VIDEO_MIMES`/`pickMime`. An Instagram reel records MP4 (`video/mp4;codecs=avc1…`); YouTube and TikTok keep WebM. When the wanted format can't be recorded, the page fails rather than fall back.

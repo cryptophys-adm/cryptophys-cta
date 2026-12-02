@@ -135,7 +135,23 @@ test("Instagram with a Meta business token (EAA...): graph.facebook.com, the ent
   await publishingQuota({ channel: "instagram", account: biz, fetcher: q.fetcher });
   assert.equal(q.calls[0].url.split("?")[0], `${FACEBOOK_GRAPH_BASE}/17841466030747958/content_publishing_limit`);
   // The paste check: the account id is required with such a token, and read from graph.facebook.com.
-  await assert.rejects(identify("instagram", { access_token: "EAA-SECRET-TOKEN" }, { fetcher }), /needs the Instagram account id/);
+  // Left empty, the account id is found through the token's Facebook Pages (owner 2026-12-02: auto-detect).
+  const pages = (data, next = null) => async (url) => { seenPages.push(url); return new Response(JSON.stringify({ data, ...(next ? { paging: { next } } : {}) }), { status: 200 }); };
+  let seenPages = [];
+  const one = await identify("instagram", { access_token: "EAA-SECRET-TOKEN" }, { fetcher: pages([{ name: "Page A" }, { name: "Cryptophys", instagram_business_account: { id: "17841466030747958", username: "cryptophys.adm" } }]) });
+  assert.deepEqual(one, { id: "17841466030747958", name: "@cryptophys.adm" });
+  assert.match(seenPages[0], /^https:\/\/graph\.facebook\.com\/v21\.0\/me\/accounts\?/);
+  assert.match(decodeURIComponent(seenPages[0]), /fields=name,instagram_business_account\{id,username\}/);
+  await assert.rejects(identify("instagram", { access_token: "EAA-SECRET-TOKEN" }, { fetcher: pages([{ name: "Page A" }]) }), /reaches no Instagram account.*enter the Instagram account id/);
+  await assert.rejects(identify("instagram", { access_token: "EAA-SECRET-TOKEN" }, { fetcher: pages([{ instagram_business_account: { id: "1784100", username: "a" } }, { instagram_business_account: { id: "1784200", username: "b" } }]) }), /reaches 2 Instagram accounts \(@a, @b\): enter the id/);
+  await assert.rejects(identify("instagram", { access_token: "EAA-SECRET-TOKEN" }, { fetcher: async () => new Response(JSON.stringify({ error: { message: "missing permission" } }), { status: 403 }) }), /could not find the Instagram account.*enter the Instagram account id/);
+  // Paging: the next page is read (Meta's own host only), the same account once.
+  seenPages = [];
+  let n = 0;
+  const paged = async (url) => { seenPages.push(url); n += 1; return new Response(JSON.stringify(n === 1 ? { data: [{ name: "P1" }], paging: { next: "https://graph.facebook.com/v21.0/me/accounts?after=x" } } : { data: [{ instagram_business_account: { id: "1784300", username: "c" } }] }), { status: 200 }); };
+  assert.deepEqual(await identify("instagram", { access_token: "EAA-SECRET-TOKEN" }, { fetcher: paged }), { id: "1784300", name: "@c" });
+  assert.equal(seenPages.length, 2);
+  await assert.rejects(identify("instagram", { access_token: "EAA-SECRET-TOKEN", user_id: "abc" }, { fetcher }), /is a number/);
   const seen = [];
   const who = await identify("instagram", biz, { fetcher: async (url) => { seen.push(url.split("?")[0]); return new Response(JSON.stringify({ id: "17841466030747958", username: "cryptophys.adm" }), { status: 200 }); } });
   assert.deepEqual([seen, who], [[`${FACEBOOK_GRAPH_BASE}/17841466030747958`], { id: "17841466030747958", name: "@cryptophys.adm" }]);
