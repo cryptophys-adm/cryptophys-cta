@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fresh, freshValue } from "./fresh.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments } from "../src/app.mjs";
+import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, desk } from "../src/app.mjs";
 import { PATTERN_SEEN_KEY } from "../src/analysis-drafts.mjs";
 import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
@@ -1730,4 +1730,35 @@ test("cta-write's candidates carry a carousel's slides, so the guardian reads it
   addDrafts(sql, [{ id: "carousel:D1:20261203T000000Z:threads", kind: "carousel", channel: "threads", text: "Education · cards\n\nBody.\n\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.", status: "needs_image", slides }], { now });
   const [c] = writeCandidates(sql, { channel: "threads", kinds: ["carousel"], sinceIso: new Date(now - 3_600_000).toISOString() });
   assert.deepEqual(c.slides, slides);
+});
+
+test("E2b end to end: a carousel's slides reworded by Claude at drafting while cta-write is on for carousels; off, no call", async () => {
+  const { carouselDraft } = await import("../src/agent/carousel.mjs");
+  const { checkContentDraft } = await import("../src/guardian.mjs");
+  const CLOSE = "2026-12-01T22:00:00.000Z", at = Date.parse("2026-12-01T22:09:00Z");
+  const A = { price: 4118.4, closed: { D1: CLOSE }, zones_by_chart: { D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }] } };
+  const draft = () => carouselDraft(A, CLOSE, "threads", { check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now: at }) });
+  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
+  const { env: e, d } = env({ ANTHROPIC_API_KEY: "sk-test", AGENTS: kernel });
+  const calls = [];
+  const fetcher = async (u, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    const slides = JSON.parse(body.messages[0].content).slides.map((x) => (x.n === 1 ? { ...x, title: "Gold after the daily close" } : x));
+    return Response.json({ id: "m", type: "message", role: "assistant", model: "test-model", content: [{ type: "text", text: JSON.stringify({ slides }) }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 } });
+  };
+  saveStudioSetting(d.sql, { key: "agent_model_anthropic", value: { model: "test-model", models: { "test-model": { in: 4, out: 20, cache_write: 5, cache_read: 0.2 } } }, actor: "owner" });
+  const off = [draft()];
+  assert.deepEqual(await rewordCards(e, desk(e), off, { now: at, closed: CLOSE, fetcher }), []);
+  assert.equal(calls.length, 0, "cta-write off: no call");
+  saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true, kinds: ["carousel"] }, actor: "owner" }, { now: at });
+  const on = [draft()];
+  const r = await rewordCards(e, desk(e), on, { now: at, closed: CLOSE, fetcher });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].output_config.effort, "medium");
+  assert.equal(calls[0].output_config.format.type, "json_schema");
+  assert.deepEqual(r[0].written, [1]);
+  assert.equal(on[0].slides[0].title, "Gold after the daily close");
+  assert.equal(on[0].status, "needs_image");
 });

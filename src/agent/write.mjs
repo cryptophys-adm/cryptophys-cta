@@ -32,13 +32,15 @@ import { MODEL_STOPS } from "./router.mjs";
  * `about_lede_ok` only while the Worker's own /about carries it (orchestrator review of #85).
  */
 export const ABOUT_LEDE = "Every post starts as numbers from the Cryptophys system. Some are worded by a model from those numbers only, then checked by the same rules; a person approves each post or sets the rule that approves it.";
-export const WRITE_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "weekly_review", "carousel"]);
+export const WRITE_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "weekly_review", "carousel", "story"]);
+/** Kinds whose post text runWrite rewords; a story's text is its frames' titles, reworded with the frames (src/agent/reword.mjs). */
+export const TEXT_KINDS = Object.freeze(WRITE_KINDS.filter((k) => k !== "story"));
 /**
  * Kinds added after the owner's 2026-12-02 request ("semua content production dialihkan ke claude API router"): a stored
  * `agent_write` saved before `since` gets them, as its default would have; an approver who saves the setting after
  * that decides for themselves. The weekly review's posts and the carousel's caption (its slides are not reworded here).
  */
-export const WRITE_ADDED = Object.freeze({ weekly_review: "2026-12-02T05:29:00.000Z", carousel: "2026-12-02T05:29:00.000Z" });
+export const WRITE_ADDED = Object.freeze({ weekly_review: "2026-12-02T05:29:00.000Z", carousel: "2026-12-02T05:29:00.000Z", story: "2026-12-02T05:40:00.000Z" });
 /** Claude's answer as JSON (output_config.format): the reworded body, or skip. Beam answers in plain text. */
 export const WRITE_SCHEMA = Object.freeze({ type: "object", properties: { body: { type: "string" }, skip: { type: "boolean" } }, required: ["body", "skip"], additionalProperties: false });
 /** Copy is "medium" effort (orchestrator 2026-12-02: medium for captions and copy, high for scripts and beats). */
@@ -153,29 +155,42 @@ export function shapeWritten(text) {
  * Every guard of rule 4 on one written body. `check(draft)` is the guardian as the desk runs it ({ pass, failures }).
  * Returns { ok, text, failures: [names], hook }.
  */
-export function checkWritten({ draft, written, channel, check }) {
-  const parts = splitPost(draft.text);
+/**
+ * Rule 4's fact guards on one reworded text against its template text: the names of the failures, none when it holds
+ * the same facts (cta-write's post bodies, and E2b's slides, frames and reel lines).
+ */
+export function factFailures(template, written) {
   const failures = [];
-  const body = shapeWritten(written);
-  if (!body) return { ok: false, failures: ["skipped"] };
-  if (LINK.test(body)) failures.push("link");
-  if (MENTION.test(body)) failures.push("mention");
-  if (HASHTAG.test(body)) failures.push("hashtag");
+  const body = String(written ?? "");
+  // A link, mention or hashtag only where the template has the very same one (a story's closing frame names our site).
+  const all = (re, t) => (String(t).match(new RegExp(re.source, "gi")) ?? []).map((x) => x.trim().toLowerCase());
+  const extra = (re) => { const had = new Set(all(re, template)); return all(re, body).some((x) => !had.has(x)); };
+  if (extra(LINK)) failures.push("link");
+  if (extra(MENTION)) failures.push("mention");
+  if (extra(HASHTAG)) failures.push("hashtag");
   if (EMOJI.test(body)) failures.push("emoji");
-  const have = numbersOf(parts.body), got = numbersOf(body);
+  const have = numbersOf(template), got = numbersOf(body);
   if ([...got].some((n) => !have.has(n))) failures.push("number_added");
   if ([...have].some((n) => !got.has(n))) failures.push("number_dropped");
-  const tIn = factTokens(parts.body), tOut = factTokens(body);
+  const tIn = factTokens(template), tOut = factTokens(body);
   const nums = (t) => t.filter((x) => x.type === "number");
   if (nums(tIn).map((x) => x.value).join("|") !== nums(tOut).map((x) => x.value).join("|")) failures.push("number_order");
   const words = (t) => t.filter((x) => x.type !== "number").map((x) => x.value);
   if (multiset(words(tIn)) !== multiset(words(tOut))) failures.push("role_changed");
   const bound = (t) => nums(t).map((x) => `${x.value}@${x.role}@${x.chart}`).join("|");
   if (bound(tIn) !== bound(tOut)) failures.push("role_binding");
-  if (multiset(listOf(NEGATION, parts.body)) !== multiset(listOf(NEGATION, body))) failures.push("negation_changed");
-  if (multiset(listOf(OUTCOME, parts.body)) !== multiset(listOf(OUTCOME, body))) failures.push("outcome_changed");
-  const allowed = wordsOf(parts.body);
+  if (multiset(listOf(NEGATION, template)) !== multiset(listOf(NEGATION, body))) failures.push("negation_changed");
+  if (multiset(listOf(OUTCOME, template)) !== multiset(listOf(OUTCOME, body))) failures.push("outcome_changed");
+  const allowed = wordsOf(template);
   if ([...wordsOf(body)].some((w) => !allowed.has(w))) failures.push("forbidden_word");
+  return failures;
+}
+
+export function checkWritten({ draft, written, channel, check }) {
+  const parts = splitPost(draft.text);
+  const body = shapeWritten(written);
+  if (!body) return { ok: false, failures: ["skipped"] };
+  const failures = factFailures(parts.body, body);
   const text = humanize(joinPost({ ...parts, body })).text;
   const r = rulesOf(channel);
   if (r && postLength(textFor(channel, text), { emojiBytes: r.emoji_bytes }) > r.limit) failures.push("length");
