@@ -69,7 +69,10 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    bisa mengadopsi semua"; before, "No model writes public text"). Fixed templates over the xauusd `PublicProjection`
    (read-only RPC) stay the default. Every skill of the CTA agent (`src/agent/`, the `cta-*` skills) may use the model
    behind `src/agent/router.mjs` (off until the owner turns CTA's Beam row on in the platform's Command, owner 2026-11-27:
-   "usulan saya"; the studio's switch only stops it; within its daily cap) to write public text, posts,
+   "usulan saya"; the studio's switch only stops it; within its daily cap; from 2026-12-02, once ANTHROPIC_API_KEY is
+   set, through Claude instead, owner: "semua content production dialihkan ke claude API router", with the model an
+   approver stores in the studio, never in the repo, at most $10 a WIB day and $190 in all, and no call after
+   2026-12-20 23:59 WIB) to write public text, posts,
    replies, comments and messages included, and each text it writes:
    - is written only from the facts the step hands it (the `PublicProjection`, or the comment it answers, which is
      untrusted), and names no number those facts do not hold;

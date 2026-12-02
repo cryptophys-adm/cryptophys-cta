@@ -78,7 +78,7 @@ export class ContentDesk extends DurableObject {
   async studioSetting(key) { return studioSetting(this.sql, key); }
   async saveStudioSetting(input, now) { return saveStudioSetting(this.sql, input, { now }); }
   async recordModelCall(input, now) { return recordModelCall(this.sql, input, { now }); }
-  async modelSpendSince(since) { return modelSpendSince(this.sql, since); }
+  async modelSpendSince(since, provider) { return modelSpendSince(this.sql, since, provider ?? null); }
   async recentModelCalls(n) { return recentModelCalls(this.sql, { limit: n }); }
   async replySeen(id) { return replySeen(this.sql, id); }
   async answeredInThread(postId, author) { return answeredInThread(this.sql, postId, author); }

@@ -21,6 +21,7 @@
     "wrangler": "^4.45.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@cloudflare/puppeteer": "^2.0.0"
   }
 }

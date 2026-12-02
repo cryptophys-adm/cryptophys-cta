@@ -22,6 +22,7 @@ import { publishText } from "./agent/humanizer.mjs";
 import { auditChannel, planChannel } from "./agent/audit.mjs";
 import { AGENT_CHANNELS, agentChannels } from "./agent/rules.mjs";
 import { modelStatus, askModel } from "./agent/router.mjs";
+import { checkAnthropicSetting, ANTHROPIC_SETTING } from "./agent/anthropic.mjs";
 import { dueNow, autoAt, AUTO_ACTOR } from "./agent/auto-approve.mjs";
 import { runReplies, replyMode, REPLY_CHANNELS, REPLY_CAPS, REPLY_WINDOW_DAYS, KEEP_DAYS, DRY_RUN_HOURS } from "./agent/replies.mjs";
 import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
@@ -698,7 +699,7 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
 const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm)$/;
@@ -1073,6 +1074,17 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
         if (typeof r.body.enabled !== "boolean") return json({ error: "enabled must be true or false" }, 400);
         return rpc(() => desk(env).saveStudioSetting({ key: "agent_model", value: { enabled: r.body.enabled, reason: r.body.enabled ? null : "turned off in the studio" }, actor: identity.subject }, now ? now * 1000 : Date.now()), "model_switch_failed");
       }
+      // Claude's model and price table (src/agent/anthropic.mjs): an approver stores the allow-list with each model's
+      // prices and picks one; the repo never names a model. Checked here; a person only, never a service token.
+      if (route === "POST /api/studio/agent/anthropic") {
+        const r = await personJson(request, url, identity);
+        if (r.response) return r.response;
+        const denied = approverOnly(role);
+        if (denied) return denied;
+        const c = checkAnthropicSetting(r.body);
+        if (!c.ok) return json({ error: c.error }, 400);
+        return rpc(() => desk(env).saveStudioSetting({ key: ANTHROPIC_SETTING, value: c.value, actor: identity.subject }, now ? now * 1000 : Date.now()), "anthropic_setting_failed");
+      }
       // Growth (src/growth.mjs): A/B results, best posting times per channel, evergreen suggestions.
       if (route === "GET /api/studio/growth") {
         return rpc(async () => {
@@ -1403,7 +1415,7 @@ async function asset(env, request, url, rewrite, status) {
 /** The router's store on the Desk (src/agent/router.mjs): the switch, the call log and the spend. */
 export const modelStore = (env, now = Date.now()) => {
   const d = desk(env);
-  return { setting: (k) => d.studioSetting(k), saveSetting: (i) => d.saveStudioSetting(i, now), record: (c) => d.recordModelCall(c, now), spendSince: (s) => d.modelSpendSince(s), recent: (n) => d.recentModelCalls(n) };
+  return { setting: (k) => d.studioSetting(k), saveSetting: (i) => d.saveStudioSetting(i, now), record: (c) => d.recordModelCall(c, now), spendSince: (s, p) => d.modelSpendSince(s, p ?? null), recent: (n) => d.recentModelCalls(n) };
 };
 /**
  * cta-write (src/agent/write.mjs), at each scheduler run while it is on: rewords up to 3 fresh template drafts per
@@ -1430,7 +1442,7 @@ export async function agentWrite(env, { now = Date.now(), fetcher } = {}) {
 
 /** The Audit's weekly summary (src/agent/weekly.mjs), at the daily run: once a WIB week per channel the agent manages, only with the model's key. */
 export async function agentWeekly(env, { now = Date.now(), fetcher } = {}) {
-  if (!String(env?.REFLECTION_API_KEY ?? "").trim()) return { status: "no_key" };
+  if (!String(env?.REFLECTION_API_KEY ?? "").trim() && !String(env?.ANTHROPIC_API_KEY ?? "").trim()) return { status: "no_key" };
   const posts = await desk(env).measuredPosts();
   const out = {};
   for (const channel of AGENT_CHANNELS) out[channel] = await weeklySummary(env, modelStore(env, now), posts, { channel, now, ...(fetcher ? { fetcher } : {}) });

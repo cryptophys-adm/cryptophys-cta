@@ -21,12 +21,20 @@
 //     no reply.
 // Every call is logged (tokens, cost, status, retention), never its prompt or answer. Text it writes is shown only in
 // the studio until the owner's Replies PR says otherwise; it never states a price or a level it was not given.
-/** The router's Worker secret, set by the owner through the platform (organism.json `deploy.secrets_kept`). */
-export const AGENT_SECRETS = Object.freeze(["REFLECTION_API_KEY"]);
+//
+// Claude (owner 2026-12-02: "semua content production dialihkan ke claude API router"): once the Worker secret
+// ANTHROPIC_API_KEY is set, every call goes to the Anthropic Messages API instead (src/agent/anthropic.mjs): the model
+// and its prices from the studio setting `agent_model_anthropic`, the budget ($10 a WIB day, $190 in all, nothing after
+// 2026-12-20 23:59 WIB) checked before each call, and every skip or failure the caller's template, as with Beam.
+// Command's CTA row stays the switch: Claude is called only while its state is "on" and the global paid stop is not set
+// (orchestrator 2026-12-02: the owner's platform-wide kill switch for paid model spend); Beam's free_only mode is Beam's own.
+import { anthropicConfig, ANTHROPIC_SETTING, ANTHROPIC_EFFORTS, ANTHROPIC_MIN_TOKENS, ANTHROPIC_BUDGET, toMessages, sendAnthropic, worstCase, budgetAllows, anthropicCost, daysLeft } from "./anthropic.mjs";
+/** The router's Worker secrets, set by the owner (organism.json `deploy.secrets_kept`). */
+export const AGENT_SECRETS = Object.freeze(["REFLECTION_API_KEY", "ANTHROPIC_API_KEY"]);
 export const MODEL_DEFAULTS = Object.freeze({ base: "https://api.reflection.ai/openai/v1", model: "Beam-1.0-501B-A23B", daily_usd: 1, price_in: 0.4, price_out: 1.2,
   free_only: true, tokens_in_day: 1_000_000, tokens_out_day: 200_000, rpm: 20 });
 /** The skips that end a run quietly: the caller falls back (the template, or no reply) and tries again later. */
-export const MODEL_STOPS = Object.freeze(["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off"]);
+export const MODEL_STOPS = Object.freeze(["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired", "paid_stop"]);
 const BILLING = /billing|credit|payment|insufficient[_ ]?(funds|balance)|prepaid|paid[_ ]?plan|upgrade|subscription/i;
 /** A 429's wait when it names no daily limit and gives no Retry-After. */
 export const RATE_BACKOFF_MS = 60_000;
@@ -74,7 +82,7 @@ export async function kernelSwitch(env, store, now = Date.now()) {
       // global.paid_off is D1's 0 or 1 (platform engineer, 2026-11-27): on only with a global row that reads exactly 0.
       const clear = s.global != null && s.global.paid_off === 0;
       const on = s.state?.state === "on" && s.state?.mode === "free_only" && clear;
-      next = { on, state: s.state?.state ?? null, mode: s.state?.mode ?? null, paid_off: s.global?.paid_off === 1, reason: on ? null : s.global?.paid_off === 1 ? "paid_stop" : s.global == null ? "no_global_row" : "command_off" };
+      next = { on, state: s.state?.state ?? null, mode: s.state?.mode ?? null, paid_off: s.global?.paid_off === 1, clear, reason: on ? null : s.global?.paid_off === 1 ? "paid_stop" : s.global == null ? "no_global_row" : "command_off" };
     }
   } catch { next = { on: false, reason: "read_failed" }; }
   next = { at: new Date(now).toISOString(), ...next };
@@ -122,7 +130,71 @@ export const costOf = (cfg, tokensIn, tokensOut) => Math.round(((tokensIn * cfg.
  * One chat completion through the router. `store` holds the switch and the log: { setting(key), saveSetting(input),
  * record(call), spendSince(iso) }. Returns { ok: true, text, usage, cost_usd, retention } or { ok: false, skipped | error }.
  */
-export async function askModel(env, store, { purpose, messages, maxTokens = 2000, effort = "low", fetcher = (...a) => fetch(...a), now = Date.now(), timeoutMs = 30_000 }) {
+export async function askModel(env, store, opts) {
+  if (String(env?.ANTHROPIC_API_KEY ?? "").trim()) return askAnthropic(env, store, opts);
+  return askBeam(env, store, opts);
+}
+
+/**
+ * The Claude path (src/agent/anthropic.mjs). `effort` low to max (default medium), `schema` a JSON schema for the
+ * answer (then `json` is the parsed answer). Returns as askModel, plus `model`, the model that served the call.
+ */
+async function askAnthropic(env, store, { purpose, messages, maxTokens = 2000, effort = "medium", schema = null, fetcher, now = Date.now(), timeoutMs }) {
+  const cfg = anthropicConfig(env, (await store.setting(ANTHROPIC_SETTING).catch(() => null))?.value ?? null);
+  if (!cfg.model) return { ok: false, skipped: "no_model", reason: cfg.why };
+  const sw = await store.setting("agent_model").catch(() => null);
+  if (sw?.value?.enabled === false) return { ok: false, skipped: "off", reason: sw?.value?.reason ?? "turned off in the studio" };
+  const level = ANTHROPIC_EFFORTS.includes(effort) ? effort : "medium";
+  const max_tokens = Math.min(64_000, Math.max(Number(maxTokens) || 0, ANTHROPIC_MIN_TOKENS[level]));
+  const req = toMessages(messages);
+  if (req.error) return { ok: false, error: req.error };
+  const today = (await store.spendSince(wibDayStartIso(now), "anthropic")).cost_usd;
+  const total = (await store.spendSince(new Date(0).toISOString(), "anthropic")).cost_usd;
+  const worst = worstCase(cfg.models, req, max_tokens);
+  const budget = budgetAllows({ today, total, worst, now });
+  if (!budget.ok) return { ok: false, ...budget };
+  const minute = await store.spendSince(new Date(now - 60_000).toISOString(), "anthropic");
+  if (minute.calls >= MODEL_DEFAULTS.rpm) return { ok: false, skipped: "rpm", calls_last_minute: minute.calls };
+  const wait = await store.setting(RATE_KEY).catch(() => null);
+  const waitUntil = Date.parse(wait?.value?.until);
+  if (Number.isFinite(waitUntil) && now < waitUntil) return { ok: false, skipped: "rate", until: wait.value.until };
+  const command = await kernelSwitch(env, store, now);
+  if (command.state !== "on") return { ok: false, skipped: "command_off", reason: command.reason ?? "command_off" };
+  // The global paid stop (Command's platform-wide kill switch for paid model spend, orchestrator 2026-12-02) stops Claude
+  // too, and fails closed as Beam's does: only a global row whose paid_off reads exactly 0 lets the call through.
+  if (command.clear !== true) return { ok: false, skipped: "paid_stop", reason: command.paid_off === true ? "paid_stop" : "no_global_row" };
+  const started = Date.now();
+  const r = await sendAnthropic(env, { model: cfg.model, ...req, maxTokens: max_tokens, effort: level, schema, ...(fetcher ? { fetcher } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
+  const u = r.usage ?? {};
+  const cache = { cache_read: Number(u.cache_read_input_tokens) || 0, cache_write: Number(u.cache_creation_input_tokens) || 0 };
+  const tokens_in = (Number(u.input_tokens) || 0) + cache.cache_read + cache.cache_write, tokens_out = Number(u.output_tokens) || 0;
+  const cost_usd = r.usage ? anthropicCost(cfg.models, cfg.model, r.served, u) : 0;
+  const ms = Math.max(0, Date.now() - started);
+  // Counts and times only, never the prompt or the answer (cta_model_call), with the cache's reads and writes.
+  console.log("cta_model_call", JSON.stringify({ purpose, provider: "anthropic", status: r.status, ms, tokens_in, tokens_out, ...cache, cost_usd, fallback: r.served && r.served !== cfg.model ? true : undefined }));
+  await store.record({ purpose, provider: "anthropic", model: r.served ?? cfg.model, status: r.status, ms, tokens_in, tokens_out, cost_usd, detail: `cache_read ${cache.cache_read} cache_write ${cache.cache_write}${r.error ? ` ${r.error}` : ""}` }).catch(() => false);
+  if (r.status === "http_429") {
+    const until = new Date(rateUntil(r.said, r.retry_after, now)).toISOString();
+    await store.saveSetting({ key: RATE_KEY, value: { until, reason: "rate_limited" }, actor: "cta-agent" }).catch(() => null);
+    console.log("cta_model_rate", JSON.stringify({ purpose, until }));
+    return { ok: false, skipped: "rate", until };
+  }
+  // Out of credit: the model goes off here with the reason (the studio shows it); posts keep their templates.
+  if (/^http_4/.test(r.status) && BILLING.test(String(r.said ?? ""))) {
+    await store.saveSetting({ key: "agent_model", value: { enabled: false, reason: "Anthropic reported a billing or credit error: the model is off until an approver turns it on; posts keep their templates" }, actor: "cta-agent" }).catch(() => null);
+    console.log("cta_model_off", JSON.stringify({ purpose, reason: "anthropic_billing" }));
+    return { ok: false, skipped: "paid" };
+  }
+  if (r.status !== "ok") return { ok: false, error: `the model gave no answer: ${r.error ?? r.status}`, status: r.status };
+  let json;
+  if (schema) {
+    try { json = JSON.parse(r.text); } catch { return { ok: false, error: "the model's answer is not JSON" }; }
+  }
+  return { ok: true, text: r.text, ...(schema ? { json } : {}), usage: { tokens_in, tokens_out, ...cache }, cost_usd, model: r.served };
+}
+
+/** The Beam path (Reflection's OpenAI-compatible endpoint), as before Claude. */
+async function askBeam(env, store, { purpose, messages, maxTokens = 2000, effort = "low", fetcher = (...a) => fetch(...a), now = Date.now(), timeoutMs = 30_000 }) {
   const cfg = modelConfig(env);
   if (!cfg.has_key) return { ok: false, skipped: "no_key" };
   const sw = await store.setting("agent_model").catch(() => null);
@@ -215,6 +287,21 @@ export async function modelStatus(env, store, { now = Date.now() } = {}) {
     connected: typeof env?.AGENTS?.syscall === "function", command,
     switched_by: sw?.updated_by ?? null, switched_at: sw?.updated_at ?? null,
     cap_usd: cfg.daily_usd, free_only: cfg.free_only, caps: { tokens_in: cfg.tokens_in_day, tokens_out: cfg.tokens_out_day, rpm: cfg.rpm },
-    today: await store.spendSince(wibDayStartIso(now)), recent: await store.recent(10)
+    today: await store.spendSince(wibDayStartIso(now)), recent: await store.recent(10),
+    anthropic: await anthropicStatus(env, store, now)
+  };
+}
+
+/** Claude's state for the studio: the key, the model, the spend left today and in all, the days left. */
+export async function anthropicStatus(env, store, now = Date.now()) {
+  const cfg = anthropicConfig(env, (await store.setting(ANTHROPIC_SETTING).catch(() => null))?.value ?? null);
+  const today = await store.spendSince(wibDayStartIso(now), "anthropic");
+  const total = await store.spendSince(new Date(0).toISOString(), "anthropic");
+  const r2 = (n) => Math.round(n * 100) / 100;
+  return {
+    has_key: cfg.has_key, model: cfg.model, models: cfg.models ? Object.keys(cfg.models) : [], why: cfg.why,
+    active: cfg.has_key, expired: now > Date.parse(ANTHROPIC_BUDGET.until), until: ANTHROPIC_BUDGET.until, days_left: daysLeft(now),
+    today_usd: today.cost_usd, today_calls: today.calls, daily_cap_usd: ANTHROPIC_BUDGET.daily_usd, left_today_usd: r2(Math.max(0, ANTHROPIC_BUDGET.daily_usd - today.cost_usd)),
+    total_usd: total.cost_usd, total_calls: total.calls, total_cap_usd: ANTHROPIC_BUDGET.total_usd, left_total_usd: r2(Math.max(0, ANTHROPIC_BUDGET.total_usd - total.cost_usd))
   };
 }

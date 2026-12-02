@@ -102,6 +102,11 @@ export function ensureDesk(sql) {
   let slides = true;
   try { sql.exec("SELECT slides FROM drafts LIMIT 0").toArray(); } catch { slides = false; }
   if (!slides) sql.exec("ALTER TABLE drafts ADD COLUMN slides TEXT");
+  // model_calls.provider (owner 2026-12-02, Claude through the router): "anthropic" for the paid credit's calls, so its
+  // budget counts only them; Beam's rows from before have none.
+  let provider = true;
+  try { sql.exec("SELECT provider FROM model_calls LIMIT 0").toArray(); } catch { provider = false; }
+  if (!provider) sql.exec("ALTER TABLE model_calls ADD COLUMN provider TEXT");
   migrated.add(sql);
 }
 
@@ -878,15 +883,17 @@ export function credsStatus(sql) {
 export function recordModelCall(sql, c, { now = Date.now() } = {}) {
   ensureDesk(sql);
   const n = (v) => Math.max(0, Math.round(Number(v) || 0));
-  sql.exec("INSERT INTO model_calls (at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  sql.exec("INSERT INTO model_calls (at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail, ms, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     iso(now), clip(c?.purpose, 40) || "unknown", clip(c?.model, 80) || "unknown", clip(c?.status, 40) || "unknown", n(c?.tokens_in), n(c?.tokens_out),
-    Math.max(0, Number(c?.cost_usd) || 0), clip(c?.retention ?? "", 20) || null, clip(c?.detail ?? "", 200) || null, Number.isFinite(Number(c?.ms)) && c?.ms != null ? n(c.ms) : null);
+    Math.max(0, Number(c?.cost_usd) || 0), clip(c?.retention ?? "", 20) || null, clip(c?.detail ?? "", 200) || null, Number.isFinite(Number(c?.ms)) && c?.ms != null ? n(c.ms) : null,
+    clip(c?.provider ?? "", 20) || null);
   return true;
 }
-/** The calls and their cost since `sinceIso`. */
-export function modelSpendSince(sql, sinceIso) {
+/** The calls and their cost since `sinceIso`: every provider's, or one provider's (e.g. "anthropic"). */
+export function modelSpendSince(sql, sinceIso, provider = null) {
   ensureDesk(sql);
-  const r = rows(sql, "SELECT COUNT(*) AS calls, COALESCE(SUM(tokens_in), 0) AS tokens_in, COALESCE(SUM(tokens_out), 0) AS tokens_out, COALESCE(SUM(cost_usd), 0) AS cost_usd FROM model_calls WHERE at >= ?", String(sinceIso))[0];
+  const q = "SELECT COUNT(*) AS calls, COALESCE(SUM(tokens_in), 0) AS tokens_in, COALESCE(SUM(tokens_out), 0) AS tokens_out, COALESCE(SUM(cost_usd), 0) AS cost_usd FROM model_calls WHERE at >= ?";
+  const r = (provider ? rows(sql, `${q} AND provider = ?`, String(sinceIso), String(provider)) : rows(sql, q, String(sinceIso)))[0];
   return { calls: Number(r?.calls ?? 0), tokens_in: Number(r?.tokens_in ?? 0), tokens_out: Number(r?.tokens_out ?? 0), cost_usd: Math.round(Number(r?.cost_usd ?? 0) * 1e6) / 1e6 };
 }
 /** The latest model calls, newest first. */
@@ -928,9 +935,9 @@ export function recentReplies(sql, { limit = 30 } = {}) {
 /** Whether a post was commented on or decided once (never twice). */
 export function commentedPost(sql, postId) { ensureDesk(sql); return rows(sql, "SELECT 1 AS x FROM agent_comments WHERE post_id = ?", String(postId)).length > 0; }
 /** How many comments went out since `sinceIso` (the caps). */
-export function commentsSentSince(sql, sinceIso) { ensureDesk(sql); return Number(rows(sql, "SELECT COUNT(*) AS n FROM agent_comments WHERE status = 'sent' AND at >= ?", String(sinceIso))[0]?.n ?? 0); }
-/** Whether a comment went to this author (hash) since `sinceIso` (one per account per COMMENT_CAPS.per_account_days). */
-export function authorCommentedSince(sql, author, sinceIso) { ensureDesk(sql); return rows(sql, "SELECT 1 AS x FROM agent_comments WHERE status = 'sent' AND author = ? AND at >= ?", String(author), String(sinceIso)).length > 0; }
+export function commentsSentSince(sql, sinceIso) { ensureDesk(sql); return Number(rows(sql, "SELECT COUNT(*) AS n FROM agent_comments WHERE status IN ('sent', 'send_failed') AND at >= ?", String(sinceIso))[0]?.n ?? 0); }
+/** Whether a comment went (or may have gone: a failed send can still have posted) to this author (hash) since `sinceIso` (one per account per COMMENT_CAPS.per_account_days). */
+export function authorCommentedSince(sql, author, sinceIso) { ensureDesk(sql); return rows(sql, "SELECT 1 AS x FROM agent_comments WHERE status IN ('sent', 'send_failed') AND author = ? AND at >= ?", String(author), String(sinceIso)).length > 0; }
 export function recordComment(sql, r) {
   ensureDesk(sql);
   sql.exec("INSERT OR IGNORE INTO agent_comments (post_id, channel, author, comment, status, remote_id, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

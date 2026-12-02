@@ -1321,6 +1321,7 @@
     box.appendChild(head);
     box.appendChild(make("div", "meta", !m.connected ? "Beam for CTA is turned on and off on the platform's Cerebrum → Command page; this Worker is not connected to it yet, so the model stays off."
       : `Command (Cerebrum → Command, CTA row): ${m.command ? `${m.command.on ? "on" : `off (${m.command.reason ?? "off"})`}, read ${when(m.command.at)}` : "not read yet"}. The switch below only stops the model here.`));
+    renderClaude(box, m.anthropic, canEdit);
     box.appendChild(make("div", "meta", `Today (WIB): ${usd(m.today.cost_usd)} of ${usd(m.cap_usd, 2)} · ${m.today.calls} call(s) · ${m.today.tokens_in + m.today.tokens_out} tokens`));
     if (m.caps) box.appendChild(make("div", "meta", `${m.free_only ? "Free only: a payment request turns it off · " : ""}today ${m.today.tokens_in.toLocaleString("en-US")} of ${m.caps.tokens_in.toLocaleString("en-US")} input and ${m.today.tokens_out.toLocaleString("en-US")} of ${m.caps.tokens_out.toLocaleString("en-US")} output tokens · at most ${m.caps.rpm} calls a minute`));
     if (!m.has_key) box.appendChild(make("div", "meta", "The key (REFLECTION_API_KEY) is set as a Worker secret through the platform; until then the agent uses no model."));
@@ -1332,6 +1333,27 @@
       b.addEventListener("click", async () => { b.disabled = true; try { await call("/api/studio/agent/model", "POST", { enabled: !m.enabled }); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });
       box.appendChild(b);
     }
+  }
+  // Claude through the router (src/agent/anthropic.mjs, owner 2026-12-02): the key, the model an approver picked from its
+  // price table, the spend left today and in all, and the days left of the credit. Every skip keeps the template.
+  function renderClaude(box, a, canEdit) {
+    if (!a) return;
+    const on = a.has_key && a.model && !a.expired;
+    const head = make("div");
+    head.append(badge(on ? "green" : "", !a.has_key ? "No key" : a.expired ? "Credit ended" : a.model ? "Claude" : "No model"), " ", make("b", null, a.model ? `Claude: ${a.model}` : "Claude"));
+    box.appendChild(head);
+    box.appendChild(make("div", "meta", !a.has_key ? "The key (ANTHROPIC_API_KEY) is set by the owner as a Worker secret; until then the router stays as it is."
+      : `${a.expired ? "The credit has ended: posts use their templates." : `${a.days_left} day(s) left, until ${when(a.until)}.`} Left today (WIB): ${usd(a.left_today_usd, 2)} of ${usd(a.daily_cap_usd, 2)} · left in all: ${usd(a.left_total_usd, 2)} of ${usd(a.total_cap_usd, 2)} · ${a.total_calls} call(s) so far`));
+    if (a.why && a.has_key) box.appendChild(make("div", "meta warn", a.why));
+    if (!a.has_key || !canEdit) return;
+    const model = make("input"); model.placeholder = "model id"; model.value = a.model ?? "";
+    const prices = make("textarea"); prices.rows = 3; prices.placeholder = '{"<model id>": {"in": 0, "out": 0, "cache_write": 0, "cache_read": 0}} (dollars per million tokens)';
+    const b = make("button", "btn outline sm", "Save Claude's model and prices"); b.type = "button";
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { await call("/api/studio/agent/anthropic", "POST", { model: model.value.trim(), models: JSON.parse(prices.value || "{}") }); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; }
+    });
+    box.append(model, prices, b);
   }
   // The About page's gate (about_lede_ok): an approver confirms the owner's sentence about the model is live; the Worker
   // checks its own /about first (409 lede_not_live otherwise). Live replies and cta-write wait for it.
