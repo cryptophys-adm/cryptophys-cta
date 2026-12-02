@@ -2,10 +2,10 @@
 // run it under Node). src/index.mjs holds the Durable Object and the RPC entrypoints.
 import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
-import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, KIND_FAMILY, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
+import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, KIND_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
-import { publishTo, publishingQuota, refreshToken, tiktokAccessToken, googleAccessToken, REFRESH_AFTER_DAYS, isBusinessToken, threadsReplies, publishThreadsReply } from "./publishers.mjs";
+import { publishTo, publishingQuota, refreshToken, tiktokAccessToken, googleAccessToken, REFRESH_AFTER_DAYS, isBusinessToken, threadsReplies, publishThreadsReply, publishInstagramReel } from "./publishers.mjs";
 import { verifyAccessJwt } from "./access.mjs";
 import { brandOf, profileLinks, DEFAULT_BRAND } from "./brands.mjs";
 import { renderCard, renderVideo, renderCarousel, toBase64, fromBase64 } from "./render.mjs";
@@ -426,6 +426,13 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
       const x = storyDraft(analysis, analysis.closed.D1, m.channel, { mapText: m.text, check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now }) });
       return x && !knownStories.has(x.id) ? { ...x, overlay: m.overlay } : null;
     }).filter(Boolean);
+  // E4: the daily close's map on Instagram also goes out as a reel (an MP4 recorded from its card), once per close,
+  // approved by a person; only once the studio's reel check found Instagram takes the MP4 (agent_reel_check ok).
+  const reelOk = (await d.studioSetting(REEL_CHECK_KEY))?.value?.ok === true;
+  const knownReels = reelOk ? new Set(await d.idsWithPrefix("reel:")) : new Set();
+  const reels = !reelOk ? [] : maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && m.channel === "instagram" && analysis?.closed?.D1)
+    .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id));
+  stories.push(...reels);
   // E2b: Claude rewords the slides' and frames' words before their cards are rendered (src/agent/reword.mjs), while
   // cta-write is on for the kind; each slide that fails a guard keeps its template words.
   const cardsWritten = await rewordCards(env, d, [...carousels, ...stories], { now, closed: analysis?.closed?.D1 }).catch((e) => ({ error: String(e?.message ?? e).slice(0, 160) }));
@@ -507,7 +514,7 @@ export async function runSchedule(env, { now = Date.now(), fetcher } = {}) {
  * (the guardian again; an aged analysis draft expires), then published at once or left for the channel's next slot.
  */
 /** The auto-approve kinds with their family: Chart pattern brings the invalidated post and the hourly recap (owner 2026-11-27). */
-export const withFamily = (kinds) => [...new Set([...(kinds ?? []), ...Object.keys(KIND_FAMILY).filter((k) => (kinds ?? []).includes(KIND_FAMILY[k]))])];
+export const withFamily = (kinds) => [...new Set([...(kinds ?? []), ...Object.keys(KIND_FAMILY).filter((k) => !MANUAL_KINDS.includes(k) && (kinds ?? []).includes(KIND_FAMILY[k]))])];
 export async function autoApprove(env, settings, { now = Date.now(), fetcher } = {}) {
   const d = desk(env), out = [];
   for (const channel of publishChannels(env)) {
@@ -704,10 +711,12 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
-const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm)$/;
+const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm|mp4)$/;
+/** Each media file's extension by its content type (E4: an Instagram reel's MP4). */
+export const MEDIA_EXT = Object.freeze({ "image/jpeg": "jpg", "video/webm": "webm", "video/mp4": "mp4" });
 /** A published post's card as a path on this site, or null (a video, or no card). */
 export const cardPathOf = (imageUrl) => { const m = /\/media\/([0-9a-f]{32})\.jpg$/.exec(String(imageUrl ?? "")); return m ? `/media/${m[1]}.jpg` : null; };
 const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -740,11 +749,20 @@ export async function renderImages(env, { now = Date.now(), launch, limit = 3, r
       // writes the reel's hook and lines first while cta-write is on for the kind (src/agent/reword.mjs); the template's
       // words otherwise, or wherever a guard or the plan refuses them.
       const words = draft.status === "needs_video" ? await reelWords(env, draft, brand, { now, disclaimers }).catch(() => null) : null;
-      const video = draft.status === "needs_video" ? await renderMovie(draft, brand, { launch, disclaimers, ...(words ? { words } : {}) }) : null;
+      // E4: an Instagram reel is an MP4; when the browser cannot record one, the reel drafts stop (agent_reel_check off).
+      const format = draft.kind === "reel" ? "mp4" : "webm";
+      let video = null;
+      if (draft.status === "needs_video") {
+        try { video = await renderMovie(draft, brand, { launch, disclaimers, format, ...(words ? { words } : {}) }); }
+        catch (e) {
+          if (format === "mp4" && /not mp4|no codec/.test(String(e?.message ?? ""))) await d.saveStudioSetting({ key: REEL_CHECK_KEY, value: { ok: false, reason: `the renderer gave no mp4: ${String(e.message).slice(0, 120)}`, at: new Date(now).toISOString(), by: "content-engine" }, actor: "content-engine" }, now).catch(() => null);
+          throw e;
+        }
+      }
       const bytes = video ? video.bytes : await render(draft, brand, { launch, disclaimers });
       const mediaId = randomHex(16);
       const r = await d.attachImage({ id: draft.id, mediaId, data: toBase64(bytes), bytes: bytes.length, contentType: video ? video.mime : "image/jpeg",
-        imageUrl: `${originOf(env)}/media/${mediaId}.${video ? "webm" : "jpg"}`, delayHours: delayOf(env), ...(video && words ? { reelWords: words } : {}) }, now);
+        imageUrl: `${originOf(env)}/media/${mediaId}.${video ? MEDIA_EXT[video.mime] ?? "webm" : "jpg"}`, delayHours: delayOf(env), ...(video && words ? { reelWords: words } : {}) }, now);
       out.push({ id: draft.id, status: r.ok ? r.status : "error", ...(r.ok ? {} : { error: r.error }) });
     } catch (error) {
       const reason = String(error?.message ?? error).slice(0, 200);
@@ -776,10 +794,11 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
     const m = await desk(env).media(media[1]).catch(() => null);
     // Served while the post is going out too (status publishing, the claim of #93): Threads and Instagram fetch the
     // card during the publish call; without it they answered "400 An unknown error occurred" (2026-11-25 15:15, 16:10).
-    if (!m || !PUBLIC_MEDIA.includes(m.draft_status)) return json({ error: "not_found" }, 404);
+    // The studio's reel check (E4): its MP4 is served only while the check runs (Instagram fetches it), never after.
+    if (!m || !(PUBLIC_MEDIA.includes(m.draft_status) || (m.draft_status === "checking" && /^reelcheck:/.test(String(m.draft_id ?? ""))))) return json({ error: "not_found" }, 404);
     // A post the Archive leaves out (its text fails the guardian's level checks, owner 2026-11-27) is not served either.
     if (levelFailures(m.draft_text).length) return json({ error: "not_found" }, 404);
-    if ((media[2] === "webm") !== (m.content_type === "video/webm")) return json({ error: "not_found" }, 404);
+    if (MEDIA_EXT[m.content_type] !== media[2]) return json({ error: "not_found" }, 404);
     return image(m, "public, max-age=86400");
   }
   // A tracked link (src/marketing.mjs): count the click (link, channel, WIB day; nothing about the person) and send
@@ -991,7 +1010,8 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
           const at = now ? now * 1000 : Date.now();
           const asked = url.searchParams.get("channel");
           const channel = CHANNELS.includes(asked) ? asked : AGENT_CHANNELS[0];
-          const base = { channel, active: AGENT_CHANNELS.includes(channel), channels: agentChannels(), model: await modelStatus(env, modelStore(env, at), { now: at }), can_edit: role === "approver" };
+          const base = { channel, active: AGENT_CHANNELS.includes(channel), channels: agentChannels(), model: await modelStatus(env, modelStore(env, at), { now: at }), can_edit: role === "approver",
+            reel_check: (await desk(env).studioSetting(REEL_CHECK_KEY))?.value ?? null };
           // cta-trends and cta-comment (src/agent/trends.mjs, comment.mjs): the day's trends and the latest comments; their state.
           if (TRENDS_CHANNELS.includes(channel)) {
             const dd = desk(env);
@@ -1092,6 +1112,17 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
         const c = checkAnthropicSetting(r.body);
         if (!c.ok) return json({ error: c.error }, 400);
         return rpc(() => desk(env).saveStudioSetting({ key: ANTHROPIC_SETTING, value: c.value, actor: identity.subject }, now ? now * 1000 : Date.now()), "anthropic_setting_failed");
+      }
+      // E4, the reel check (approver, a person): one MP4 recorded in Browser Run from the latest Instagram key-level map,
+      // its layout, and one Instagram REELS container from it polled to FINISHED or ERROR; never published. Its result
+      // (agent_reel_check) turns the daily Instagram reel drafts on (FINISHED) or keeps them off.
+      if (route === "POST /api/studio/agent/reel-check") {
+        const r = await personJson(request, url, identity);
+        if (r.response) return r.response;
+        const denied = approverOnly(role);
+        if (denied) return denied;
+        if (typeof launch !== "function") return json({ error: "no_browser" }, 503);
+        return rpc(() => reelCheck(env, { launch, now: now ? now * 1000 : Date.now(), actor: identity.subject }), "reel_check_failed");
       }
       // Growth (src/growth.mjs): A/B results, best posting times per channel, evergreen suggestions.
       if (route === "GET /api/studio/growth") {
@@ -1458,7 +1489,8 @@ export async function reelWords(env, draft, brand, { now = Date.now(), disclaime
   const d = desk(env);
   const ws = await d.studioSetting("agent_write");
   const mode = writeMode(env, ws?.value ?? null, (await d.studioSetting("agent_replies"))?.value ?? null, ws?.updated_at ?? null);
-  if (mode.mode !== "on" || !mode.kinds.includes(draft.kind)) return null;
+  // An Instagram reel is the key-level map's video (E4): written while cta-write is on for key_levels.
+  if (mode.mode !== "on" || !mode.kinds.includes(draft.kind === "reel" ? "key_levels" : draft.kind)) return null;
   const script = videoScript(draft, brand, { disclaimers });
   if (!script.lines.length) return null;
   const m = await askModel(env, modelStore(env, now), { purpose: `reel:${draft.channel}`, messages: reelPrompt(script), maxTokens: 2000, effort: REEL_EFFORT, schema: REEL_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
@@ -1470,6 +1502,40 @@ export async function reelWords(env, draft, brand, { now = Date.now(), disclaime
   if (r.written.length && !reverted && !recheck({ ...draft, reel_words: { title: r.title, lines: r.lines } }, { delayHours: delayOf(env), now }).pass) reverted = "guardian";
   console.log("cta_reel_written", JSON.stringify({ id: draft.id, written: reverted ? [] : r.written, kept: r.kept, ...(reverted ? { reverted } : {}) }));
   return r.written.length && !reverted ? { title: r.title, lines: r.lines } : null;
+}
+
+const compactIsoReel = (iso) => new Date(Date.parse(iso)).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+/** E4: the reel of one daily close: "reel:D1:20261202T000000Z:instagram". */
+export const reelId = (closed, channel) => `reel:D1:${compactIsoReel(closed)}:${channel}`;
+/** E4: the reel check's result, which turns the daily Instagram reel drafts on (ok) or keeps them off. */
+export const REEL_CHECK_KEY = "agent_reel_check";
+/**
+ * E4, the studio's reel check: render one MP4 from the latest Instagram key-level map, store it for Instagram to fetch
+ * while the check runs, build one REELS container and wait for FINISHED or ERROR (publishInstagramReel checkOnly), then
+ * close the check. Never publishes. Saves { ok, status, mime, layout, reason, at, by } as agent_reel_check.
+ */
+export async function reelCheck(env, { launch, now = Date.now(), actor = "studio", fetcher, render = renderVideo } = {}) {
+  const d = desk(env);
+  const source = (await d.list({ channel: "instagram", limit: 50 })).find((x) => x.kind === "key_levels");
+  const save = async (v) => { const value = { ...v, at: new Date(now).toISOString(), by: actor }; await d.saveStudioSetting({ key: REEL_CHECK_KEY, value, actor }, now); return value; };
+  if (!source) return save({ ok: false, reason: "no Instagram key-level map to record yet" });
+  const account = await accountFor(env, "instagram", { now, ...(fetcher ? { fetcher } : {}) });
+  if (!account?.user_id || !account?.access_token) return save({ ok: false, reason: "Instagram is not connected" });
+  let video;
+  try { video = await render({ ...source, kind: "reel" }, brandOf(DEFAULT_BRAND), { launch, disclaimers: [DISCLAIMER, ANALYSIS_DISCLAIMER], format: "mp4" }); }
+  catch (e) { return save({ ok: false, reason: `render: ${String(e?.message ?? e).slice(0, 160)}` }); }
+  const id = `reelcheck:${now}`, mediaId = randomHex(16);
+  const videoUrl = `${originOf(env)}/media/${mediaId}.mp4`;
+  const put = await d.putReelCheck({ id, text: source.text, mediaId, data: toBase64(video.bytes), bytes: video.bytes.length }, now);
+  if (!put?.ok) return save({ ok: false, reason: put?.error ?? "could not store the check" });
+  try {
+    const r = await publishInstagramReel({ account, caption: source.text, videoUrl, checkOnly: true, ...(fetcher ? { fetcher } : {}) });
+    return save({ ok: r.status === "FINISHED", status: r.status, container_id: r.container_id, mime: video.mime, layout: video.layout ?? null, bytes: video.bytes.length });
+  } catch (e) {
+    return save({ ok: false, status: "ERROR", step: e?.step ?? null, reason: String(e?.message ?? e).slice(0, 200), mime: video.mime, layout: video.layout ?? null, bytes: video.bytes.length });
+  } finally {
+    await d.endReelCheck({ id }, now).catch(() => false);
+  }
 }
 
 /** The router's store on the Desk (src/agent/router.mjs): the switch, the call log and the spend. */

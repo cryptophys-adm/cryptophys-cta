@@ -116,7 +116,7 @@ export function ensureDesk(sql) {
 }
 
 /** Kinds whose text is the analysis itself, price levels included (the guardian's allowLevels). */
-export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel", "story"]);
+export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel", "story", "reel"]);
 /**
  * The guardian's check of a stored draft, the same way it was drafted: levels for analysis kinds, attribution with an
  * image. A carousel's slides are public words too: the guardian reads the caption and every slide's together.
@@ -426,11 +426,13 @@ export function attachImage(sql, { id, mediaId, data, bytes, imageUrl, contentTy
   ensureDesk(sql);
   const d = getDraft(sql, id);
   if (!d) return { ok: false, error: "no such draft" };
-  const video = contentType === "video/webm";
+  // E4: an Instagram reel's video is an MP4; every other video a WebM.
+  const VIDEO_EXT = { "video/webm": "webm", "video/mp4": "mp4" };
+  const video = Object.hasOwn(VIDEO_EXT, contentType);
   const want = video ? "needs_video" : "needs_image";
   if (d.status !== want) return { ok: false, error: `the draft is ${d.status}, not ${want}` };
   if (!MEDIA_ID.test(String(mediaId ?? ""))) return { ok: false, error: "bad media id" };
-  const ext = video ? "webm" : "jpg";
+  const ext = video ? VIDEO_EXT[contentType] : "jpg";
   if (typeof data !== "string" || !data || !new RegExp(`^https://[^/]+/media/[0-9a-f]{32}\\.${ext}$`).test(String(imageUrl ?? ""))) return { ok: false, error: `bad ${video ? "video" : "image"}` };
   if (data.length <= MEDIA_CHUNK) {
     sql.exec("INSERT INTO media (id, draft_id, content_type, data, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)", mediaId, d.id, contentType, data, Number(bytes) || 0, iso(now));
@@ -496,6 +498,29 @@ export function mediaOf(sql, mediaId) {
   const m = rows(sql, "SELECT m.content_type, m.data, m.bytes, m.draft_id, d.status AS draft_status, d.text AS draft_text FROM media m JOIN drafts d ON d.id = m.draft_id WHERE m.id = ?", mediaId)[0] ?? null;
   if (m && !m.data) m.data = rows(sql, "SELECT data FROM media_chunks WHERE media_id = ? ORDER BY seq", mediaId).map((r) => r.data).join("");
   return m;
+}
+
+/**
+ * The studio's reel check (E4): a draft of kind "reel_check" in status "checking" with its MP4, served publicly only while
+ * it is "checking" (Instagram fetches it to build the container); `endReelCheck` closes it ("checked"), never published.
+ */
+export function putReelCheck(sql, { id, text, mediaId, data, bytes }, { now = Date.now() } = {}) {
+  ensureDesk(sql);
+  if (!/^reelcheck:\d+$/.test(String(id ?? "")) || !MEDIA_ID.test(String(mediaId ?? "")) || typeof data !== "string" || !data) return { ok: false, error: "bad reel check" };
+  sql.exec("INSERT INTO drafts (id, kind, channel, text, status, created_at) VALUES (?, 'reel_check', 'instagram', ?, 'checking', ?)", String(id), String(text ?? ""), iso(now));
+  if (data.length <= MEDIA_CHUNK) sql.exec("INSERT INTO media (id, draft_id, content_type, data, bytes, created_at) VALUES (?, ?, 'video/mp4', ?, ?, ?)", mediaId, String(id), data, Number(bytes) || 0, iso(now));
+  else {
+    sql.exec("INSERT INTO media (id, draft_id, content_type, data, bytes, created_at) VALUES (?, ?, 'video/mp4', '', ?, ?)", mediaId, String(id), Number(bytes) || 0, iso(now));
+    for (let i = 0, seq = 0; i < data.length; i += MEDIA_CHUNK, seq += 1) sql.exec("INSERT INTO media_chunks (media_id, seq, data) VALUES (?, ?, ?)", mediaId, seq, data.slice(i, i + MEDIA_CHUNK));
+  }
+  event(sql, { at: iso(now), id: String(id), action: "reel_check", actor: "studio", detail: mediaId });
+  return { ok: true };
+}
+export function endReelCheck(sql, { id, detail = null }, { now = Date.now() } = {}) {
+  ensureDesk(sql);
+  const changed = rows(sql, "UPDATE drafts SET status = 'checked' WHERE id = ? AND kind = 'reel_check' AND status = 'checking' RETURNING id", String(id));
+  if (changed.length) event(sql, { at: iso(now), id: String(id), action: "reel_checked", actor: "studio", detail: detail ? clip(String(detail), 200) : null });
+  return changed.length > 0;
 }
 
 /** An engine note on a draft (a failed render), in its event history. */

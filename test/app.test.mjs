@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fresh, freshValue } from "./fresh.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, reelWords, desk } from "../src/app.mjs";
+import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, reelWords, desk, reelCheck, REEL_CHECK_KEY } from "../src/app.mjs";
 import { PATTERN_SEEN_KEY } from "../src/analysis-drafts.mjs";
 import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
 import { CONNECT_SECRETS } from "../src/oauth.mjs";
 import { AGENT_SECRETS, KERNEL_AGENT, KERNEL_CAPABILITIES } from "../src/agent/router.mjs";
-import { recheck, expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
+import { recheck, expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, putReelCheck, endReelCheck, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
 import { editCheck } from "../src/compose.mjs";
 import { publishX, publishTelegram, publishTo } from "../src/publishers.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "../src/channels.mjs";
@@ -44,6 +44,7 @@ function deskStub() {
     decide: async (i, now) => decideDraft(sql, i, { now }), published: async (i, now) => recordPublish(sql, i, { now }), expire: async (i, now) => expireDraft(sql, i, { now }), claimPublish: async (i, now) => claimPublish(sql, i, { now }), requeue: async (i, now) => requeueFailed(sql, i, { now }),
     counts: async () => deskCounts(sql), channelCountsByStatus: async () => channelStatusCounts(sql), token: async (c) => storedToken(sql, c), saveToken: async (c, t, now) => { storeToken(sql, c, t, { now }); return true; },
     idsWithPrefix: async (p) => draftIdsWithPrefix(sql, p), draftsSince: async (p, s) => draftsWithPrefixSince(sql, p, s), kindCounts: async (k, s) => kindCountsSince(sql, k, s), archive: async (n) => publishedPosts(sql, { limit: n }),
+    putReelCheck: async (i, now) => putReelCheck(sql, i, { now }), endReelCheck: async (i, now) => endReelCheck(sql, i, { now }),
     needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }), framesPublished: async (i, now) => framesPublished(sql, i, { now }), commentedPost: async (id) => commentedPost(sql, id), commentsSentSince: async (x) => commentsSentSince(sql, x), authorCommentedSince: async (a, x) => authorCommentedSince(sql, a, x), recordComment: async (r) => recordComment(sql, r), recentComments: async (n) => recentComments(sql, { limit: n }),
     media: async (id) => mediaOf(sql, id), note: async (i, now) => noteDraft(sql, i, { now }),
     publishedSince: async (s, n) => publishedSince(sql, s, { limit: n }), saveMetrics: async (i, now) => saveMetrics(sql, i, { now }),
@@ -1791,4 +1792,68 @@ test("E2b fix (orchestrator, #131): the reel's words pass the guardian with the 
   assert.deepEqual(stored.reel_words, { title: "Gold map, 1 December 2026", lines: ok.lines });
   assert.equal(recheck(stored, { delayHours: 0, now: at }).pass, true);
   assert.equal(recheck({ ...stored, reel_words: { title: "Risk-free map, 1 December 2026", lines: ok.lines } }, { delayHours: 0, now: at }).pass, false, "a stored reel word that fails, fails the draft");
+});
+
+test("E4 end to end: no Instagram reel before the studio's check; the check (approver) never publishes and its MP4 is public only while it runs; then a daily reel as MP4, approved by a person; a render without MP4 turns the reels off", async () => {
+  resetKeyCacheForTests();
+  const CLOSE = "2026-12-01T22:00:00.000Z";
+  const zones = { D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }] };
+  const reading = { at: "2026-12-01T22:09:00.000Z", price: 4118.4, zones: [], patterns: [], structure: {}, zones_by_chart: zones, closed: { D1: CLOSE, H4: CLOSE, H1: CLOSE } };
+  const base = env({ CONTENT_CHANNELS: "instagram", CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "instagram", INSTAGRAM_ACCESS_TOKEN: "IGAAtoken", INSTAGRAM_USER_ID: "9" });
+  const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, analysis: async () => reading } };
+  const d = base.d;
+  const at = Date.parse("2026-12-01T22:09:30Z");
+  const r1 = await draftAnalysis(e, { now: at });
+  assert.ok(!r1.drafts.some((x) => x.id.startsWith("reel:")), "no reel before the check");
+  // The check: a fake MP4 render, Instagram's container FINISHED; the media is fetched while the check runs.
+  const mp4 = new Uint8Array(40_000); mp4.set([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70], 0);
+  const seen = [];
+  const fetcher = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET";
+    if (u.includes("/me?")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.endsWith("/9/media")) {
+      const body = Object.fromEntries(new URLSearchParams(String(init.body)));
+      const path = new URL(body.video_url).pathname;
+      seen.push((await handle(new Request(`https://cta.cryptophys.work${path}`), e)).status);
+      return Response.json({ id: "77" });
+    }
+    if (u.endsWith("/media_publish")) throw new Error("the check must never publish");
+    return Response.json({ status_code: "FINISHED" });
+  };
+  const check = await reelCheck(e, { launch: () => ({}), now: at + 30_000, actor: "owner", fetcher, render: async () => ({ bytes: mp4, mime: "video/mp4", layout: { ok: true, boxes: ["ftyp"], fragmented: true, moov_first: true } }) });
+  assert.deepEqual([check.ok, check.status, check.mime], [true, "FINISHED", "video/mp4"]);
+  assert.deepEqual(seen, [200], "Instagram can fetch the MP4 while the check runs");
+  const checkDraft = listDrafts(d.sql, { limit: 50 }).find((x) => x.id.startsWith("reelcheck:"));
+  assert.equal(checkDraft.status, "checked");
+  const mediaId = listMedia(d.sql, { limit: 50 }).media.find((x) => x.draft_id === checkDraft.id).id;
+  assert.equal((await handle(new Request(`https://cta.cryptophys.work/media/${mediaId}.mp4`), e)).status, 404, "not after the check");
+  assert.equal((await handle(new Request(`https://cta.cryptophys.work/media/${mediaId}.webm`), e)).status, 404, "the extension matches the content type");
+  // The next close: a reel draft (MP4 to be recorded), once.
+  const CLOSE2 = "2026-12-02T22:00:00.000Z";
+  const e2 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-02T22:09:00.000Z", closed: { D1: CLOSE2, H4: CLOSE2, H1: CLOSE2 } }) } };
+  const at2 = Date.parse("2026-12-02T22:09:30Z");
+  const r2 = await draftAnalysis(e2, { now: at2 });
+  assert.deepEqual(r2.drafts.filter((x) => x.id.startsWith("reel:")), [{ id: "reel:D1:20261202T220000Z:instagram", status: "needs_video" }]);
+  // Rendered as MP4 and stored at a .mp4 URL, waiting for a person (no auto-approve).
+  const formats = [];
+  const out = await renderImages(e2, { launch: () => ({}), now: at2 + 60_000, limit: 10, render: async () => { const b = new Uint8Array(30_000); b[0] = 0xff; b[1] = 0xd8; return b; }, renderSlides: async (dr) => dr.slides.map((x, i) => { const b = new Uint8Array(30_000 + i); b[0] = 0xff; b[1] = 0xd8; return { bytes: b, alt: x.alt }; }),
+    renderMovie: async (dr, br, o) => { formats.push([dr.kind, o.format]); return { bytes: mp4, mime: "video/mp4", layout: { ok: true } }; } });
+  assert.deepEqual(formats, [["reel", "mp4"]]);
+  const reel = getDraft(d.sql, "reel:D1:20261202T220000Z:instagram");
+  assert.match(reel.image_url, /^https:\/\/[^/]+\/media\/[0-9a-f]{32}\.mp4$/);
+  assert.ok(out.rendered.some((x) => x.id === reel.id));
+  const run = await runSchedule(e2, { now: at2 + 120_000, fetcher });
+  assert.ok(!run.auto.some((x) => x.id === reel.id), "a person approves a reel");
+  // A render that gives no MP4 turns the reels off.
+  saveStudioSetting(d.sql, { key: REEL_CHECK_KEY, value: { ok: true }, actor: "owner" });
+  const CLOSE3 = "2026-12-03T22:00:00.000Z";
+  const e3 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-03T22:09:00.000Z", closed: { D1: CLOSE3, H4: CLOSE3, H1: CLOSE3 } }) } };
+  const at3 = Date.parse("2026-12-03T22:09:30Z");
+  await draftAnalysis(e3, { now: at3 });
+  await renderImages(e3, { launch: () => ({}), now: at3 + 60_000, limit: 10, render: async () => { const b = new Uint8Array(30_000); b[0] = 0xff; b[1] = 0xd8; return b; }, renderSlides: async (dr) => dr.slides.map((x, i) => { const b = new Uint8Array(30_000 + i); b[0] = 0xff; b[1] = 0xd8; return { bytes: b, alt: x.alt }; }),
+    renderMovie: async (dr, br, o) => { if (o.format === "mp4") throw new Error("the browser recorded video/webm;codecs=vp9, not mp4"); return { bytes: mp4, mime: "video/webm" }; } });
+  assert.equal(studioSetting(d.sql, REEL_CHECK_KEY).value.ok, false);
+  const CLOSE4 = "2026-12-04T22:00:00.000Z";
+  const e4 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-04T22:09:00.000Z", closed: { D1: CLOSE4, H4: CLOSE4, H1: CLOSE4 } }) } };
+  assert.ok(!(await draftAnalysis(e4, { now: Date.parse("2026-12-04T22:09:30Z") })).drafts.some((x) => x.id.startsWith("reel:")), "no reel draft once the renderer gives no MP4");
 });

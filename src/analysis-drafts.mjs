@@ -426,7 +426,9 @@ export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP]);
 // cta-story's daily story (owner 2026-12-02: "Instagram stories, daily") is made from the same map: it follows the channel's
 // Key-level map kind (its auto-approve is its own kind, "story": AUTO_KINDS). cta-repurpose's weekly review (owner
 // 2026-12-02: "Weekly review series", "Auto-approve both") is a review of the record: it follows the Daily recap kind.
-export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", carousel: "key_levels", story: "key_levels", weekly_review: "daily_recap" });
+export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", carousel: "key_levels", story: "key_levels", weekly_review: "daily_recap", reel: "key_levels" });
+/** Kinds a person always approves, whatever their family's auto-approve says (E4: Instagram's reel). */
+export const MANUAL_KINDS = Object.freeze(["reel"]);
 export const kindFamily = (kind) => KIND_FAMILY[kind] ?? kind;
 /** The hourly recap goes to these channels (owner 2026-11-27: "Threads + Telegram"). */
 export const PATTERN_RECAP_CHANNELS = Object.freeze(["threads", "telegram"]);

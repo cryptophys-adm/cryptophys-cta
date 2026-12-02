@@ -318,6 +318,33 @@ export async function publishInstagramCarousel({ account, caption, imageUrls = [
   return { remote_id: String(post.id), container_id: String(container.id), items };
 }
 
+/**
+ * An Instagram reel (E4, owner 2026-12-02: "Siapkan jalur konversi MP4"): one REELS container from this site's own MP4
+ * (/media/<32 hex>.mp4) with the caption, a bounded wait for Instagram to process it (REEL_STATUS_POLLS), then
+ * media_publish. `checkOnly`: stops after the container is FINISHED and never publishes (the studio's reel check).
+ * Any failing step throws, naming it. Returns { remote_id, container_id } or { checked: true, container_id, status }.
+ */
+export const REEL_MP4 = /^https:\/\/[^/]+\/media\/[0-9a-f]{32}\.mp4$/;
+export const REEL_STATUS_POLLS = 30;
+export async function publishInstagramReel({ account, caption, videoUrl, fetcher = (...a) => fetch(...a), dryRun = false, checkOnly = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), polls = REEL_STATUS_POLLS }) {
+  const uid = String(account?.user_id ?? "");
+  const base = instagramBase(account?.access_token);
+  if (!REEL_MP4.test(String(videoUrl ?? ""))) throw new Error("instagram reel needs this site's public https mp4 URL");
+  const create = { media_type: "REELS", video_url: videoUrl, caption, share_to_feed: "true", access_token: account?.access_token };
+  if (dryRun) return { dry_run: true, requests: [{ method: "POST", url: `${base}/${uid}/media`, params: redact(create) }, ...(checkOnly ? [] : [{ method: "POST", url: `${base}/${uid}/media_publish`, params: redact({ creation_id: "<reel>", access_token: account?.access_token }) }])] };
+  if (!uid || !account?.access_token) throw new Error("instagram account not configured");
+  const id = await liveUserId("instagram", account, fetcher);
+  const step = (name, e) => { const x = new Error(`instagram reel ${name}: ${String(e?.message ?? e)}`); x.status = e?.status ?? null; x.code = e?.code ?? null; x.step = name; return x; };
+  let container;
+  try { container = await call(fetcher, "POST", `${base}/${id}/media`, create); } catch (e) { throw step("create", e); }
+  let status;
+  try { status = await waitReady(fetcher, `${base}/${container.id}`, account.access_token, "status_code", { sleep, polls }); } catch (e) { throw step("status", e); }
+  if (checkOnly) return { checked: true, container_id: String(container.id), status };
+  let post;
+  try { post = await call(fetcher, "POST", `${base}/${id}/media_publish`, { creation_id: container.id, access_token: account.access_token }); } catch (e) { throw step("publish", e); }
+  return { remote_id: String(post.id), container_id: String(container.id) };
+}
+
 /** Today's publishing quota as Meta reports it: { used, total } or null when it cannot be read. */
 export async function publishingQuota({ channel, account, fetcher = (...a) => fetch(...a) }) {
   const uid = String(account?.user_id ?? "");
@@ -547,6 +574,8 @@ export async function publishTo(channel, { account, draft, fetcher, dryRun = fal
     // A story goes out as its frames, a carousel as a carousel (E3), never as a single feed image.
     case "instagram": return draft.kind === "story"
       ? storyFrom(draft, (urls, already) => publishInstagramStories({ account, imageUrls: urls, already, fetcher, dryRun, ...(sleep ? { sleep } : {}) }))
+      : draft.kind === "reel"
+        ? publishInstagramReel({ account, caption: draft.text, videoUrl: draft.image_url, fetcher, dryRun, ...(sleep ? { sleep } : {}) })
       : draft.kind === "carousel"
         ? publishInstagramCarousel({ account, caption: draft.text, imageUrls: (draft.slides ?? []).map((x) => x?.image_url), fetcher, dryRun, ...(sleep ? { sleep } : {}) })
         : publishInstagram({ account, caption: draft.text, imageUrl: draft.image_url, fetcher, dryRun, ...(sleep ? { sleep } : {}) });

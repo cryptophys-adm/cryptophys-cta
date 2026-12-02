@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-02 (E4: Instagram reels as MP4, no transcoding service)
+- feat(agent): the owner's "Siapkan jalur konversi MP4" (2026-12-02). Option (1): the browser itself records MP4/H.264, with no new vendor.
+  - **Recorder** (`src/video.mjs`): `VIDEO_MIMES`/`pickMime`. An Instagram reel records MP4 (`video/mp4;codecs=avc1…`); YouTube and TikTok keep WebM. When the wanted format can't be recorded, the page fails rather than fall back.
+  - **Render** (`renderVideo` `format`): an MP4 is taken as the browser wrote it, once `mp4Layout` (`src/mp4.mjs`) finds `ftyp` then `moov`. It is a fragmented MP4 from MediaRecorder.
+  - **Media:** `attachImage` takes `video/mp4`; `/media/<id>.mp4` serves it; each file's extension must match its content type (`MEDIA_EXT`).
+  - **Publisher:** `publishInstagramReel`.
+    - Takes only our own https `/media/<32 hex>.mp4`.
+    - Steps: a REELS container with the caption, a bounded wait (`REEL_STATUS_POLLS`), then `media_publish`.
+    - Each failing step is named. `checkOnly` never publishes.
+    - `publishTo` sends an Instagram reel as a reel.
+  - **The studio's reel check** (approver, `POST /api/studio/agent/reel-check`):
+    - one MP4 from the latest Instagram key-level map, served publicly only while the check runs (`reelcheck:` drafts, status `checking`, then `checked`);
+    - one REELS container polled to FINISHED or ERROR, never published;
+    - the result goes to the studio setting `agent_reel_check`.
+  - **Daily reel** (kind `reel`): the daily close's map on Instagram becomes a reel, once per close, only while the check says Instagram took the MP4.
+    - The key-level family for the settings; `MANUAL_KINDS`, so it's never auto-approved.
+    - Its caption and Claude's reel words go through the guardian (#132).
+    - A render that gives no MP4 turns the reels off (`agent_reel_check` ok false), and no further reel draft is made.
+  - Tests: `test/reels.test.mjs` (the format choice, the MP4 layout, every reel step and its name, the bounded wait, checkOnly, the family without auto-approve) and an end-to-end test (no reel before the check; the check's MP4 public only while it runs, never published; the daily reel recorded as MP4 at a `.mp4` URL and left for a person; a render without MP4 turns the reels off).
+
 ## 2026-12-02 (E3: Instagram and YouTube open to the agent)
 - feat(agent): the owner's "Channel IG dan Youtube akan dibuka" (2026-12-02, through the orchestrator).
   - **The agent's channels.** `AGENT_CHANNELS` is now Threads, Instagram and YouTube.
