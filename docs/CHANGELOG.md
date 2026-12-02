@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-02 (E2a: cta-write through Claude, more kinds)
+- feat(agent): cta-write asks Claude for JSON (`WRITE_SCHEMA`: `{ body, skip }`) at "medium" effort; Beam's plain text is read as before and keeps its own effort. Rule 4's guards are unchanged.
+  - New kinds (owner 2026-12-02: "semua content production dialihkan ke claude API router"): the weekly review's posts (`weekly_review`) and the carousel's caption (`carousel`; its slides are not reworded here). A stored `agent_write` saved before 2026-12-02 05:45Z gets them (`WRITE_ADDED`), as its default would have.
+  - A carousel's candidates carry its slides, so the guardian reads the caption with every slide's words.
+  - Video: the reel's lines come from the post's text (`videoScript`), so a written post's video carries the written words.
+  - Tests: the new kinds and `WRITE_ADDED`, Claude's JSON answer and its skip, the carousel candidate's slides.
+
 ## 2026-12-02 (E1: Claude through the router, the budget)
 - feat(agent): the router's Claude provider (owner 2026-12-02, through the orchestrator: "semua content production dialihkan ke claude API router ... $200 akan expired 20 Dec").
   - `src/agent/anthropic.mjs`: the Anthropic Messages API through `@anthropic-ai/sdk` (a second runtime dependency, bundled by wrangler; organism.json's build note and `secrets_kept` with `ANTHROPIC_API_KEY`). Adaptive thinking, effort, JSON schema output, the refusal fallback (`server-side-fallback-2026-07-01`, `fallbacks: "default"`), the cached system prompt, `stop_reason` first.

@@ -132,7 +132,8 @@ export const costOf = (cfg, tokensIn, tokensOut) => Math.round(((tokensIn * cfg.
  */
 export async function askModel(env, store, opts) {
   if (String(env?.ANTHROPIC_API_KEY ?? "").trim()) return askAnthropic(env, store, opts);
-  return askBeam(env, store, opts);
+  // Beam keeps its own effort ("low"): the callers' effort is Claude's (orchestrator 2026-12-02).
+  return askBeam(env, store, { ...opts, effort: undefined });
 }
 
 /**

@@ -1722,3 +1722,12 @@ test("the comments' caps count a failed send too (it may still have posted on Me
   assert.equal(authorCommentedSince(sql, "a".repeat(32), "2026-12-01T00:00:00.000Z"), true);
   assert.equal(authorCommentedSince(sql, "c".repeat(32), "2026-12-01T00:00:00.000Z"), false);
 });
+
+test("cta-write's candidates carry a carousel's slides, so the guardian reads its caption with every slide (E2)", () => {
+  const sql = sqlite();
+  const now = Date.parse("2026-12-03T00:10:00Z");
+  const slides = [{ role: "cover", title: "Gold levels after the daily close", body: ["XAUUSD"] }, { role: "cta", title: "Save it", body: ["Information, not a signal."] }];
+  addDrafts(sql, [{ id: "carousel:D1:20261203T000000Z:threads", kind: "carousel", channel: "threads", text: "Education · cards\n\nBody.\n\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.", status: "needs_image", slides }], { now });
+  const [c] = writeCandidates(sql, { channel: "threads", kinds: ["carousel"], sinceIso: new Date(now - 3_600_000).toISOString() });
+  assert.deepEqual(c.slides, slides);
+});

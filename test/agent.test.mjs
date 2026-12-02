@@ -566,7 +566,16 @@ test("AG15 cta-write: the template's own facts reworded behind rule 4's guards, 
   assert.equal(writeMode({}, { enabled: true }, null).mode, "off", "waiting for about_lede_ok");
   assert.deepEqual(writeMode({}, { enabled: true }, { about_lede_ok: true }), { mode: "on", why: null, kinds: WRITE_KINDS });
   assert.equal(writeMode({ AGENT_WRITE: "off" }, { enabled: true }, { about_lede_ok: true }).mode, "off");
-  assert.deepEqual(WRITE_KINDS, ["key_levels", "pattern", "daily_recap", "warroom"]);
+  assert.deepEqual(WRITE_KINDS, ["key_levels", "pattern", "daily_recap", "warroom", "weekly_review", "carousel"]);
+  // Kinds added on 2026-12-02 (owner: "semua content production dialihkan ke claude API router"): a setting saved before
+  // gets them, as its default would have; one saved after keeps what the approver chose.
+  const old = { enabled: true, kinds: ["key_levels", "pattern"] }, lede = { about_lede_ok: true };
+  assert.deepEqual(writeMode({}, old, lede, "2026-11-30T00:00:00.000Z").kinds, ["key_levels", "pattern", "weekly_review", "carousel"]);
+  assert.deepEqual(writeMode({}, old, lede, "2026-12-03T00:00:00.000Z").kinds, ["key_levels", "pattern"]);
+  // Claude's JSON answer ({ body, skip }) is read like Beam's text; skip true keeps the template.
+  const viaJson = [];
+  await runWrite("threads", { candidates: async () => [draft, { ...draft, id: "s" }], ask: async () => (viaJson.length ? { ok: true, json: { body: "", skip: true } } : { ok: true, json: { body: GOOD, skip: false } }), check, record: async (x) => { viaJson.push(x); } });
+  assert.deepEqual(viaJson.map((x) => [x.id, Boolean(x.text), x.reason ?? null]), [[draft.id, true, null], ["s", false, "skipped"]]);
   // runWrite: once per draft; stops without a trace when the model is off or over its cap
   const rec = [], asked = [];
   const deps = (answers) => ({ candidates: async () => [draft, { ...draft, id: "q" }], ask: async (m) => { asked.push(m); return answers.shift(); }, check, record: async (x) => { rec.push(x); } });
