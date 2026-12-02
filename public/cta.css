@@ -121,6 +121,11 @@ input.reason:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 3px va
 pre.dry{margin:0;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#3a3b3c;background:var(--subtle);border:1px solid var(--line2);border-radius:var(--radius-sm);padding:12px;overflow:auto;max-height:260px}
 .cardimg{display:block;width:100%;max-width:320px;aspect-ratio:4/5;border-radius:var(--radius-sm);border:1px solid var(--line2);background:var(--subtle)}
 .cardvid{display:block;width:100%;max-width:240px;aspect-ratio:9/16;border-radius:var(--radius-sm);border:1px solid var(--line2);background:#000}
+/* A carousel's cards (cta-carousel), in order, scrolled sideways. */
+.slides{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;max-width:100%}
+.slides>*{flex:0 0 auto;scroll-snap-align:start;min-width:0}
+.slideimg{width:176px;aspect-ratio:4/5;border-radius:var(--radius-sm);border:1px solid var(--line2);background:var(--subtle)}
+.slidetext{width:176px;min-height:220px;padding:10px;border-radius:var(--radius-sm);border:1px solid var(--line2);background:var(--subtle);font-size:13px;display:flex;flex-direction:column;gap:4px}
 .channel{padding:16px 20px;display:grid;gap:10px;align-content:start}
 .channel .top{display:flex;align-items:center;gap:12px}
 .channel .ic{width:36px;height:36px;border-radius:50%;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-weight:700;flex:none}

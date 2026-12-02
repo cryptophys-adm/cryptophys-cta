@@ -5,6 +5,7 @@
 import { videoHtml, videoScript, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_SECONDS } from "./video.mjs";
 import { setWebmDuration, webmDuration } from "./webm.mjs";
 import { cardHtml, chartOf, CARD_WIDTH, CARD_HEIGHT, CARD_BARS, overlayPrices, overlayTimes, measureInChart, geometryProblem, overlaySvg } from "./card.mjs";
+import { slideHtml, SLIDE_WIDTH, SLIDE_HEIGHT } from "./agent/carousel.mjs";
 
 /** Instagram takes a JPEG up to 8 MB; a card under 20 KB is a blank page, not a chart. */
 export const MIN_CARD_BYTES = 20_000;
@@ -54,6 +55,46 @@ export async function renderCard(draft, brand, { launch, disclaimers = [], timeo
   } finally {
     await browser.close().catch(() => {});
   }
+}
+
+// ---- A carousel (cta-carousel, src/agent/carousel.mjs): the map's card for its chart slide, a page per text slide ------
+/** A text slide is flat colour and words: smaller than a chart card, never under this. */
+export const MIN_SLIDE_BYTES = 8_000;
+
+/**
+ * Renders a carousel draft's cards in its slides' order: the chart slide is the map's own card (renderCard, the slide's
+ * card_text and the draft's overlay), every other slide its page (slideHtml), each checked like a card (a JPEG of a sane
+ * size, the words fitting). Returns [{ bytes, alt }]. Throws with a short reason, naming the slide, when one is not right.
+ */
+export async function renderCarousel(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, card = renderCard, sleep } = {}) {
+  if (typeof launch !== "function") throw new Error("no browser");
+  const slides = Array.isArray(draft?.slides) ? draft.slides : [];
+  if (slides.length < 2) throw new Error("a carousel needs 2 slides or more");
+  const out = new Array(slides.length);
+  const chartAt = slides.findIndex((x) => x.role === "chart");
+  if (chartAt >= 0) {
+    const bytes = await card({ id: draft.id, kind: "key_levels", text: slides[chartAt].card_text ?? draft.text, overlay: draft.overlay }, brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
+    out[chartAt] = { bytes, alt: slides[chartAt].alt };
+  }
+  const browser = await launch();
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, deviceScaleFactor: 1 });
+    for (let i = 0; i < slides.length; i++) {
+      if (i === chartAt) continue;
+      await page.setContent(slideHtml(slides[i], brand), { waitUntil: "load", timeout: timeoutMs });
+      const fit = await page.evaluate(() => document.body.getAttribute("data-fit"));
+      if (fit !== "ok") throw new Error(`slide ${i + 1}: the words do not fit (${fit ?? "no fit result"})`);
+      const shot = await page.screenshot({ type: "jpeg", quality: 85 });
+      const bytes = shot instanceof Uint8Array ? shot : new Uint8Array(shot);
+      if (bytes.length < MIN_SLIDE_BYTES || bytes.length > MAX_CARD_BYTES) throw new Error(`slide ${i + 1}: ${bytes.length} bytes`);
+      if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error(`slide ${i + 1}: not a JPEG`);
+      out[i] = { bytes, alt: slides[i].alt };
+    }
+  } finally {
+    await browser.close().catch(() => {});
+  }
+  return out;
 }
 
 /** The TradingView widget's frame, which its embed script adds after the page loads; polled every 250 ms up to the timeout. */

@@ -120,7 +120,7 @@ test("AG4 the Agent page: Threads drafts only, read only, each with its Threads 
   assert.equal(a.topic_tag, "XAUUSD");
   // the CTA's own names (owner 2026-11-25: "gunakan nama cta lebih general"); every adopted skill listed
   assert.deepEqual(AGENT_SKILLS.map((s) => [s.id, s.live]), [["cta-lint", true], ["cta-human", true], ["cta-audit", true], ["cta-plan", true], ["cta-reply", true],
-    ["cta-write", true], ["cta-hook", true], ["cta-carousel", false], ["cta-repurpose", false], ["cta-profile", true], ["cta-reel", true], ["cta-story", false], ["cta-trends", false], ["cta-comment", false], ["cta-dm", false]]);
+    ["cta-write", true], ["cta-hook", true], ["cta-carousel", true], ["cta-repurpose", false], ["cta-profile", true], ["cta-reel", true], ["cta-story", false], ["cta-trends", false], ["cta-comment", false], ["cta-dm", false]]);
   assert.ok(AGENT_SKILLS.every((s) => /^cta-[a-z]+$/.test(s.id)));
   const html = read("public/studio/index.html"), js = read("public/studio/studio.js"), app = read("src/app.mjs");
   assert.match(html, /<a href="#agent" data-view="agent">/);

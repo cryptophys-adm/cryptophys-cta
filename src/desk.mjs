@@ -84,7 +84,8 @@ const iso = (ms) => new Date(ms).toISOString();
 const migrated = new WeakSet();
 /**
  * The schema, then the columns added after a table was first made (once per SQL handle; a column that is already
- * there is left as it is): model_calls.ms, each call's duration (orchestrator 2026-11-28).
+ * there is left as it is): model_calls.ms, each call's duration (orchestrator 2026-11-28); drafts.slides, a carousel's
+ * slides (cta-carousel, 2026-12-02).
  */
 export function ensureDesk(sql) {
   for (const q of DESK_SCHEMA) sql.exec(q);
@@ -93,14 +94,22 @@ export function ensureDesk(sql) {
   let has = true;
   try { sql.exec("SELECT ms FROM model_calls LIMIT 0").toArray(); } catch { has = false; }
   if (!has) sql.exec("ALTER TABLE model_calls ADD COLUMN ms INTEGER");
+  // drafts.slides (cta-carousel, 2026-12-02): a carousel's slides, JSON (their words, then each card's URL and alt text).
+  let slides = true;
+  try { sql.exec("SELECT slides FROM drafts LIMIT 0").toArray(); } catch { slides = false; }
+  if (!slides) sql.exec("ALTER TABLE drafts ADD COLUMN slides TEXT");
   migrated.add(sql);
 }
 
 /** Kinds whose text is the analysis itself, price levels included (the guardian's allowLevels). */
-export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap"]);
-/** The guardian's check of a stored draft, the same way it was drafted: levels for analysis kinds, attribution with an image. */
+export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel"]);
+/**
+ * The guardian's check of a stored draft, the same way it was drafted: levels for analysis kinds, attribution with an
+ * image. A carousel's slides are public words too: the guardian reads the caption and every slide's together.
+ */
 export function recheck(d, { delayHours = 24, now = Date.now() } = {}) {
-  return checkContentDraft({ text: d.text, chart: Boolean(d.image_url), decisionTimes: d.decision_times, delayHours, allowLevels: LEVEL_KINDS.includes(d.kind), now });
+  const text = Array.isArray(d.slides) && d.slides.length ? [String(d.text ?? ""), ...d.slides.flatMap((x) => [x?.title ?? "", ...(x?.body ?? [])])].join("\n") : d.text;
+  return checkContentDraft({ text, chart: Boolean(d.image_url), decisionTimes: d.decision_times, delayHours, allowLevels: LEVEL_KINDS.includes(d.kind), now });
 }
 
 /**
@@ -142,17 +151,17 @@ export function addDrafts(sql, drafts, { now = Date.now(), actor = "content-engi
   for (const d of drafts || []) {
     if (!d?.id || !d.text || !d.channel) continue;
     if (rows(sql, "SELECT 1 AS x FROM drafts WHERE id = ?", d.id).length) continue;
-    sql.exec("INSERT INTO drafts (id, kind, channel, text, image_url, window_from, window_to, decision_times, guardian, status, created_at, overlay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    sql.exec("INSERT INTO drafts (id, kind, channel, text, image_url, window_from, window_to, decision_times, guardian, status, created_at, overlay, slides) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       d.id, d.kind ?? "post", d.channel, d.text, d.image_url ?? null, d.window?.from ?? null, d.window?.to ?? null,
       JSON.stringify(d.decision_times ?? []), JSON.stringify(d.guardian ?? {}), STATUSES.includes(d.status) ? d.status : "pending", iso(now),
-      d.overlay ? JSON.stringify(d.overlay) : null);
+      d.overlay ? JSON.stringify(d.overlay) : null, Array.isArray(d.slides) && d.slides.length ? JSON.stringify(d.slides) : null);
     event(sql, { at: iso(now), id: d.id, action: actor === "content-engine" ? "drafted" : "composed", actor: clip(actor, 200) || "content-engine", detail: d.status ?? "pending" });
     added.push(d.id);
   }
   return added;
 }
 
-const shape = (r) => ({ ...r, decision_times: JSON.parse(r.decision_times || "[]"), guardian: JSON.parse(r.guardian || "{}"), overlay: r.overlay ? JSON.parse(r.overlay) : null, metrics: r.metrics ? JSON.parse(r.metrics) : null });
+const shape = (r) => ({ ...r, decision_times: JSON.parse(r.decision_times || "[]"), guardian: JSON.parse(r.guardian || "{}"), overlay: r.overlay ? JSON.parse(r.overlay) : null, metrics: r.metrics ? JSON.parse(r.metrics) : null, slides: r.slides ? JSON.parse(r.slides) : null });
 
 /** The newest drafts, optionally of one status. */
 export function listDrafts(sql, { status = null, channel = null, limit = 50 } = {}) {
@@ -414,6 +423,31 @@ export function attachImage(sql, { id, mediaId, data, bytes, imageUrl, contentTy
   const status = guardian.pass ? "pending" : "blocked";
   sql.exec("UPDATE drafts SET image_url = ?, guardian = ?, status = ? WHERE id = ?", imageUrl, JSON.stringify(guardian), status, d.id);
   event(sql, { at: iso(now), id: d.id, action: "image_attached", actor: "content-engine", detail: `${mediaId} ${status}` });
+  return { ok: true, id: d.id, status, guardian };
+}
+
+/**
+ * Stores a carousel's cards (cta-carousel) and moves its draft on, as attachImage does for one card: each card is a media
+ * row of the draft, in the slides' order; the draft's image_url is the first (the cover), its slides keep each card's URL
+ * and alt text; the guardian runs again on the caption and every slide's words, with the image. Refused unless the draft
+ * is a carousel waiting for its cards, there is one card per slide (2 to 20), and every URL is this site's /media/<id>.jpg.
+ */
+export function attachSlides(sql, { id, cards, delayHours = 24 }, { now = Date.now() } = {}) {
+  ensureDesk(sql);
+  const d = getDraft(sql, id);
+  if (!d) return { ok: false, error: "no such draft" };
+  if (d.kind !== "carousel" || !Array.isArray(d.slides)) return { ok: false, error: "not a carousel" };
+  if (d.status !== "needs_image") return { ok: false, error: `the draft is ${d.status}, not needs_image` };
+  if (!Array.isArray(cards) || cards.length !== d.slides.length || cards.length < 2 || cards.length > 20) return { ok: false, error: "one card per slide, 2 to 20" };
+  for (const c of cards) {
+    if (!MEDIA_ID.test(String(c?.mediaId ?? "")) || typeof c.data !== "string" || !c.data || c.data.length > MEDIA_CHUNK || !/^https:\/\/[^/]+\/media\/[0-9a-f]{32}\.jpg$/.test(String(c.imageUrl ?? ""))) return { ok: false, error: "bad card" };
+  }
+  for (const c of cards) sql.exec("INSERT INTO media (id, draft_id, content_type, data, bytes, created_at) VALUES (?, ?, 'image/jpeg', ?, ?, ?)", c.mediaId, d.id, c.data, Number(c.bytes) || 0, iso(now));
+  const slides = d.slides.map((x, i) => ({ ...x, image_url: cards[i].imageUrl, alt: String(cards[i].alt ?? x.alt ?? "").slice(0, 1000) }));
+  const guardian = recheck({ ...d, slides, image_url: cards[0].imageUrl }, { delayHours, now });
+  const status = guardian.pass ? "pending" : "blocked";
+  sql.exec("UPDATE drafts SET image_url = ?, slides = ?, guardian = ?, status = ? WHERE id = ?", cards[0].imageUrl, JSON.stringify(slides), JSON.stringify(guardian), status, d.id);
+  event(sql, { at: iso(now), id: d.id, action: "image_attached", actor: "content-engine", detail: `${cards.length} cards ${status}` });
   return { ok: true, id: d.id, status, guardian };
 }
 

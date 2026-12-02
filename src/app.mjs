@@ -1,6 +1,6 @@
 // The CTA app's logic: the HTTP face, the drafting runs and publishing (no Workers-runtime import, so the tests
 // run it under Node). src/index.mjs holds the Durable Object and the RPC entrypoints.
-import { levelFailures } from "./guardian.mjs";
+import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
 import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, KIND_FAMILY, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
@@ -8,7 +8,7 @@ import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
 import { publishTo, publishingQuota, refreshToken, tiktokAccessToken, googleAccessToken, REFRESH_AFTER_DAYS, isBusinessToken, threadsReplies, publishThreadsReply } from "./publishers.mjs";
 import { verifyAccessJwt } from "./access.mjs";
 import { brandOf, profileLinks, DEFAULT_BRAND } from "./brands.mjs";
-import { renderCard, renderVideo, toBase64, fromBase64 } from "./render.mjs";
+import { renderCard, renderVideo, renderCarousel, toBase64, fromBase64 } from "./render.mjs";
 import { DISCLAIMER } from "./drafts.mjs";
 import { postInsights, performanceReport, insightChannelsOf, INSIGHTS_DAYS } from "./insights.mjs";
 import { ANALYSIS_DISCLAIMER } from "./analysis-drafts.mjs";
@@ -26,6 +26,7 @@ import { dueNow, autoAt, AUTO_ACTOR } from "./agent/auto-approve.mjs";
 import { runReplies, replyMode, REPLY_CHANNELS, REPLY_CAPS, REPLY_WINDOW_DAYS, KEEP_DAYS, DRY_RUN_HOURS } from "./agent/replies.mjs";
 import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
 import { PROFILE_CHANNELS, profileKey, profileOf, scoreProfile, profileDue } from "./agent/profile.mjs";
+import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft } from "./agent/carousel.mjs";
 import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE } from "./agent/write.mjs";
 import { linkHosts, normalizeLink, randomSlug, shortUrl, redirectTarget, GO_PATH, normalizeHashtagSet, MAX_SETS, normalizeMix, DEFAULT_MIX, MIX_KINDS, wibWeek, mixReport } from "./marketing.mjs";
 import { templateTexts, checkPost, composeDrafts, overlayFor, recapWindow, COMPOSE_KINDS, COMPOSE_KIND_NAMES } from "./compose.mjs";
@@ -393,7 +394,15 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
   const ledger = Array.isArray(ledgerRow?.value?.items) ? ledgerRow.value.items : [];
   const last = await d.studioSetting(PATTERN_RECAP_KEY);
   const recap = Array.isArray(analysis?.patterns) ? patternRecapDrafts(analysis, { ledger, lastSignature: last?.value?.signature ?? null, channels: channels.filter((c) => PATTERN_RECAP_CHANNELS.includes(c)), now }) : { drafts: [], skipped: "no_reading" };
-  const rest = await settled(env, [...maps, ...recap.drafts], settings, now, dropped);
+  // cta-carousel (src/agent/carousel.mjs; owner 2026-12-02: "Daily, from the D1 close", "Auto-approve"): the daily
+  // close's map (its id names D1) also goes out as a carousel on CAROUSEL_CHANNELS, once per close, from the same facts.
+  const knownCarousels = new Set(await d.idsWithPrefix("carousel:"));
+  const carousels = maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && CAROUSEL_CHANNELS.includes(m.channel) && analysis?.closed?.D1)
+    .map((m) => {
+      const c = carouselDraft(analysis, analysis.closed.D1, m.channel, { mapText: m.text, check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now }) });
+      return c && !knownCarousels.has(c.id) ? { ...c, overlay: m.overlay } : null;
+    }).filter(Boolean);
+  const rest = await settled(env, [...maps, ...carousels, ...recap.drafts], settings, now, dropped);
   const added = rest.length ? await d.add(rest, now) : [];
   if (recap.drafts.length) await d.saveStudioSetting({ key: PATTERN_RECAP_KEY, value: { at: new Date(now).toISOString(), signature: recap.signature }, actor: "cta-agent" }, now);
   const drafts = [...pat.drafts, ...rest];
@@ -658,7 +667,7 @@ const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) 
  * draft then waits for its approval (a person's, or a channel's auto-approve rule). A card that fails (the chart did not load, the text does not fit) leaves its
  * draft waiting, with the reason in its history. `launch` opens a browser (Browser Run over BROWSER).
  */
-export async function renderImages(env, { now = Date.now(), launch, limit = 3, retry = false, render = renderCard, renderMovie = renderVideo } = {}) {
+export async function renderImages(env, { now = Date.now(), launch, limit = 3, retry = false, render = renderCard, renderMovie = renderVideo, renderSlides = renderCarousel } = {}) {
   if (typeof launch !== "function") return { status: "no_browser" };
   const d = desk(env);
   const waiting = await d.needingImage(limit, retry);
@@ -667,6 +676,16 @@ export async function renderImages(env, { now = Date.now(), launch, limit = 3, r
   for (const draft of waiting) {
     try {
       const disclaimers = [DISCLAIMER, ANALYSIS_DISCLAIMER];
+      // A carousel (cta-carousel): one card per slide, attached together.
+      if (draft.kind === CAROUSEL_KIND) {
+        const cards = (await renderSlides(draft, brand, { launch, disclaimers, card: render })).map((c) => {
+          const mediaId = randomHex(16);
+          return { mediaId, data: toBase64(c.bytes), bytes: c.bytes.length, imageUrl: `${originOf(env)}/media/${mediaId}.jpg`, alt: c.alt };
+        });
+        const r = await d.attachSlides({ id: draft.id, cards, delayHours: delayOf(env) }, now);
+        out.push({ id: draft.id, status: r.ok ? r.status : "error", cards: cards.length, ...(r.ok ? {} : { error: r.error }) });
+        continue;
+      }
       // A video channel (YouTube, TikTok): the card, then the 9:16 video made from it; otherwise the card.
       const video = draft.status === "needs_video" ? await renderMovie(draft, brand, { launch, disclaimers }) : null;
       const bytes = video ? video.bytes : await render(draft, brand, { launch, disclaimers });
