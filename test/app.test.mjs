@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fresh, freshValue } from "./fresh.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis } from "../src/app.mjs";
+import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments } from "../src/app.mjs";
 import { PATTERN_SEEN_KEY } from "../src/analysis-drafts.mjs";
 import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
 import { CONNECT_SECRETS } from "../src/oauth.mjs";
 import { AGENT_SECRETS, KERNEL_AGENT, KERNEL_CAPABILITIES } from "../src/agent/router.mjs";
-import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
+import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
 import { editCheck } from "../src/compose.mjs";
 import { publishX, publishTelegram, publishTo } from "../src/publishers.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "../src/channels.mjs";
@@ -44,7 +44,7 @@ function deskStub() {
     decide: async (i, now) => decideDraft(sql, i, { now }), published: async (i, now) => recordPublish(sql, i, { now }), expire: async (i, now) => expireDraft(sql, i, { now }), claimPublish: async (i, now) => claimPublish(sql, i, { now }), requeue: async (i, now) => requeueFailed(sql, i, { now }),
     counts: async () => deskCounts(sql), channelCountsByStatus: async () => channelStatusCounts(sql), token: async (c) => storedToken(sql, c), saveToken: async (c, t, now) => { storeToken(sql, c, t, { now }); return true; },
     idsWithPrefix: async (p) => draftIdsWithPrefix(sql, p), draftsSince: async (p, s) => draftsWithPrefixSince(sql, p, s), kindCounts: async (k, s) => kindCountsSince(sql, k, s), archive: async (n) => publishedPosts(sql, { limit: n }),
-    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }), framesPublished: async (i, now) => framesPublished(sql, i, { now }),
+    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }), framesPublished: async (i, now) => framesPublished(sql, i, { now }), commentedPost: async (id) => commentedPost(sql, id), commentsSentSince: async (x) => commentsSentSince(sql, x), authorCommentedSince: async (a, x) => authorCommentedSince(sql, a, x), recordComment: async (r) => recordComment(sql, r), recentComments: async (n) => recentComments(sql, { limit: n }),
     media: async (id) => mediaOf(sql, id), note: async (i, now) => noteDraft(sql, i, { now }),
     publishedSince: async (s, n) => publishedSince(sql, s, { limit: n }), saveMetrics: async (i, now) => saveMetrics(sql, i, { now }),
     settings: async () => storedSettings(sql), saveSettings: async (i, now) => saveChannelSettings(sql, i, { now }), channelCounts: async (s) => channelCountsSince(sql, s),
@@ -1215,6 +1215,63 @@ test("cta-repurpose end to end (owner 2026-12-02: \"Weekly review series\", \"Au
   };
   const run = await runSchedule(e, { now: TUE + 120_000, fetcher });
   assert.deepEqual(run.auto.filter((x) => x.id.startsWith("review:")).map((x) => [x.id, x.publish]), [["review:2026-11-29:1:threads", "published"]], "Threads' Daily recap rule approves it");
+});
+
+test("cta-trends and cta-comment end to end (owner 2026-12-02: \"Build now, off until approved\", \"10/day, no dry run\"): nothing reaches Meta before THREADS_KEYWORD_SEARCH is approved; then the day's posts, one checked comment under one, the studio's view and switch, the connect's permission", async () => {
+  resetKeyCacheForTests();
+  const AGENTS = { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
+  const vars = { CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77", REFLECTION_API_KEY: "rk-test", AGENTS, THREADS_APP_ID: "app", THREADS_APP_SECRET: "sec", TOKEN_ENC_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))) };
+  const NOW = Date.parse("2026-12-03T05:30:00Z");
+  const calls = [];
+  const fetcher = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET", body = init?.body ? (String(init.body).startsWith("{") ? JSON.parse(init.body) : Object.fromEntries(new URLSearchParams(String(init.body)))) : null;
+    calls.push({ m, u, body });
+    if (u.includes("/keyword_search?")) return Response.json({ data: [
+      { id: "501", text: "Gold held its range all week while the dollar moved, which tells you how much the market waits for the data.", username: "goldwatcher", permalink: "https://www.threads.net/@goldwatcher/post/501", timestamp: "2026-12-03T04:00:00+0000" },
+      { id: "502", text: "Our own post", username: "cryptophys", timestamp: "2026-12-03T04:00:00+0000" },
+      { id: "503", text: "a reply", username: "x", is_reply: true, timestamp: "2026-12-03T04:00:00+0000" }] });
+    if (u.startsWith("https://api.reflection.ai/")) return Response.json({ choices: [{ message: { content: "Waiting for the data is often the whole read in a quiet week." } }], usage: { prompt_tokens: 300, completion_tokens: 30 } }, { headers: { "reflection-data-retention": "zero" } });
+    if (u.includes("/me?")) return Response.json({ id: "77" });
+    if (m === "POST" && u.endsWith("/77/threads")) return Response.json({ id: "cc1" });
+    if (u.endsWith("/threads_publish")) return Response.json({ id: "comment-1" });
+    return Response.json({ status: "FINISHED" });
+  };
+  // Before Meta's approval: off, and no call at all.
+  const off = env(vars);
+  assert.deepEqual(await agentTrends(off.env, { now: NOW, fetcher }), { status: "off", why: "waiting for Meta's approval of threads_keyword_search (THREADS_KEYWORD_SEARCH is not \"approved\")" });
+  assert.equal((await agentComments(off.env, { now: NOW, fetcher })).status, "off");
+  assert.equal(calls.length, 0, "nothing reaches Meta before the approval");
+  const person = await jwt({ email: "owner@example.com", sub: "u1" });
+  const start = await (await handle(req("/api/studio/connect/start", { method: "POST", body: { channel: "threads" }, token: person }), off.env, opts)).json();
+  assert.ok(start.url, JSON.stringify(start));
+  assert.ok(!new URL(start.url).searchParams.get("scope").includes("threads_keyword_search"), "not asked before the approval");
+  // Approved.
+  const { env: e, d } = env({ ...vars, THREADS_KEYWORD_SEARCH: "approved" });
+  connectionsOf(d.sql); // the schema
+  d.sql.exec("INSERT INTO connections (channel, account_id, account_name, scopes, connected_at, connected_by) VALUES ('threads', '77', '@cryptophys', NULL, ?, 'owner')", new Date(NOW).toISOString());
+  const tr = await agentTrends(e, { now: NOW, fetcher });
+  assert.deepEqual(tr.channels.threads, { status: "read", posts: 1, formulas: tr.channels.threads.formulas });
+  assert.equal(calls.filter((c) => c.u.includes("/keyword_search?")).length, 3, "the three searches, GET only");
+  assert.ok(calls.every((c) => c.m === "GET"));
+  saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
+  const r = await agentComments(e, { now: NOW, fetcher });
+  assert.deepEqual([r.status, r.channels.threads.sent], ["ran", 1]);
+  const reply = calls.find((c) => c.m === "POST" && c.u.endsWith("/77/threads"));
+  assert.equal(reply.body.reply_to_id, "501", "under the other account's post");
+  assert.match(reply.body.text, /Not financial advice\.$/);
+  assert.equal(recentComments(d.sql)[0].status, "sent");
+  // Within the hour's cap and never twice: the next run has nothing left.
+  assert.equal((await agentComments(e, { now: NOW + 60_000, fetcher })).channels.threads.sent, 0);
+  // The studio: the trends without the posts' text, the comments, and the approver's switch.
+  const a = await (await handle(req("/api/studio/agent", { token: person }), e, opts)).json();
+  assert.deepEqual([a.trends.mode, a.trends.posts.length, "text" in a.trends.posts[0], a.comments.mode, a.comments.sent_today], ["on", 1, false, "live", 1]);
+  const svc = await jwt({ common_name: "svc.access", sub: "" });
+  assert.equal((await handle(req("/api/studio/agent/comments", { method: "POST", body: { enabled: false }, token: svc }), e, opts)).status, 403, "never a service token");
+  assert.equal((await handle(req("/api/studio/agent/comments", { method: "POST", body: { enabled: false }, token: person }), e, opts)).status, 200);
+  assert.equal((await agentComments(e, { now: NOW + 3_600_000, fetcher })).why, "stopped in the studio");
+  const startOn = await (await handle(req("/api/studio/connect/start", { method: "POST", body: { channel: "threads" }, token: person }), e, opts)).json();
+  assert.ok(startOn.url, JSON.stringify(startOn));
+  assert.ok(new URL(startOn.url).searchParams.get("scope").includes("threads_keyword_search"), "asked once approved");
 });
 
 test("cta-write end to end (rule 4 amended): the switch, a written post auto-approved and published in the run that wrote it, a failed guard keeps the template, the kill switch", async () => {

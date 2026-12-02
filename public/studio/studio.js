@@ -1261,6 +1261,7 @@
         return;
       }
       renderProfile($("agentprofile"), a.profile, a.channel);
+      renderTrends(a.trends, a.comments, a.can_edit);
       agentTab([...$("agenttabs").querySelectorAll("[role=tab]")].find((b) => b.classList.contains("on"))?.dataset.tab ?? "overview");
       const t = $("agenttiles"); t.textContent = "";
       t.appendChild(tile("Drafts checked", String(a.summary.checked), "the latest 30 on this channel"));
@@ -1397,6 +1398,44 @@
       item.appendChild(top);
       if (x.text) item.appendChild(make("div", null, x.text));
       if (x.answer) item.appendChild(make("div", "text", x.answer));
+      list.appendChild(item);
+    }
+    box.appendChild(list);
+  }
+  // Trends and comments (src/agent/trends.mjs, comment.mjs): the day's gold posts in Meta's order with their hook formula,
+  // and the comments under them; off until Meta approves threads_keyword_search. The switch is an approver's.
+  const COMMENT_STATUS = { sent: ["green", "Sent"], blocked: ["red", "Blocked"], not_for_us: ["", "Not for us"], capped_account: ["", "Account this week"], no_model: ["amber", "No model"], model_skipped: ["", "Model skipped"], send_failed: ["red", "Not sent"] };
+  function renderTrends(t, c, canEdit) {
+    const box = $("agenttrends"); box.textContent = "";
+    if (!t) { box.appendChild(make("div", "empty", "Trends are not read on this channel.")); return; }
+    if (t.mode !== "on") box.appendChild(make("div", "notice info", `Off: ${t.why}`));
+    if (c) {
+      const head = make("div");
+      head.append(badge(c.mode === "live" ? "green" : "red", c.mode === "live" ? "Comments live" : "Comments off"), " ", make("b", null, c.mode === "live" ? `At most ${c.caps.day} a day, ${c.caps.hour} an hour, ${String(c.hours_wib[0]).padStart(2, "0")}:00 to ${c.hours_wib[1]}:00 WIB, one per account in ${c.caps.per_account_days} days` : (c.why ?? "off")));
+      box.appendChild(head);
+      box.appendChild(make("div", "meta", `${c.sent_today} in the last 24 hours${c.switched_by ? ` · switch: ${c.switched_by}, ${when(c.switched_at)}` : ""}`));
+      const b = make("button", c.enabled ? "btn danger sm" : "btn primary sm", c.enabled ? "Stop comments" : "Resume comments"); b.type = "button"; b.disabled = !canEdit;
+      if (!canEdit) b.title = "Approvers only";
+      b.addEventListener("click", async () => { b.disabled = true; try { await call("/api/studio/agent/comments", "POST", { enabled: !c.enabled }); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });
+      box.appendChild(b);
+      if (c.recent.length) {
+        box.appendChild(make("h3", null, "Latest comments"));
+        const list = make("div", "list");
+        for (const x of c.recent) {
+          const item = make("div", "draft"); const [tone, word] = COMMENT_STATUS[x.status] ?? ["", x.status];
+          const top = make("div", "meta"); top.append(badge(tone, word), " ", `${when(x.at)}${x.detail ? ` · ${x.detail}` : ""}`);
+          item.appendChild(top); if (x.comment) item.appendChild(make("div", "text", x.comment)); list.appendChild(item);
+        }
+        box.appendChild(list);
+      }
+    }
+    box.appendChild(make("h3", null, t.at ? `Today's gold posts (read ${when(t.at)}, Meta's order)` : "Today's gold posts"));
+    if (t.formulas?.length) box.appendChild(make("div", "meta", `Hook formulas: ${t.formulas.map((f) => `${f.name} ${f.n}`).join(" · ")}`));
+    if (!t.posts?.length) { box.appendChild(make("div", "empty", "None read yet.")); return; }
+    const list = make("div", "list");
+    for (const p of t.posts) {
+      const item = make("div", "draft");
+      item.append(make("div", null, p.hook), make("div", "meta", `${p.rank}. @${p.username} · ${p.formula ?? "no formula"} · hook ${p.score}${p.has_replies ? " · has replies" : ""}`));
       list.appendChild(item);
     }
     box.appendChild(list);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-02 (Skills PR D: cta-trends and cta-comment, off until Meta approves)
+- feat(agent): Skills PR D (owner 2026-12-02: "lanjut Skills PR D"; "Build now, off until approved"; "10/day, no dry run"; 2026-11-25: ig-viral "Use the official search", ig-comment "Fully automatic").
+  - **cta-trends** (`src/agent/trends.mjs`, after ig-viral, MIT): the day's gold posts from Threads' keyword search (Meta's TOP order; no metrics exist for others' posts), each named by its hook formula and scored; studio only, replaced daily.
+  - **cta-comment** (`src/agent/comment.mjs`, after ig-comment, MIT): one Beam comment under such a post, past every reply check (no link, mention, number, direction or trading word, the guardian, the disclaimer), at most 10 a day, 2 an hour, 08:00 to 22:00 WIB, one per account in 7 days, one per post; none under a signal, promotion, reply, quote or our own post; no dry run. The Desk's `agent_comments` keeps the other account only as a hash.
+  - **Off until approved**: both need Meta's App Review of `threads_keyword_search`; the var `THREADS_KEYWORD_SEARCH` "approved" (an owner PR, with a Threads reconnect and the Privacy page's sentence) turns them on, and only then does Threads' connect ask for the permission. Before it, nothing reaches Meta (tested).
+  - Studio: the Agent page's Trends tab (the day's posts, the comments, the approver's switch, `POST /api/studio/agent/comments`). AGENTS.md rules 2 and 4 in the owner's words.
+  - Tests: `test/trends-comments.test.mjs` (each gate, the search request, the trends, every guard and cap, the prompt, the connect's scope) and the end-to-end test (nothing before the approval; then the searches, one comment under the other account's post, never twice, the studio's view and switch).
+
 ## 2026-12-02 (Skills C3: cta-repurpose and cta-story)
 - feat(agent): Skills PR C, part 3 (owner 2026-12-02: "lanjut Skills C3"; "Weekly review series", "Instagram stories, daily", "Auto-approve both").
   - **cta-repurpose** (`src/agent/repurpose.mjs`, after ig-repurpose, MIT): the last complete WIB week of our own record as three standalone Threads posts, Tuesday (chart patterns), Wednesday (how the system read gold) and Friday (how to read a key-level map), at 12:00 WIB. Fixed templates, one ask each, no price (shares and per-day figures). `draftDay` keeps each day's recap summary (`recap_days`, 21 days) for the Wednesday part. It counts as the Daily recap kind: auto-approved on Threads.
