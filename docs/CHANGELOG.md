@@ -6,6 +6,7 @@
   - `drafts.reel_words`: a new column (migrated in `ensureDesk`). It holds the hook and lines as rendered; `attachImage` stores it for videos, and `recheck` reads it, so the guardian sees every public word at attach and again at publish.
   - A reel line or title whose words equal the template's after the humanizer no longer counts as written, the same rule as for slides.
   - Tests: a hook the fact guards allow but the guardian blocks ("Risk-free") reverts to the template; `attachImage` stores the words; `recheck` fails a draft whose stored reel words fail.
+  - The guardian's new `solicitation` check (orchestrator: "it belongs in the guardian", the one gate every public word passes). It covers a VIP group, room or signals; an invitation to join a group, channel or room; free money; sure or guaranteed wins; copy trading; "DM me"; doubling an account; and "100% win". Matching is word-bounded and ignores case. My probe had found these passing every guard. `test/solicitation.test.mjs`: each phrase blocks while look-alikes pass; the brand's words, About's sentence, the disclaimers, a carousel, a story and every source or page outside the rule files pass; a post, a slide and a reel carrying one of the phrases go back to the template.
 
 ## 2026-12-02 (E2b: Claude on slides, story frames and the reel)
 - feat(agent): `src/agent/reword.mjs` (owner 2026-12-02: "semua content production dialihkan ke claude API router ... gunakan model yang proper untuk menghasilkan video").

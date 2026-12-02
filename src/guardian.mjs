@@ -10,6 +10,8 @@
 //   capacity        the draft says it is education ("edukasi" / "education");
 //   disclaimer      it says it is not advice or an invitation ("bukan ajakan", "not financial advice", ...);
 //   promised_return no promised or guaranteed return, no "risk-free", no "x% per month";
+//   solicitation    no VIP group, no invitation to join a group, no free money, no copy trading, no "DM me", no
+//                   doubling an account, no "100% win";
 //   instruction     no live instruction (buy or sell now, entry at, set the stop or target, ...);
 //   signal_words    no trading-signal vocabulary at all (owner 2026-11-14: "Tidak boleh ada advices buy/sell,
 //                   kecuali info buy/sell zone"): entry, SL, TP, stop loss, take profit, cut loss, and BUY, SELL,
@@ -31,11 +33,15 @@ export const PRICE_LIKE = /\$?\b(?:\d{1,2},\d{3}|\d{3,5})(?:\.\d+)?\b/;
 
 export const CONTENT_GUARDIAN_VERSION = "cryptophys.content-guardian.v1";
 const MONTHS = "jan|januari|january|feb|februari|february|mar|maret|march|apr|april|mei|may|jun|juni|june|jul|juli|july|agu|agustus|aug|august|sep|sept|september|okt|oktober|oct|october|nov|november|des|desember|dec|december";
-export const CONTENT_CHECKS = Object.freeze(["capacity", "disclaimer", "promised_return", "instruction", "signal_words", "price_level", "account_data", "internal", "secret", "attribution", "projection_not_sane", "zero_level", "too_recent"]);
+export const CONTENT_CHECKS = Object.freeze(["capacity", "disclaimer", "promised_return", "solicitation", "instruction", "signal_words", "price_level", "account_data", "internal", "secret", "attribution", "projection_not_sane", "zero_level", "too_recent"]);
 
 const RULES = Object.freeze({
   capacity: /\b(edukasi|education(al)?)\b/i,
   disclaimer: /(bukan\s+(ajakan|rekomendasi|saran)|not\s+(financial|investment)\s+advice|disclaimer|tidak\s+(dimaksudkan|ditujukan)\s+sebagai\s+(ajakan|saran))/i,
+  // Solicitation and promised gains (orchestrator 2026-12-02, after E2b's probe found these passed every guard): a VIP
+  // group, room or signals, an invitation to join a group, free money, sure or guaranteed wins, copy trading, "DM me",
+  // doubling an account, "100% win". Word-bounded, any case; the one gate every public word passes.
+  solicitation: /\b(?:vip\s+(?:group|room|channel|community|members?|signals?)|join\s+(?:our|my)\s+(?:vip\s+|private\s+|free\s+)?(?:group|channel|room|community|telegram|discord|whatsapp)|free\s+money|(?:guaranteed|sure)\s+(?:profits?|wins?|gains?|money)|copy\s+(?:my|our)\s+trades?|dm\s+(?:me|us)|(?:double|triple)\s+your\s+(?:account|money|capital|balance)|100\s*%\s*win(?:s|\s*rate)?)\b/i,
   promised_return: /((pasti|dijamin|jaminan|guarantee[ds]?)\s*(profit|untung|cuan|return|hasil)|(profit|untung|cuan|return|hasil)\s+(pasti|dijamin|guaranteed)|profit\s+konsisten|consistent\s+profits?|risk[- ]?free|tanpa\s+risiko|anti\s+rugi|\b\d+(?:[.,]\d+)?\s*%\s*(per|a|tiap|setiap|sehari|sebulan|seminggu)\s*(hari|minggu|bulan|day|week|month)?)/i,
   instruction: /(\b(buy|sell|beli|jual|entry|masuk|open|long|short)\s+(now|sekarang|di\s+(harga|level)|at\s+\d|@\s*\d)|\b(pasang|set|taruh|place)\s+(sl|tp|stop|target|order|limit)|\bstop[- ]?loss\s*(di|at|@|:)\s*\d|\btake[- ]?profit\s*(di|at|@|:)\s*\d|\btarget\s*(di|at|@|:)\s*\d|\bsegera\s+(beli|jual|entry|masuk))/i,
   account_data: /\b(balance|saldo|equity|ekuitas|margin|lot|lots|lotsize|posisi\s+terbuka|open\s+positions?|akun\s+(saya|kami|trading)|my\s+account|our\s+account|floating)\b/i,
@@ -125,6 +131,7 @@ export function checkContentDraft({ text = "", chart = false, decisionTimes = []
   }
   const found = (k) => t.match(RULES[k])?.[0];
   if (found("promised_return")) fail("promised_return", found("promised_return"));
+  if (found("solicitation")) fail("solicitation", found("solicitation"));
   if (found("instruction")) fail("instruction", found("instruction"));
   const signal = t.match(/\b(entry|entries|sl|tp\d?|stop[- ]?loss|take[- ]?profit|cut[- ]?loss)\b/i)?.[0] ?? t.match(/\b(BUY|SELL|LONG|SHORT)\b/)?.[0];
   if (signal) fail("signal_words", signal);
