@@ -54,12 +54,17 @@ test("the video's words are the draft's own (title, lines, the end card with Tra
   assert.deepEqual(s.end, ["Chart by TradingView", brand.card_disclaimer, "cta.cryptophys.work"]);
   assert.match(s.end[1], /not financial advice/);
   const html = videoHtml("data:image/jpeg;base64,AAAA", { ...s, title: "</script><script>alert(1)</script>" });
-  // The cover (2026-11-18: a fade-in from black gave a dark thumbnail): the card and the title are drawn from frame 0.
-  assert.match(html, /var a = 1, z = /);
+  // The cover (2026-11-18: a fade-in from black gave a dark thumbnail): the card's chart and the title are drawn from
+  // frame 0, with no fade.
+  assert.match(html, /var z = 1 \+ 0\.035/);
+  assert.match(html, /g\.drawImage\(img, sx, sy, sw, sh, b\.x, b\.y, b\.w, b\.h\)/);
   assert.doesNotMatch(html, /ease\(\(t - 0\.6\)/);
   assert.doesNotMatch(html, /<\/script><script>alert/);
   assert.match(html, /MediaRecorder/);
-  assert.match(html, new RegExp(`"seconds":${VIDEO_SECONDS}`));
+  // cta-reel: the length is the plan's (each line held for its reading time), not a fixed 14 seconds.
+  assert.notEqual(s.plan.seconds, VIDEO_SECONDS);
+  assert.match(html, new RegExp(`"seconds":${s.plan.seconds}`));
+  assert.deepEqual(s.plan.lines.map((x) => x.text), s.lines);
 });
 
 test("video drafts: YouTube and TikTok get the overlay and TradingView's credit, wait for their video, and store it in chunks", () => {

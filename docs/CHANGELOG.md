@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-02 (Skills C1: cta-reel and cta-profile)
+- feat(agent): Skills PR C, part 1 (owner 2026-12-02: "lanjut Skills PR C"; the adoption "lengkapi semua tidak boleh ada sebagian, tiru semuanya", 2026-11-25). PR C is split into three: C1 cta-reel and cta-profile (this), C2 cta-carousel, C3 cta-repurpose and cta-story.
+  - **cta-reel** (`src/agent/reel.mjs`, after ig-reel's beats.py and on-screen rules, MIT): the beat sheet and its flags, and the short video's plan.
+    - The video (`src/video.mjs`, YouTube Shorts and TikTok) holds each line for its own reading time (165 wpm, at least 1.6 s) instead of an even split of 14 s; its length is the plan's, 10 to 45 s (`renderVideo` records and writes that length).
+    - Every word is drawn inside ig-reel's safe zone (y 230 to 1440, the right 230 pixels clear). Before, the title and the lines were drawn from y 1655, under TikTok's and Shorts' caption. The video now shows the card's chart (cut from the card, overlay included) with "Chart by TradingView" under it, then the lines; the end card is unchanged in words.
+    - Two fixes over beats.py: a price ("4,092.10") is one word, and a line is never cut at a decimal point.
+  - **cta-profile** (`src/agent/profile.mjs`, after ig-profile and rubric.json, MIT): Threads' and Telegram's profiles read from their APIs and scored on the 12-part rubric; n/a for what the channel lacks, "a person checks" for what its API does not show; fixes in the order of the points lost. Read only. Monthly at the daily run and on "Score now" (`POST /api/studio/agent/profile`); the Agent page's Profile tab, and the Telegram tab.
+  - No model in either. `AGENT_SKILLS`: cta-reel and cta-profile live.
+  - Tests: `test/reel.test.mjs`, `test/profile.test.mjs`, the Score-now route test, the video test.
+
 ## 2026-12-01 (M15 pattern posts outside the daily maximum)
 - feat(settings): a confirmed M15 pattern post is no longer counted against the channel's daily maximum (`max_per_day`, at most 32), and it is never dropped by it. The owner chose option (a) on 1 Dec ("sesuai rekomendasimu", relayed by the Orchestrator).
   - Telemetry showed 24 drafts dropped as `max_per_day` on 30 Nov and 1 Dec, M15 pattern posts among them, once Telegram and Threads reached 32 at about 12:18Z each day.

@@ -888,6 +888,42 @@ test("the Agent page's API (owner 2026-11-25, the CTA agent's Checks): a person 
   assert.equal(getDraft(d.sql, "th1").text.endsWith("#education"), true, "the draft itself is unchanged");
 });
 
+test("cta-profile's Score now (src/agent/profile.mjs): a person scores Threads and Telegram from their APIs, read only; the Agent page shows it on both tabs", async () => {
+  resetKeyCacheForTests();
+  const { env: e, d } = env({ THREADS_ACCESS_TOKEN: "th-token", THREADS_USER_ID: "1", TELEGRAM_BOT_TOKEN: "123:abc", TELEGRAM_CHAT_ID: "@cryptophys" });
+  const asked = [];
+  const fetchImpl = async (url, init) => {
+    const u = String(url);
+    if (u.startsWith("https://graph.threads.net/") || u.startsWith("https://api.telegram.org/")) {
+      asked.push([init?.method ?? "GET", u.replace(/access_token=[^&]+/, "access_token=x")]);
+      if (u.startsWith("https://graph.threads.net/v1.0/me?")) return Response.json({ id: "1", username: "cryptophys", name: "Cryptophys", threads_biography: "Gold (XAUUSD) key levels, explained as they form.", threads_profile_picture_url: "https://x/y.jpg", is_verified: false });
+      return Response.json({ ok: true, result: { id: -100, title: "Cryptophys", username: "cryptophys", description: "Gold key levels.", pinned_message: false } });
+    }
+    return certsFetch(url, init);
+  };
+  const o = { ...opts, fetchImpl };
+  const person = await jwt({ email: "owner@example.com", sub: "u1" });
+  const post = (body, extra = {}) => handle(req("/api/studio/agent/profile", { method: "POST", body, ...extra }), e, o);
+  assert.equal((await post({ channel: "threads" })).status, 403, "behind Access");
+  assert.equal((await post({ channel: "threads" }, { token: await jwt({ common_name: "svc.access", sub: "" }) })).status, 403, "never a service token");
+  assert.equal((await post({ channel: "x" }, { token: person })).status, 400);
+  const before = await (await handle(req("/api/studio/agent", { token: person }), e, o)).json();
+  assert.deepEqual(before.profile, { scored: null, can_score: true });
+  const r = await (await post({ channel: "threads" }, { token: person })).json();
+  assert.equal(r.channels.threads.status, "scored");
+  assert.ok(asked.every(([m]) => m === "GET"), "read only");
+  const a = await (await handle(req("/api/studio/agent", { token: person }), e, o)).json();
+  assert.equal(a.profile.scored.channel, "threads");
+  assert.equal(a.profile.scored.score, r.channels.threads.score);
+  assert.equal(a.profile.scored.items.find((x) => x.id === "highlights").mode, "n/a");
+  // Telegram: not managed by the agent yet, its profile still read and shown.
+  await post({ channel: "telegram" }, { token: person });
+  const tg = await (await handle(req("/api/studio/agent?channel=telegram", { token: person }), e, o)).json();
+  assert.deepEqual([tg.active, tg.profile.scored.channel, tg.profile.scored.items.find((x) => x.id === "pinned_three").earned], [false, "telegram", 0]);
+  assert.equal((await post({ channel: "telegram" }, { token: person, origin: "https://evil.example" })).status, 403, "same origin");
+  assert.ok(d.sql.exec("SELECT COUNT(*) AS n FROM events WHERE action = 'settings_saved' AND draft_id = 'studio:agent_profile:threads'").toArray()[0].n >= 1, "logged");
+});
+
 test("the model's switch (the CTA agent's router): an approver turns it off and on, same origin; the Agent page shows it", async () => {
   resetKeyCacheForTests();
   const { env: e } = env({ REFLECTION_API_KEY: "rk-test" });

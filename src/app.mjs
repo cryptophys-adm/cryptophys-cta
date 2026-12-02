@@ -25,6 +25,7 @@ import { modelStatus, askModel } from "./agent/router.mjs";
 import { dueNow, autoAt, AUTO_ACTOR } from "./agent/auto-approve.mjs";
 import { runReplies, replyMode, REPLY_CHANNELS, REPLY_CAPS, REPLY_WINDOW_DAYS, KEEP_DAYS, DRY_RUN_HOURS } from "./agent/replies.mjs";
 import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
+import { PROFILE_CHANNELS, profileKey, profileOf, scoreProfile, profileDue } from "./agent/profile.mjs";
 import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE } from "./agent/write.mjs";
 import { linkHosts, normalizeLink, randomSlug, shortUrl, redirectTarget, GO_PATH, normalizeHashtagSet, MAX_SETS, normalizeMix, DEFAULT_MIX, MIX_KINDS, wibWeek, mixReport } from "./marketing.mjs";
 import { templateTexts, checkPost, composeDrafts, overlayFor, recapWindow, COMPOSE_KINDS, COMPOSE_KIND_NAMES } from "./compose.mjs";
@@ -644,7 +645,7 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
 const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm)$/;
@@ -919,6 +920,8 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
           const asked = url.searchParams.get("channel");
           const channel = CHANNELS.includes(asked) ? asked : AGENT_CHANNELS[0];
           const base = { channel, active: AGENT_CHANNELS.includes(channel), channels: agentChannels(), model: await modelStatus(env, modelStore(env, at), { now: at }), can_edit: role === "approver" };
+          const profile = PROFILE_CHANNELS.includes(channel) ? (await desk(env).studioSetting(profileKey(channel)))?.value ?? null : null;
+          base.profile = PROFILE_CHANNELS.includes(channel) ? { scored: profile, can_score: true } : null;
           if (!base.active) return { ...base, skills: agentChecks([], { channel }).skills };
           const d = desk(env);
           const posts = await d.measuredPosts();
@@ -934,6 +937,14 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
           return { ...base, ...agentChecks(await d.list({ channel, limit: 30 }), { channel }), write, audit: { ...audit, summary: summary?.week === audit.week.from ? summary.text : null },
             plan: planChannel(audit, posts, { now: at, schedule }), replies };
         }, "agent_failed");
+      }
+      // cta-profile's "Score now" (src/agent/profile.mjs): a person reads the channel's profile again and scores it. Read
+      // only on the account's side; the score is stored as a studio setting.
+      if (route === "POST /api/studio/agent/profile") {
+        const r = await personJson(request, url, identity);
+        if (r.response) return r.response;
+        if (!PROFILE_CHANNELS.includes(r.body.channel)) return json({ error: `channel must be one of ${PROFILE_CHANNELS.join(", ")}` }, 400);
+        return rpc(() => agentProfiles(env, { now: now ? now * 1000 : Date.now(), force: true, channels: [r.body.channel], fetcher: fetchImpl }), "profile_failed");
       }
       // The Replies' switch (src/agent/replies.mjs): an approver stops or resumes the autonomous replies; logged.
       if (route === "POST /api/studio/agent/replies") {
@@ -1342,6 +1353,42 @@ export async function agentWeekly(env, { now = Date.now(), fetcher } = {}) {
   const out = {};
   for (const channel of AGENT_CHANNELS) out[channel] = await weeklySummary(env, modelStore(env, now), posts, { channel, now, ...(fetcher ? { fetcher } : {}) });
   return { status: Object.values(out).every((r) => r.status === "done_already") ? "done_already" : "ran", channels: out };
+}
+
+/**
+ * cta-profile (src/agent/profile.mjs): each profile channel's profile, read from its own API and scored on the 12-part
+ * rubric, once every PROFILE_EVERY_DAYS (at the daily run) or now (`force`, the studio's "Score now"). Read only: nothing
+ * changes on any account. A channel with no account is skipped; a read that fails is stored as its error.
+ */
+export async function agentProfiles(env, { now = Date.now(), force = false, channels = PROFILE_CHANNELS, fetcher = (...a) => fetch(...a) } = {}) {
+  const d = desk(env);
+  const get = async (url) => {
+    const res = await fetcher(url, { method: "GET" });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.ok === false) throw new Error(`${res.status} ${String(body?.error?.message ?? body?.description ?? "").slice(0, 120)}`.trim());
+    return body;
+  };
+  const read = {}, out = {};
+  for (const channel of PROFILE_CHANNELS) {
+    if (!channels.includes(channel)) continue;
+    const stored = (await d.studioSetting(profileKey(channel)))?.value ?? null;
+    if (!force && !profileDue(stored, now)) { out[channel] = { status: "done_already", score: stored?.score ?? null }; continue; }
+    const account = await accountFor(env, channel, { now }).catch(() => null);
+    if (!account) { out[channel] = { status: "no_account" }; continue; }
+    try { read[channel] = await profileOf(channel, account, get); } catch (e) { out[channel] = { status: "error", error: String(e?.message ?? e).slice(0, 160) }; }
+  }
+  // The handles of the channels just read, and the connections' names, to compare one handle with the others.
+  const connections = await d.connections().catch(() => ({}));
+  const handles = Object.fromEntries(PROFILE_CHANNELS.map((c) => [c, read[c]?.handle ?? (String(connections?.[c]?.account_name ?? "").replace(/^@/, "") || null)]));
+  const replies = await d.recentReplies(100).catch(() => []);
+  for (const [channel, profile] of Object.entries(read)) {
+    const last = (await d.list({ channel, status: "published", limit: 1 }))[0] ?? null;
+    const replied = replies.find((x) => x.channel === channel && x.status === "sent")?.at ?? null;
+    const scored = scoreProfile(profile, { activity: { last_post_at: last?.published_at ?? null, replied_at: replied }, handles, now });
+    await d.saveStudioSetting({ key: profileKey(channel), value: scored, actor: "cta-profile" }, now);
+    out[channel] = { status: "scored", score: scored.score, covered: scored.covered };
+  }
+  return { status: Object.values(out).some((r) => r.status === "scored") ? "scored" : "nothing", channels: out };
 }
 
 /**
