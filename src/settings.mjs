@@ -22,10 +22,18 @@ export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: 
  * The kinds a channel may approve automatically, 15 minutes after a draft is ready (owner 2026-11-25: "Chart pattern
  * (confirmed), Key-level map, Daily recap, War Room"; src/agent/auto-approve.mjs). Never a custom post.
  */
-export const AUTO_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom"]);
-export const AUTO_KIND_NAMES = Object.freeze({ ...KIND_NAMES, warroom: "War Room" });
-/** The channels that approve automatically by default: the agent's phase 1, Threads, with the four kinds the owner chose. */
-export const AUTO_DEFAULTS = Object.freeze({ threads: AUTO_KINDS });
+export const AUTO_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "story"]);
+export const AUTO_KIND_NAMES = Object.freeze({ ...KIND_NAMES, warroom: "War Room", story: "Story" });
+/**
+ * The channels that approve automatically by default: the agent's phase 1, Threads, with the four kinds the owner chose;
+ * Instagram's daily story (cta-story, owner 2026-12-02: "Auto-approve both").
+ */
+export const AUTO_DEFAULTS = Object.freeze({ threads: Object.freeze(["key_levels", "pattern", "daily_recap", "warroom"]), instagram: Object.freeze(["story"]) });
+/**
+ * An auto kind added after a channel's settings were saved: a stored row saved before `since` gets it as its default did
+ * (the owner chose it for those channels); a row a person saved since keeps that person's choice.
+ */
+export const AUTO_ADDED = Object.freeze({ story: Object.freeze({ since: "2026-12-02T12:00:00.000Z", channels: Object.freeze(["instagram"]) }) });
 export const DAYS = Object.freeze(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
 export const TIMEZONE = "Asia/Jakarta";
 const MEDIA_FORMAT = { none: "text", image: "image", video: "video" };
@@ -115,12 +123,18 @@ export function normalizeSettings(channel, input) {
   return { ok: true, settings: out };
 }
 
-/** Merges stored settings over the defaults (a stored row from an older shape keeps working). */
-export function effectiveSettings(stored = {}) {
+/**
+ * Merges stored settings over the defaults (a stored row from an older shape keeps working). `meta`: each stored row's
+ * updated_at, for AUTO_ADDED (a row saved before an auto kind existed gets it, as its default would have).
+ */
+export function effectiveSettings(stored = {}, meta = {}) {
   return Object.fromEntries(CHANNELS.map((c) => {
     const s = stored[c];
     const n = s ? normalizeSettings(c, s) : null;
-    return [c, n?.ok ? n.settings : defaultSettings(c)];
+    if (!n?.ok) return [c, defaultSettings(c)];
+    const saved = Date.parse(meta?.[c]?.updated_at ?? "");
+    const added = Object.entries(AUTO_ADDED).filter(([k, a]) => a.channels.includes(c) && !n.settings.auto_approve.includes(k) && (!Number.isFinite(saved) || saved < Date.parse(a.since))).map(([k]) => k);
+    return [c, added.length ? { ...n.settings, auto_approve: AUTO_KINDS.filter((k) => n.settings.auto_approve.includes(k) || added.includes(k)) } : n.settings];
   }));
 }
 

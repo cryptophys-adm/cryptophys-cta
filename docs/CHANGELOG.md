@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-02 (Skills C3: cta-repurpose and cta-story)
+- feat(agent): Skills PR C, part 3 (owner 2026-12-02: "lanjut Skills C3"; "Weekly review series", "Instagram stories, daily", "Auto-approve both").
+  - **cta-repurpose** (`src/agent/repurpose.mjs`, after ig-repurpose, MIT): the last complete WIB week of our own record as three standalone Threads posts, Tuesday (chart patterns), Wednesday (how the system read gold) and Friday (how to read a key-level map), at 12:00 WIB. Fixed templates, one ask each, no price (shares and per-day figures). `draftDay` keeps each day's recap summary (`recap_days`, 21 days) for the Wednesday part. It counts as the Daily recap kind: auto-approved on Threads.
+  - **cta-story** (`src/agent/story.mjs`, after ig-story, MIT): an Instagram story at each daily close from the map's facts, five 9:16 frames inside the safe zone (the card with TradingView's credit, where the price sits, the daily zones, the ask at frame 4, the close). `publishInstagramStories` publishes frame by frame, refused before any call outside 1 to 10 frames, without this site's https frame URLs or an account; a story never goes out as a feed post. Its own auto kind `story`, on Instagram by default (and on an Instagram row saved before it existed); kept out of the Archive and the metrics read.
+  - The Desk's multi-card drafts (`MULTI_CARD`) take a story's frames; the studio shows them at 9:16 (one CSS rule; TH24's snapshot updated). AGENTS.md rule 2 notes both in the owner's words.
+  - Tests: `test/review-story.test.mjs` (the week and its parts, the facts, no price, the guards one by one, the frame-by-frame publish and its stop, the settings rule) and two end-to-end tests (the story drafted, attached, auto-approved by Instagram's story rule, published, kept out of the Archive; the Tuesday review drafted once and auto-approved by Threads' recap rule).
+
 ## 2026-12-02 (Skills C2: cta-carousel)
 - feat(agent): Skills PR C, part 2, cta-carousel (owner 2026-12-02: "lanjut Skills C2"; "Daily, from the D1 close"; "Auto-approve").
   - One carousel a day on Threads at the daily close, from the same facts as that close's key-level map (`src/agent/carousel.mjs`, after ig-carousel, MIT): cover, where the price sits, the map's card, one chart a card, the recap, one ask; 6 to 10 slides, numbered, branded, alt text. A fixed template; no model.
