@@ -61,7 +61,7 @@ const fakeDeps = ({ answers = [], sent = [], commented = new Set(), sentAt = [],
     deps: {
       posts,
       commented: async (id) => commented.has(id) || rows.some((r) => r.post_id === id),
-      sentSince: async (iso) => sentAt.filter((t) => t >= iso).length + rows.filter((r) => r.status === "sent" && r.at >= iso).length,
+      sentSince: async (iso) => sentAt.filter((t) => t >= iso).length + rows.filter((r) => ["sent", "send_failed"].includes(r.status) && r.at >= iso).length,
       authorSince: async (author, iso) => (byAuthor.get(author) ?? "") >= iso || rows.some((r) => r.status === "sent" && r.author === author && r.at >= iso),
       ask: async () => (answers.length ? { ok: true, text: answers.shift() } : { ok: false, skipped: "off" }),
       send: async (text, replyToId) => { sent.push([replyToId, text]); return { remote_id: `c-${replyToId}` }; },

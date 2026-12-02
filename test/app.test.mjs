@@ -58,7 +58,7 @@ function deskStub() {
     autoCandidates: async (i) => autoCandidates(sql, i),
     writeCandidates: async (i) => writeCandidates(sql, i), recordWrite: async (i, now) => recordWrite(sql, i, { now }), recentWrites: async (n) => recentWrites(sql, { limit: n }),
     replySeen: async (id) => replySeen(sql, id), answeredInThread: async (p, a) => answeredInThread(sql, p, a), repliesSentSince: async (s) => repliesSentSince(sql, s), recordReply: async (r) => recordReply(sql, r), recentReplies: async (n) => recentReplies(sql, { limit: n }), forgetReplies: async (b) => forgetReplies(sql, b),
-    recordModelCall: async (i, now) => recordModelCall(sql, i, { now }), modelSpendSince: async (s) => modelSpendSince(sql, s), recentModelCalls: async (n) => recentModelCalls(sql, { limit: n }),
+    recordModelCall: async (i, now) => recordModelCall(sql, i, { now }), modelSpendSince: async (s, p) => modelSpendSince(sql, s, p ?? null), recentModelCalls: async (n) => recentModelCalls(sql, { limit: n }),
     studioSetting: async (k) => studioSetting(sql, k), saveStudioSetting: async (i, now) => saveStudioSetting(sql, i, { now }), kindMix: async (f, t) => kindMixSince(sql, f, t),
     addAbTest: async (i, now) => { addAbTest(sql, i, { now }); return true; }, abTests: async () => listAbTests(sql), measuredPosts: async () => measuredPosts(sql), copiedSince: async (s) => copiedSince(sql, s),
     putOAuthState: async (i, now) => putOAuthState(sql, i, { now }), takeOAuthState: async (i, now) => takeOAuthState(sql, i, { now }),
@@ -236,7 +236,8 @@ test("the native deploy block in organism.json equals wrangler.jsonc, and the or
   assert.deepEqual(d.version_metadata, cfg.version_metadata, "the running version's binding (src/version.mjs)");
   assert.deepEqual(d.compatibility_flags, cfg.compatibility_flags);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ["@cloudflare/puppeteer"], "one runtime dependency, declared in the deploy block");
+  assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ["@anthropic-ai/sdk", "@cloudflare/puppeteer"], "two runtime dependencies, declared in the deploy block");
+  assert.match(d.build, /@cloudflare\/puppeteer and @anthropic-ai\/sdk/);
   assert.deepEqual(d.crons, cfg.triggers.crons);
   assert.deepEqual(d.secrets_kept, [...Object.values(SECRETS).flatMap((s) => Object.values(s)), ...STUDIO_SECRETS, ...CONNECT_SECRETS, ...AGENT_SECRETS]);
   const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
@@ -1709,4 +1710,15 @@ test("the invalidated post is not drafted for a stale bust (breakout_stale), tho
   assert.deepEqual(r.added, []);
   assert.deepEqual(r.dropped, [{ id: "pinvalid:H1:wedge_rising:3622:3606:*", reason: "breakout_stale" }]);
   assert.ok(studioSetting(base.d.sql, "pattern_ledger").value.items[0].invalidated_at, "invalidated in the ledger, so the recap lists it");
+});
+
+test("the comments' caps count a failed send too (it may still have posted on Meta), for the day's count and the account's week", () => {
+  const sql = sqlite();
+  const at = "2026-12-03T05:00:00.000Z";
+  recordComment(sql, { post_id: "1", channel: "threads", author: "a".repeat(32), status: "send_failed", detail: "timeout", at });
+  recordComment(sql, { post_id: "2", channel: "threads", author: "b".repeat(32), status: "sent", remote_id: "c-2", at });
+  recordComment(sql, { post_id: "3", channel: "threads", author: "c".repeat(32), status: "blocked", at });
+  assert.equal(commentsSentSince(sql, "2026-12-03T00:00:00.000Z"), 2);
+  assert.equal(authorCommentedSince(sql, "a".repeat(32), "2026-12-01T00:00:00.000Z"), true);
+  assert.equal(authorCommentedSince(sql, "c".repeat(32), "2026-12-01T00:00:00.000Z"), false);
 });

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-02 (E1: Claude through the router, the budget)
+- feat(agent): the router's Claude provider (owner 2026-12-02, through the orchestrator: "semua content production dialihkan ke claude API router ... $200 akan expired 20 Dec").
+  - `src/agent/anthropic.mjs`: the Anthropic Messages API through `@anthropic-ai/sdk` (a second runtime dependency, bundled by wrangler; organism.json's build note and `secrets_kept` with `ANTHROPIC_API_KEY`). Adaptive thinking, effort, JSON schema output, the refusal fallback (`server-side-fallback-2026-07-01`, `fallbacks: "default"`), the cached system prompt, `stop_reason` first.
+  - The model and its prices only in the studio setting `agent_model_anthropic` (approver, `POST /api/studio/agent/anthropic`, an allow-list); no key or no listed model: templates.
+  - The budget before every call: $10 a WIB day, $190 in all (Anthropic's calls only, `model_calls.provider`), nothing after 2026-12-20 23:59 WIB; each call's cost from its usage, cache writes and reads included, at the serving model's row; `cta_model_call` logs the cache's reads and writes, never the text.
+  - Studio: the Agent page's model box shows Claude's model, the spend left today and in all, the days left, and the approver's form.
+  - Comments: a failed send counts toward the caps (it may still have posted), as the orchestrator asked on #128.
+  - Tests: `test/anthropic.test.mjs` (a stub fetch: no key or model, the stops, both caps refused before sending, the expiry, the request's shape, refusal and max_tokens, the fallback's price, 429, billing, the studio's view) and the desk's comment caps.
+
 ## 2026-12-02 (Skills PR D: cta-trends and cta-comment, off until Meta approves)
 - feat(agent): Skills PR D (owner 2026-12-02: "lanjut Skills PR D"; "Build now, off until approved"; "10/day, no dry run"; 2026-11-25: ig-viral "Use the official search", ig-comment "Fully automatic").
   - **cta-trends** (`src/agent/trends.mjs`, after ig-viral, MIT): the day's gold posts from Threads' keyword search (Meta's TOP order; no metrics exist for others' posts), each named by its hook formula and scored; studio only, replaced daily.
