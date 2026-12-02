@@ -32,7 +32,8 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    `AGENT_REPLIES` stop it.
    **Posts approved by a rule** (owner 2026-11-25: "Yes, posted by itself"; kinds "Chart pattern (confirmed), Key-level
    map, Daily recap, War Room"; the public wording "Use the mockup's sentences"; the lawyer "No, go ahead"): a channel's
-   settings may approve those kinds automatically (`auto_approve`, Threads by default; never a custom post) as soon as a
+   settings may approve those kinds automatically (`auto_approve`, Threads by default; never a custom post; the daily
+   carousel, owner 2026-12-02: "Daily, from the D1 close", "Auto-approve", counts as the Key-level map) as soon as a
    draft is ready and checked (owner 2026-11-25: "Jendela 0 menit + opsi 3"; it was 15 minutes), unless a person edited
    it; the approval is a person's in every other way (the guardian again, an aged analysis draft expires) and is logged
    as "auto-approve" (`src/agent/auto-approve.mjs`). The scheduled run drafts confirmed chart patterns only ("Only confirmed").

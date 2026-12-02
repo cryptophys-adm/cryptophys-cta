@@ -127,6 +127,65 @@ export async function publishThreads({ account, text: draftText, imageUrl = null
   }
 }
 
+/**
+ * One Threads carousel (cta-carousel; owner 2026-12-02: "Daily, from the D1 close", "Auto-approve"), by Meta's carousel
+ * flow: an item container per card (media_type IMAGE, is_carousel_item true), each waited for until FINISHED, then the
+ * CAROUSEL container with the items in order (children), the text and the topic tag, then the publish, as publishThreads:
+ * settled, retried on the same container only on a "does not exist" while it reads FINISHED, and never sent twice (a
+ * container that reads PUBLISHED is found by its text). Refused before any call unless every card is this site's public
+ * /media/<id>.jpg over https and there are 2 to 20 of them. Returns { remote_id, container_id, items }.
+ */
+export const THREADS_CAROUSEL_LIMITS = Object.freeze({ min: 2, max: 20 });
+export async function publishThreadsCarousel({ account, text: draftText, imageUrls = [], topicTag = THREADS_TOPIC_TAG, fetcher = (...a) => fetch(...a), dryRun = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() }) {
+  const uid = String(account?.user_id ?? "");
+  const urls = Array.isArray(imageUrls) ? imageUrls.map(String) : [];
+  if (urls.length < THREADS_CAROUSEL_LIMITS.min || urls.length > THREADS_CAROUSEL_LIMITS.max) throw new Error(`threads carousel needs ${THREADS_CAROUSEL_LIMITS.min} to ${THREADS_CAROUSEL_LIMITS.max} cards, not ${urls.length}`);
+  if (urls.some((u) => !/^https:\/\//.test(u) || !CARD_JPG.test(u))) throw new Error("threads carousel needs this site's public https card URLs");
+  const text = threadsText(draftText);
+  const tag = validTopicTag(topicTag) ? { topic_tag: topicTag } : {};
+  const item = (u) => ({ media_type: "IMAGE", image_url: u, is_carousel_item: "true", access_token: account?.access_token });
+  const carousel = (children) => ({ media_type: "CAROUSEL", children: children.join(","), text, ...tag, access_token: account?.access_token });
+  if (dryRun) {
+    return { dry_run: true, requests: [
+      ...urls.map((u) => ({ method: "POST", url: `${THREADS_BASE}/${uid}/threads`, params: redact(item(u)) })),
+      { method: "POST", url: `${THREADS_BASE}/${uid}/threads`, params: redact(carousel(urls.map((_, i) => `<item ${i + 1}>`))) },
+      { method: "POST", url: `${THREADS_BASE}/${uid}/threads_publish`, params: redact({ creation_id: "<carousel>", access_token: account?.access_token }) }
+    ] };
+  }
+  if (!uid || !account?.access_token) throw new Error("threads account not configured");
+  const id = await liveUserId("threads", account, fetcher);
+  const ready = async (cid, step) => {
+    for (let i = 0; ; i++) {
+      try { return await waitReady(fetcher, `${THREADS_BASE}/${cid}`, account.access_token, "status", { sleep }); }
+      catch (e) { if (!isMissing(e) || i >= THREADS_MISSING_RETRY_MS.length) throw stepped(step, e); await sleep(THREADS_MISSING_RETRY_MS[i]); }
+    }
+  };
+  const items = [];
+  for (const [i, u] of urls.entries()) {
+    let c;
+    try { c = await call(fetcher, "POST", `${THREADS_BASE}/${id}/threads`, item(u)); } catch (e) { throw stepped(`item ${i + 1}`, e); }
+    await ready(c.id, `item ${i + 1} status`);
+    items.push(String(c.id));
+  }
+  let container;
+  try { container = await call(fetcher, "POST", `${THREADS_BASE}/${id}/threads`, carousel(items)); } catch (e) { throw stepped("create", e); }
+  const created = now();
+  const statusUrl = `${THREADS_BASE}/${container.id}`;
+  await ready(container.id, "status");
+  { const left = THREADS_IMAGE_SETTLE_MS - (now() - created); if (left > 0) await sleep(left); }
+  for (let i = 0; ; i++) {
+    try {
+      const post = await call(fetcher, "POST", `${THREADS_BASE}/${id}/threads_publish`, { creation_id: container.id, access_token: account.access_token });
+      return { remote_id: String(post.id), container_id: String(container.id), items };
+    } catch (e) {
+      const state = await call(fetcher, "GET", statusUrl, { fields: "status", access_token: account.access_token }).then((x) => String(x?.status ?? "").toUpperCase(), () => "");
+      if (state === "PUBLISHED") return { remote_id: await threadsPostOf(fetcher, id, account.access_token, text, created), container_id: String(container.id), items, recovered: true };
+      if (!isMissing(e) || state !== "FINISHED" || i >= THREADS_MISSING_RETRY_MS.length) throw stepped("publish", e);
+      await sleep(THREADS_MISSING_RETRY_MS[i]);
+    }
+  }
+}
+
 /** The id of our newest Threads post with this text made since `since` (a publish Meta took but did not answer), or null. */
 async function threadsPostOf(fetcher, uid, token, text, since) {
   try {
@@ -394,7 +453,10 @@ export async function publishTikTok({ account, text, video, fetcher = (...a) => 
 const CARD_JPG = /\/media\/[0-9a-f]{32}\.jpg$/;
 export async function publishTo(channel, { account, draft, fetcher, dryRun = false, sleep, media = async () => null, saveToken = async () => {}, tiktokAudited = false } = {}) {
   switch (channel) {
-    case "threads": return publishThreads({ account, text: draft.text, imageUrl: CARD_JPG.test(String(draft.image_url ?? "")) ? draft.image_url : null, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
+    // A carousel goes out as a carousel or not at all: never as its cover alone (cta-carousel).
+    case "threads": return draft.kind === "carousel"
+      ? publishThreadsCarousel({ account, text: draft.text, imageUrls: (draft.slides ?? []).map((x) => x?.image_url), fetcher, dryRun, ...(sleep ? { sleep } : {}) })
+      : publishThreads({ account, text: draft.text, imageUrl: CARD_JPG.test(String(draft.image_url ?? "")) ? draft.image_url : null, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
     case "instagram": return publishInstagram({ account, caption: draft.text, imageUrl: draft.image_url, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
     case "x": return publishX({ account, text: draft.text, image: CARD_JPG.test(String(draft.image_url ?? "")) ? media : null, fetcher, dryRun });
     case "telegram": return publishTelegram({ account, text: draft.text, image: CARD_JPG.test(String(draft.image_url ?? "")) ? media : null, fetcher, dryRun });

@@ -12,7 +12,7 @@ import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
 import { CONNECT_SECRETS } from "../src/oauth.mjs";
 import { AGENT_SECRETS, KERNEL_AGENT, KERNEL_CAPABILITIES } from "../src/agent/router.mjs";
-import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
+import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
 import { editCheck } from "../src/compose.mjs";
 import { publishX, publishTelegram, publishTo } from "../src/publishers.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "../src/channels.mjs";
@@ -44,7 +44,7 @@ function deskStub() {
     decide: async (i, now) => decideDraft(sql, i, { now }), published: async (i, now) => recordPublish(sql, i, { now }), expire: async (i, now) => expireDraft(sql, i, { now }), claimPublish: async (i, now) => claimPublish(sql, i, { now }), requeue: async (i, now) => requeueFailed(sql, i, { now }),
     counts: async () => deskCounts(sql), channelCountsByStatus: async () => channelStatusCounts(sql), token: async (c) => storedToken(sql, c), saveToken: async (c, t, now) => { storeToken(sql, c, t, { now }); return true; },
     idsWithPrefix: async (p) => draftIdsWithPrefix(sql, p), draftsSince: async (p, s) => draftsWithPrefixSince(sql, p, s), kindCounts: async (k, s) => kindCountsSince(sql, k, s), archive: async (n) => publishedPosts(sql, { limit: n }),
-    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }),
+    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }),
     media: async (id) => mediaOf(sql, id), note: async (i, now) => noteDraft(sql, i, { now }),
     publishedSince: async (s, n) => publishedSince(sql, s, { limit: n }), saveMetrics: async (i, now) => saveMetrics(sql, i, { now }),
     settings: async () => storedSettings(sql), saveSettings: async (i, now) => saveChannelSettings(sql, i, { now }), channelCounts: async (s) => channelCountsSince(sql, s),
@@ -1049,6 +1049,70 @@ test("auto-approve end to end (owner 2026-11-25): a Threads pattern draft goes o
   assert.equal(getDraft(d.sql, "pattern:a:threads").decided_by, "auto-approve");
   assert.equal(posted.length, 1);
   assert.deepEqual([getDraft(d.sql, "pattern:b:threads").status, getDraft(d.sql, "pattern:a:telegram").status, getDraft(d.sql, "custom:x:threads").status], ["pending", "pending", "pending"], "edited, another channel without the rule, a custom post: they wait");
+});
+
+test("cta-carousel end to end (owner 2026-12-02: \"Daily, from the D1 close\", \"Auto-approve\"): drafted once at the daily close on Threads, its cards attached, approved by Threads' map rule, published as one carousel", async () => {
+  resetKeyCacheForTests();
+  const CLOSE = "2026-12-01T22:00:00.000Z";
+  const zones = {
+    D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }],
+    H4: [{ role: "supply", low: 4132, high: 4134.2, metrics: [] }, { role: "demand", low: 4092.1, high: 4094, metrics: [] }],
+    H1: [{ role: "supply", low: 4124, high: 4125, metrics: [] }, { role: "demand", low: 4101, high: 4104.5, metrics: [] }]
+  };
+  let reading = { at: "2026-12-01T22:09:00.000Z", price: 4118.4, zones: [], patterns: [], structure: {}, zones_by_chart: zones, closed: { D1: CLOSE, H4: CLOSE, H1: CLOSE } };
+  const base = env({ CONTENT_CHANNELS: "threads,telegram", CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77" });
+  const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, analysis: async () => reading } };
+  const d = base.d;
+  const at = Date.parse("2026-12-01T22:09:30Z");
+  const r = await draftAnalysis(e, { now: at });
+  const carousels = r.drafts.filter((x) => x.id.startsWith("carousel:"));
+  assert.deepEqual(carousels, [{ id: "carousel:D1:20261201T220000Z:threads", status: "needs_image" }], "Threads only, waiting for its cards");
+  assert.ok(r.drafts.some((x) => x.id === "levels:D1+H4+H1:20261201T220000Z:threads"), "the map as before");
+  const stored = getDraft(d.sql, "carousel:D1:20261201T220000Z:threads");
+  assert.equal(stored.slides.length, 8);
+  assert.match(stored.slides[2].card_text, /^Education · XAUUSD key-level map · D1 \+ H4 \+ H1 close/);
+  assert.equal(stored.overlay.chart, "D1");
+  // once per close
+  assert.deepEqual((await draftAnalysis(e, { now: at + 60_000 })).drafts.filter((x) => x.id.startsWith("carousel:")), []);
+  // no D1 close in the run: none
+  reading = { ...reading, closed: { ...reading.closed, D1: "2026-11-30T22:00:00.000Z" }, at: "2026-12-01T23:09:00.000Z" };
+  const later = await draftAnalysis(e, { now: Date.parse("2026-12-01T23:09:30Z") });
+  assert.equal(later.drafts.filter((x) => x.id.startsWith("carousel:")).length, 0);
+  // its cards: one per slide, the chart slide from the map's card
+  const jpeg = (n) => { const b = new Uint8Array(30_000 + n); b[0] = 0xff; b[1] = 0xd8; return b; };
+  const asked = [];
+  const rendered = await renderImages(e, { launch: () => ({}), now: at + 120_000, render: async () => jpeg(0), renderMovie: async () => { throw new Error("no video"); },
+    renderSlides: async (draft) => { asked.push(draft.id); return draft.slides.map((x, i) => ({ bytes: jpeg(i), alt: x.alt })); } });
+  assert.deepEqual(asked, ["carousel:D1:20261201T220000Z:threads"]);
+  assert.deepEqual(rendered.rendered.find((x) => x.id === stored.id), { id: stored.id, status: "pending", cards: 8 });
+  const ready = getDraft(d.sql, stored.id);
+  assert.ok(ready.slides.every((x) => /^https:\/\/cta\.cryptophys\.work\/media\/[0-9a-f]{32}\.jpg$/.test(x.image_url)));
+  // Threads' Key-level map rule approves it (the default), then one carousel goes out.
+  const log = [];
+  let n = 500;
+  const fetcher = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET";
+    const body = init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null;
+    log.push({ m, u, body });
+    if (u.includes("/me?")) return Response.json({ id: "77" });
+    if (m === "POST" && u.endsWith("/77/threads")) { const id = String(n++); log.at(-1).id = id; return Response.json({ id }); }
+    if (u.endsWith("/threads_publish")) return Response.json({ id: "post-1" });
+    return Response.json({ status: "FINISHED" });
+  };
+  const run = await runSchedule(e, { now: at + 180_000, fetcher });
+  const mine = run.auto.find((x) => x.id === stored.id);
+  assert.deepEqual([mine.status, mine.publish], ["approved", "published"]);
+  assert.equal(getDraft(d.sql, stored.id).decided_by, "auto-approve");
+  const creates = log.filter((x) => x.m === "POST" && x.u.endsWith("/77/threads") && x.body?.is_carousel_item === "true");
+  assert.deepEqual(creates.map((x) => x.body.image_url), ready.slides.map((x) => x.image_url), "every card, in order");
+  const carousel = log.find((x) => x.body?.media_type === "CAROUSEL");
+  assert.equal(carousel.body.children.split(",").length, 8);
+  assert.equal(log.filter((x) => x.u.endsWith("/threads_publish") && x.body?.creation_id === carousel.id).length, 1, "one publish, of the carousel container");
+  assert.ok(!log.some((x) => x.u.endsWith("/threads_publish") && creates.some((c) => c.id === x.body?.creation_id)), "never an item alone");
+  assert.equal(getDraft(d.sql, stored.id).status, "published");
+  // a card is public once its draft is published
+  const path = new URL(ready.slides[4].image_url).pathname;
+  assert.equal((await handle(new Request(`https://cta.cryptophys.work${path}`), e, opts)).status, 200);
 });
 
 test("cta-write end to end (rule 4 amended): the switch, a written post auto-approved and published in the run that wrote it, a failed guard keeps the template, the kill switch", async () => {

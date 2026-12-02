@@ -581,7 +581,16 @@
     card.appendChild(make("div", "text", d.text));
     // The Instagram card (TradingView's chart and the Cryptophys panel), as Instagram will get it.
     const media = /\/media\/([0-9a-f]{32})\.(jpg|webm)$/.exec(d.image_url || "");
-    if (media && media[2] === "jpg") { const img = make("img", "cardimg"); img.alt = "Instagram card"; img.loading = "lazy"; img.src = `/api/studio/media?id=${media[1]}`; card.appendChild(img); }
+    // A carousel (cta-carousel): every card in order, as Threads will get them; before its cards, each slide's words.
+    if (Array.isArray(d.slides) && d.slides.length) {
+      const strip = make("div", "slides"); strip.setAttribute("role", "list"); strip.setAttribute("aria-label", `${d.slides.length} cards`);
+      for (const x of d.slides) {
+        const m = /\/media\/([0-9a-f]{32})\.jpg$/.exec(x.image_url || "");
+        if (m) { const img = make("img", "slideimg"); img.setAttribute("role", "listitem"); img.alt = x.alt || x.title; img.loading = "lazy"; img.src = `/api/studio/media?id=${m[1]}`; strip.appendChild(img); }
+        else { const t = make("div", "slidetext"); t.setAttribute("role", "listitem"); t.append(make("b", null, `${x.n}/${x.total} ${x.title}`), ...(x.body ?? []).map((l) => make("div", null, l))); strip.appendChild(t); }
+      }
+      card.appendChild(strip);
+    } else if (media && media[2] === "jpg") { const img = make("img", "cardimg"); img.alt = "Instagram card"; img.loading = "lazy"; img.src = `/api/studio/media?id=${media[1]}`; card.appendChild(img); }
     // The YouTube Shorts / TikTok video (9:16), as the platform will get it.
     if (media && media[2] === "webm") { const v = make("video", "cardvid"); v.controls = true; v.preload = "metadata"; v.muted = true; v.src = `/api/studio/media?id=${media[1]}`; card.appendChild(v); }
     const g = d.guardian || {};

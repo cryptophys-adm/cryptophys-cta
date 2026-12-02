@@ -88,8 +88,8 @@ test("the recap is text only whatever the channel's format; the invalidated post
   const dropped = [];
   assert.deepEqual(applySettings([d("pattern_recap")], { threads: { ...imageThreads, kinds: ["key_levels"] } }, { dropped }), []);
   assert.equal(dropped[0].reason, "kind_off", "a channel without Chart pattern takes neither");
-  assert.deepEqual(withFamily(["key_levels", "pattern"]), ["key_levels", "pattern", "pattern_invalidated", "pattern_recap"]);
-  assert.deepEqual(withFamily(["key_levels"]), ["key_levels"]);
+  assert.deepEqual(withFamily(["key_levels", "pattern"]), ["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel"]);
+  assert.deepEqual(withFamily(["key_levels"]), ["key_levels", "carousel"], "the daily carousel follows the Key-level map (owner 2026-12-02)");
   assert.deepEqual(Object.fromEntries(Object.entries(PATTERN_COOLDOWN_MS).map(([k, v]) => [k, v / 3_600_000])), { M15: 4, H1: 16, H4: 64, D1: 384 });
 });
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-02 (Skills C2: cta-carousel)
+- feat(agent): Skills PR C, part 2, cta-carousel (owner 2026-12-02: "lanjut Skills C2"; "Daily, from the D1 close"; "Auto-approve").
+  - One carousel a day on Threads at the daily close, from the same facts as that close's key-level map (`src/agent/carousel.mjs`, after ig-carousel, MIT): cover, where the price sits, the map's card, one chart a card, the recap, one ask; 6 to 10 slides, numbered, branded, alt text. A fixed template; no model.
+  - The guardian reads the caption and every slide, at drafting, at the cards, at approval and right before the publish (`recheck`).
+  - The Desk keeps the slides (`drafts.slides`, added once) and their cards (`attachSlides`: one card per slide, this site's https `/media/<id>.jpg` only).
+  - `publishThreadsCarousel`: item containers (IMAGE, `is_carousel_item`), each FINISHED, the CAROUSEL container (children in order, text, topic tag), one publish, never sent twice; refused before any call outside 2 to 20 cards, without this site's https card URLs, or without an account. A carousel goes out as a carousel or not at all.
+  - It counts as the Key-level map kind (`KIND_FAMILY`): taken and auto-approved where the map is (Threads by default), within the daily maximum, expiring 2 hours after it is made. AGENTS.md rule 2 says so in the owner's words.
+  - Studio: the queue shows a carousel's cards in order (four CSS rules; TH24's snapshot updated).
+  - Tests: `test/carousel.test.mjs` (the slides, the Desk's guards, each publish guard on its own, the carousel flow, the recovery, publishTo's refusals) and the end-to-end test (drafted once at the close, cards attached, auto-approved, published as one carousel, its cards public after).
+
 ## 2026-12-02 (Skills C1: cta-reel and cta-profile)
 - feat(agent): Skills PR C, part 1 (owner 2026-12-02: "lanjut Skills PR C"; the adoption "lengkapi semua tidak boleh ada sebagian, tiru semuanya", 2026-11-25). PR C is split into three: C1 cta-reel and cta-profile (this), C2 cta-carousel, C3 cta-repurpose and cta-story.
   - **cta-reel** (`src/agent/reel.mjs`, after ig-reel's beats.py and on-screen rules, MIT): the beat sheet and its flags, and the short video's plan.
