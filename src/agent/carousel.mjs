@@ -18,7 +18,8 @@ import { mapZones, zoneRange, MAP_CHARTS, ANALYSIS_DISCLAIMER, finish } from "..
 import { CHART_CREDIT, dateId } from "../drafts.mjs";
 
 export const CAROUSEL_KIND = "carousel";
-export const CAROUSEL_CHANNELS = Object.freeze(["threads"]);
+/** Threads, and Instagram (E3, owner 2026-12-02: "Channel IG dan Youtube akan dibuka"; manual approval there). */
+export const CAROUSEL_CHANNELS = Object.freeze(["threads", "instagram"]);
 /** Threads takes 2 to 20 items in a carousel; ig-carousel wants 6 to 10. */
 export const THREADS_CAROUSEL_MIN = 2;
 export const THREADS_CAROUSEL_MAX = 20;
@@ -79,8 +80,8 @@ export function carouselCaption(slides, closed, { channel = "threads" } = {}) {
     "",
     `The nearest supply and demand on ${charts.join(", ")}, one chart a card, then every level in one list.`,
     "Save it for the week.",
-    "",
-    CHART_CREDIT
+    // finish() adds TradingView's credit itself on Instagram, YouTube and TikTok: once only.
+    ...(["instagram", "youtube", "tiktok"].includes(channel) ? [] : ["", CHART_CREDIT])
   ];
   return finish(lines, channel);
 }

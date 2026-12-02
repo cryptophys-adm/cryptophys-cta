@@ -59,8 +59,8 @@ test("ig-carousel's rules: FIX outside Threads' 2 to 20 or without the one ask; 
   assert.equal(checkCarousel(wordy).verdict, "REVIEW");
 });
 
-test("the draft: Threads only, needs its cards, the caption is Job B with one ask, and the guardian reads the caption and every slide", () => {
-  assert.deepEqual(CAROUSEL_CHANNELS, ["threads"]);
+test("the draft: Threads and Instagram (E3), needs its cards, the caption is Job B with one ask, and the guardian reads the caption and every slide", () => {
+  assert.deepEqual(CAROUSEL_CHANNELS, ["threads", "instagram"]);
   const d = carouselDraft(A, CLOSE, "threads", { mapText: chartMapText(A, { charts: ["D1", "H4", "H1"], closed: CLOSE }, { channel: "threads" }), check: guardian });
   assert.equal(d.id, "carousel:D1:20261201T220000Z:threads");
   assert.equal(d.id, carouselId(CLOSE, "threads"));
@@ -70,7 +70,12 @@ test("the draft: Threads only, needs its cards, the caption is Job B with one as
   assert.match(d.text, /Chart by TradingView\./);
   assert.match(d.text, /not financial advice\.$/);
   assert.ok(d.text.length <= 500);
-  for (const c of ["instagram", "telegram", "x", "youtube", "tiktok"]) assert.equal(carouselDraft(A, CLOSE, c, { check: guardian }), null, c);
+  for (const c of ["telegram", "x", "youtube", "tiktok"]) assert.equal(carouselDraft(A, CLOSE, c, { check: guardian }), null, c);
+  // Instagram (E3): the same slides; its caption carries TradingView's credit once and Instagram's hashtags.
+  const ig = carouselDraft(A, CLOSE, "instagram", { check: guardian });
+  assert.deepEqual([ig.id, ig.status, ig.guardian.pass], ["carousel:D1:20261201T220000Z:instagram", "needs_image", true]);
+  assert.equal(ig.text.match(/Chart by TradingView/g).length, 1);
+  assert.match(ig.text, /#XAUUSD/);
   // A slide's words are public words: a signal on one blocks the whole draft.
   const text = carouselText(d.text, [...d.slides.slice(0, -1), { ...d.slides.at(-1), body: ["Buy now, entry 4101 with a stop loss."] }]);
   assert.equal(guardian({ text }).pass, false);
@@ -212,4 +217,45 @@ test("publishTo: a carousel draft goes out as a carousel or not at all (never it
   // Any other kind: the single post, as before.
   const single = await publishTo("threads", { account, draft: { kind: "key_levels", text: "t", image_url: slides[0].image_url }, dryRun: true });
   assert.equal(single.requests[0].params.media_type, "IMAGE");
+});
+
+test("E3: Instagram's carousel publisher: 2 to 10 of this site's cards, one item a card, the CAROUSEL with the caption, then publish; any failing step stops it, named; publishTo sends a carousel as a carousel", async () => {
+  const { publishInstagramCarousel, INSTAGRAM_CAROUSEL_LIMITS } = await import("../src/publishers.mjs");
+  assert.deepEqual(INSTAGRAM_CAROUSEL_LIMITS, { min: 2, max: 10 });
+  const account = { access_token: "IGAAtoken", user_id: "9" };
+  const card = (i) => `https://cta.cryptophys.work/media/${hex(i)}.jpg`;
+  await assert.rejects(publishInstagramCarousel({ account, caption: "c", imageUrls: [card(1)] }), /2 to 10/);
+  await assert.rejects(publishInstagramCarousel({ account, caption: "c", imageUrls: Array.from({ length: 11 }, (_, i) => card(i)) }), /2 to 10/);
+  await assert.rejects(publishInstagramCarousel({ account, caption: "c", imageUrls: [card(1), "https://evil.example/x.jpg"] }), /this site's public https card URLs/);
+  const log = [];
+  let n = 100;
+  const ok = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET";
+    const body = init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null;
+    log.push({ m, u, body });
+    if (u.includes("/me?")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.endsWith("/9/media")) return Response.json({ id: String(n++) });
+    if (u.endsWith("/media_publish")) return Response.json({ id: "post-1" });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  const r = await publishInstagramCarousel({ account, caption: "The caption", imageUrls: [card(1), card(2), card(3)], fetcher: ok, sleep: async () => {} });
+  assert.deepEqual([r.remote_id, r.items], ["post-1", ["100", "101", "102"]]);
+  const posts = log.filter((x) => x.m === "POST");
+  assert.deepEqual(posts.slice(0, 3).map((x) => [x.body.is_carousel_item, x.body.image_url]), [["true", card(1)], ["true", card(2)], ["true", card(3)]]);
+  assert.deepEqual([posts[3].body.media_type, posts[3].body.children, posts[3].body.caption], ["CAROUSEL", "100,101,102", "The caption"]);
+  assert.equal(posts[4].body.creation_id, "103");
+  // A failing item stops everything: nothing is published.
+  const fails = [];
+  const bad = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET";
+    fails.push(u);
+    if (u.includes("/me?")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.endsWith("/9/media")) return fails.filter((x) => x.endsWith("/9/media")).length === 2 ? Response.json({ error: { message: "bad image", code: 9004 } }, { status: 400 }) : Response.json({ id: "1" });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  await assert.rejects(publishInstagramCarousel({ account, caption: "c", imageUrls: [card(1), card(2)], fetcher: bad, sleep: async () => {} }), /instagram carousel item 2/);
+  assert.ok(!fails.some((u) => u.endsWith("/media_publish")));
+  // publishTo: an Instagram carousel goes out as a carousel (dry run shows the requests).
+  const dry = await publishTo("instagram", { account, draft: { kind: "carousel", text: "cap", slides: [{ image_url: card(1) }, { image_url: card(2) }] }, dryRun: true });
+  assert.equal(dry.requests.at(-2).params.media_type, "CAROUSEL");
 });

@@ -14,8 +14,12 @@
 // SEARCH_TERMS: the words a person searching for the CTA types (caption.py's SEARCH TERMS), the same on every channel.
 import { CHANNEL_SPECS, CHANNELS } from "../channels.mjs";
 
-/** The channels the agent manages now: phase 1 is Threads (owner 2026-11-25). */
-export const AGENT_CHANNELS = Object.freeze(["threads"]);
+/**
+ * The channels the agent manages now: phase 1 Threads (owner 2026-11-25); Instagram and YouTube from E3 (owner
+ * 2026-12-02: "Channel IG dan Youtube akan dibuka"), their posts approved by a person (only Instagram's story is
+ * auto-approved). cta-write writes on these; replies and comments stay Threads'.
+ */
+export const AGENT_CHANNELS = Object.freeze(["threads", "instagram", "youtube"]);
 /** The topic tag of the channels that take one through the API. */
 export const TOPIC_TAGS = Object.freeze({ threads: "XAUUSD" });
 /** The search terms every post is checked for (advisory: a WARN, never a block). */
