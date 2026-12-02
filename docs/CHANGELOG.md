@@ -6,6 +6,8 @@
   - The model and its prices only in the studio setting `agent_model_anthropic` (approver, `POST /api/studio/agent/anthropic`, an allow-list); no key or no listed model: templates.
   - The budget before every call: $10 a WIB day, $190 in all (Anthropic's calls only, `model_calls.provider`), nothing after 2026-12-20 23:59 WIB; each call's cost from its usage, cache writes and reads included, at the serving model's row; `cta_model_call` logs the cache's reads and writes, never the text.
   - Studio: the Agent page's model box shows Claude's model, the spend left today and in all, the days left, and the approver's form.
+  - Command's CTA row on and the global paid stop clear (`paid_stop` otherwise), as the orchestrator asked.
+  - CI: `npm ci` now runs before the tests in `test.yml` and `deploy.yml` (step order only; the SDK is a runtime dependency).
   - Comments: a failed send counts toward the caps (it may still have posted), as the orchestrator asked on #128.
   - Tests: `test/anthropic.test.mjs` (a stub fetch: no key or model, the stops, both caps refused before sending, the expiry, the request's shape, refusal and max_tokens, the fallback's price, 429, billing, the studio's view) and the desk's comment caps.
 

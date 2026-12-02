@@ -26,15 +26,15 @@
 // ANTHROPIC_API_KEY is set, every call goes to the Anthropic Messages API instead (src/agent/anthropic.mjs): the model
 // and its prices from the studio setting `agent_model_anthropic`, the budget ($10 a WIB day, $190 in all, nothing after
 // 2026-12-20 23:59 WIB) checked before each call, and every skip or failure the caller's template, as with Beam.
-// Command's CTA row stays the switch: Claude is called only while its state is "on" (Beam's free_only mode and the
-// global paid stop are Beam's own and do not apply to the paid credit).
+// Command's CTA row stays the switch: Claude is called only while its state is "on" and the global paid stop is not set
+// (orchestrator 2026-12-02: the owner's platform-wide kill switch for paid model spend); Beam's free_only mode is Beam's own.
 import { anthropicConfig, ANTHROPIC_SETTING, ANTHROPIC_EFFORTS, ANTHROPIC_MIN_TOKENS, ANTHROPIC_BUDGET, toMessages, sendAnthropic, worstCase, budgetAllows, anthropicCost, daysLeft } from "./anthropic.mjs";
 /** The router's Worker secrets, set by the owner (organism.json `deploy.secrets_kept`). */
 export const AGENT_SECRETS = Object.freeze(["REFLECTION_API_KEY", "ANTHROPIC_API_KEY"]);
 export const MODEL_DEFAULTS = Object.freeze({ base: "https://api.reflection.ai/openai/v1", model: "Beam-1.0-501B-A23B", daily_usd: 1, price_in: 0.4, price_out: 1.2,
   free_only: true, tokens_in_day: 1_000_000, tokens_out_day: 200_000, rpm: 20 });
 /** The skips that end a run quietly: the caller falls back (the template, or no reply) and tries again later. */
-export const MODEL_STOPS = Object.freeze(["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired"]);
+export const MODEL_STOPS = Object.freeze(["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired", "paid_stop"]);
 const BILLING = /billing|credit|payment|insufficient[_ ]?(funds|balance)|prepaid|paid[_ ]?plan|upgrade|subscription/i;
 /** A 429's wait when it names no daily limit and gives no Retry-After. */
 export const RATE_BACKOFF_MS = 60_000;
@@ -160,6 +160,8 @@ async function askAnthropic(env, store, { purpose, messages, maxTokens = 2000, e
   if (Number.isFinite(waitUntil) && now < waitUntil) return { ok: false, skipped: "rate", until: wait.value.until };
   const command = await kernelSwitch(env, store, now);
   if (command.state !== "on") return { ok: false, skipped: "command_off", reason: command.reason ?? "command_off" };
+  // The global paid stop (Command's platform-wide kill switch for paid model spend, orchestrator 2026-12-02) stops Claude too.
+  if (command.paid_off === true) return { ok: false, skipped: "paid_stop", reason: "paid_stop" };
   const started = Date.now();
   const r = await sendAnthropic(env, { model: cfg.model, ...req, maxTokens: max_tokens, effort: level, schema, ...(fetcher ? { fetcher } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
   const u = r.usage ?? {};

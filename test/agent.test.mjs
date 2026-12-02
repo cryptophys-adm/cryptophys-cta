@@ -628,7 +628,7 @@ test("AG18 free only, the token caps, the minute guard (owner 2026-11-25: \"teta
   const env = { REFLECTION_API_KEY: "rk-test", AGENTS: commandOn() }, msgs = [{ role: "user", content: "hi" }];
   const answer = (status, body) => async () => new Response(JSON.stringify(body), { status, headers: { "reflection-data-retention": "zero" } });
   const none = () => { throw new Error("no call"); };
-  assert.deepEqual(MODEL_STOPS, ["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired"]);
+  assert.deepEqual(MODEL_STOPS, ["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired", "paid_stop"]);
   // 402, and an answer that reports a cost: reported to the platform (its signal), then Beam reads off; the caller falls back
   const k402 = commandOn(), p402 = store();
   assert.equal((await askModel({ ...env, AGENTS: k402 }, p402, { purpose: "write:threads", messages: msgs, fetcher: answer(402, { error: { message: "Payment required" } }) })).skipped, "paid");

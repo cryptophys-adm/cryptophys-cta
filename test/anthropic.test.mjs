@@ -45,7 +45,7 @@ const noCall = async () => { throw new Error("no call expected"); };
 
 test("the key's name, the stops, the budget: $10 a WIB day, $190 in all, nothing after 2026-12-20 23:59 WIB", () => {
   assert.ok(AGENT_SECRETS.includes("ANTHROPIC_API_KEY"));
-  for (const s of ["no_model", "budget", "budget_total", "expired"]) assert.ok(MODEL_STOPS.includes(s), s);
+  for (const s of ["no_model", "budget", "budget_total", "expired", "paid_stop"]) assert.ok(MODEL_STOPS.includes(s), s);
   assert.deepEqual(ANTHROPIC_BUDGET, { daily_usd: 10, total_usd: 190, until: "2026-12-20T16:59:59.999Z" });
   assert.equal(new Date(Date.parse(ANTHROPIC_BUDGET.until) + 7 * 3_600_000).toISOString().slice(0, 16), "2026-12-20T23:59");
   assert.equal(daysLeft(Date.parse("2026-12-20T10:00:00Z")), 1);
@@ -90,14 +90,16 @@ test("no key: the router stays on Beam (no Anthropic call); the key but no model
   assert.equal((await askModel(ENV(), store({ [ANTHROPIC_SETTING]: { model: "not-listed", models: PRICES } }), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "no_model");
 });
 
-test("the stops before any call: the studio's switch, Command's CTA row off or unread, the daily and total caps, the credit's end", async () => {
+test("the stops before any call: the studio's switch, Command's CTA row off or unread, the global paid stop, the daily and total caps, the credit's end", async () => {
   const off = store(); off.saved.agent_model = { enabled: false, reason: "x" };
   assert.equal((await askModel(ENV(), off, { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "off");
   assert.equal((await askModel(ENV({ AGENTS: command("off") }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "command_off");
   assert.equal((await askModel(ENV({ AGENTS: undefined }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "command_off", "fail closed");
-  // Beam's paid stop and free_only mode are Beam's own: Claude runs while the row's state is on.
+  // The global paid stop stops Claude too (the owner's kill switch for paid spend), with no call.
+  assert.equal((await askModel(ENV({ AGENTS: command("on", "free_only", 1) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "paid_stop");
+  // Beam's free_only mode is Beam's own: Claude runs while the row is on in any mode and the paid stop is clear.
   const f = stubFetch(answer());
-  assert.equal((await askModel(ENV({ AGENTS: command("on", "paid", 1) }), store(), { purpose: "t", messages: MSGS, fetcher: f, now: NOW })).ok, true);
+  assert.equal((await askModel(ENV({ AGENTS: command("on", "paid", 0) }), store(), { purpose: "t", messages: MSGS, fetcher: f, now: NOW })).ok, true);
   const day = store(); recordModelCall(day.sql, { purpose: "x", provider: "anthropic", model: MODEL, status: "ok", cost_usd: 9.95 }, { now: NOW - 60_000 * 5 });
   assert.equal((await askModel(ENV(), day, { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "budget");
   const all = store(); recordModelCall(all.sql, { purpose: "x", provider: "anthropic", model: MODEL, status: "ok", cost_usd: 189.95 }, { now: NOW - 3 * 86_400_000 });
