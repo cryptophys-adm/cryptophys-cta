@@ -30,6 +30,13 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    answer passes the guardian's rules, the reply checks and carries "Not financial advice."; at most 1 answer per person
    per thread, 10 an hour and 40 a day; never a DM, never another account's thread. The studio's switch and the var
    `AGENT_REPLIES` stop it.
+   **Comments on other accounts' posts** (owner 2026-11-25, ig-comment: "Fully automatic"; 2026-12-02: "Build now, off
+   until approved", "10/day, no dry run"; `src/agent/comment.mjs`): under the day's gold posts Threads' own keyword search
+   found (cta-trends), one short model comment per post that passes every reply check and carries "Not financial
+   advice."; never a reply, a quote, our own post, a signal or promotion; at most 10 a day, 2 an hour, 08:00 to 22:00 WIB,
+   one per account in 7 days; no dry run. Off until Meta approves `threads_keyword_search` and an owner PR sets
+   `THREADS_KEYWORD_SEARCH` "approved" (with the Privacy page's sentence about it in the owner's words); the studio's
+   switch (an approver) and the var `AGENT_COMMENTS` "off" stop it.
    **Posts approved by a rule** (owner 2026-11-25: "Yes, posted by itself"; kinds "Chart pattern (confirmed), Key-level
    map, Daily recap, War Room"; the public wording "Use the mockup's sentences"; the lawyer "No, go ahead"): a channel's
    settings may approve those kinds automatically (`auto_approve`, Threads by default; never a custom post; the daily
@@ -73,7 +80,8 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    kind of model-written text still needs the owner's word and these guards, and public pages change only with the
    owner's word (rule 3). The humanizer's rewrite at publish (`src/agent/humanizer.mjs`, owner 2026-11-25: "Everything,
    templates too") is a fixed script, not a model: the guardian checks its text again, and the approved text goes out
-   if it fails. Approved so far: the replies (rule 2's exception), the weekly audit summary (studio only), and
+   if it fails. Approved so far: the replies and the comments on other accounts' posts (rule 2's exceptions), the weekly
+   audit summary (studio only), and
    cta-write (`src/agent/write.mjs`, owner 2026-11-25: model posts "Yes, with the same guards"): it rewords only the
    body of a fresh template post of the four auto-approve kinds, from that body's own facts (the same numbers, none
    added or dropped, in the same order and each under the same role word and chart, with the same negations and outcome words; no advice, forecast or certainty word the template does not use), keeps the template's first

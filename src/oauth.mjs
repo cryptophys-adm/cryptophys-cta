@@ -58,13 +58,15 @@ export function appOf(env, channel) {
 }
 
 /** The provider's sign-in URL for this attempt. */
-export function authorizeUrl(channel, { clientId, redirect, state, challenge = null }) {
+export function authorizeUrl(channel, { clientId, redirect, state, challenge = null, extraScopes = [] }) {
   const p = PROVIDERS[channel];
   const q = new URLSearchParams();
   if (channel === "tiktok") q.set("client_key", clientId); else q.set("client_id", clientId);
   q.set("redirect_uri", redirect);
   q.set("response_type", "code");
-  q.set("scope", p.scopes.join(p.scopeSep));
+  // `extraScopes`: a permission asked only once the platform approved it (Threads' threads_keyword_search, cta-trends:
+  // asking for one not approved can fail the connect).
+  q.set("scope", [...p.scopes, ...extraScopes.filter((x) => /^[a-z_]{1,60}$/.test(x) && !p.scopes.includes(x))].join(p.scopeSep));
   q.set("state", state);
   if (p.pkce) { q.set("code_challenge", challenge); q.set("code_challenge_method", "S256"); }
   if (channel === "youtube") { q.set("access_type", "offline"); q.set("prompt", "consent"); q.set("include_granted_scopes", "true"); }

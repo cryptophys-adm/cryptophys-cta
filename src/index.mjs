@@ -16,9 +16,9 @@
 // Kernel: the OrganismDna and CtaHealth entrypoints serve the platform's census and drift checks.
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import puppeteer from "@cloudflare/puppeteer";
-import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, draftsWithPrefixSince } from "./desk.mjs";
+import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, draftsWithPrefixSince } from "./desk.mjs";
 import { editCheck } from "./compose.mjs";
-import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn } from "./app.mjs";
+import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, agentTrends, agentComments, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn } from "./app.mjs";
 import { SCHEDULE_CRON } from "./scheduler.mjs";
 import ORGANISM from "../organism.json" with { type: "json" };
 import { versionOf, organismDna } from "./version.mjs";
@@ -45,6 +45,11 @@ export class ContentDesk extends DurableObject {
   async needingImage(limit, retry) { return draftsNeedingImage(this.sql, { limit, retry }); }
   async attachImage(input, now) { return attachImage(this.sql, input, { now }); }
   async attachSlides(input, now) { return attachSlides(this.sql, input, { now }); }
+  async commentedPost(id) { return commentedPost(this.sql, id); }
+  async commentsSentSince(since) { return commentsSentSince(this.sql, since); }
+  async authorCommentedSince(author, since) { return authorCommentedSince(this.sql, author, since); }
+  async recordComment(row) { return recordComment(this.sql, row); }
+  async recentComments(n) { return recentComments(this.sql, { limit: n }); }
   async framesPublished(input, now) { return framesPublished(this.sql, input, { now }); }
   async media(id) { return mediaOf(this.sql, id); }
   async note(input, now) { return noteDraft(this.sql, input, { now }); }
@@ -129,6 +134,11 @@ export default {
         const replies = await agentReplies(env, { now: at }).catch(fail);
         if (replies?.status !== "off") console.log("cta_agent_replies", JSON.stringify(replies));
       }
+      // cta-comment (src/agent/comment.mjs), every hour at minute 30: off until Meta approves threads_keyword_search.
+      if (new Date(at).getUTCMinutes() === 30) {
+        const comments = await agentComments(env, { now: at }).catch(fail);
+        if (comments?.status !== "off") console.log("cta_agent_comments", JSON.stringify(comments));
+      }
       return;
     }
     // Patterns of every chart, every 5 minutes at minute 3, 8, … while gold trades, while PATTERN_FAST_PASS is "on" (owner
@@ -164,6 +174,9 @@ export default {
     await forgetOldReplies(env).catch(fail);
     if (weekly?.status !== "no_key" && weekly?.status !== "done_already") console.log("cta_agent_weekly", JSON.stringify(weekly));
     // cta-profile (src/agent/profile.mjs): the channels' profiles scored on the 12-part rubric, once every 30 days. Read only.
+    // cta-trends (src/agent/trends.mjs): the day's gold posts on Threads, from its keyword search (off until approved).
+    const trends = await agentTrends(env).catch(fail);
+    if (trends?.status !== "off") console.log("cta_agent_trends", JSON.stringify(trends));
     const profiles = await agentProfiles(env).catch(fail);
     if (profiles?.status !== "nothing" || Object.values(profiles?.channels ?? {}).some((c) => c.status === "error")) console.log("cta_agent_profiles", JSON.stringify(profiles));
   }

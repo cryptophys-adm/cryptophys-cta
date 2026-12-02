@@ -69,6 +69,10 @@ export const DESK_SCHEMA = [
     tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, retention TEXT, detail TEXT)`,
   // The CTA agent's Replies (src/agent/replies.mjs, owner 2026-11-25): each reply under our posts it read, once, and
   // what it did. The author is a hash for the caps; the username and the reply's text are kept 30 days (Privacy).
+  // cta-comment (src/agent/comment.mjs): one row per post we commented on or decided not to; the other account only as a
+  // hash (author), never its name or its text; our comment as it went out.
+  `CREATE TABLE IF NOT EXISTS agent_comments (
+    post_id TEXT PRIMARY KEY, channel TEXT NOT NULL, author TEXT NOT NULL, comment TEXT, status TEXT NOT NULL, remote_id TEXT, detail TEXT, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS agent_replies (
     reply_id TEXT PRIMARY KEY, channel TEXT NOT NULL, post_id TEXT NOT NULL, author TEXT NOT NULL, username TEXT, text TEXT,
     bucket TEXT NOT NULL, answer TEXT, status TEXT NOT NULL, remote_id TEXT, detail TEXT, at TEXT NOT NULL)`
@@ -920,6 +924,21 @@ export function recentReplies(sql, { limit = 30 } = {}) {
   ensureDesk(sql);
   return rows(sql, "SELECT reply_id, channel, post_id, username, text, bucket, answer, status, detail, at FROM agent_replies ORDER BY at DESC LIMIT ?", Math.min(100, Math.max(1, Number(limit) || 30)));
 }
+// ---- cta-comment (src/agent/comment.mjs) ----
+/** Whether a post was commented on or decided once (never twice). */
+export function commentedPost(sql, postId) { ensureDesk(sql); return rows(sql, "SELECT 1 AS x FROM agent_comments WHERE post_id = ?", String(postId)).length > 0; }
+/** How many comments went out since `sinceIso` (the caps). */
+export function commentsSentSince(sql, sinceIso) { ensureDesk(sql); return Number(rows(sql, "SELECT COUNT(*) AS n FROM agent_comments WHERE status = 'sent' AND at >= ?", String(sinceIso))[0]?.n ?? 0); }
+/** Whether a comment went to this author (hash) since `sinceIso` (one per account per COMMENT_CAPS.per_account_days). */
+export function authorCommentedSince(sql, author, sinceIso) { ensureDesk(sql); return rows(sql, "SELECT 1 AS x FROM agent_comments WHERE status = 'sent' AND author = ? AND at >= ?", String(author), String(sinceIso)).length > 0; }
+export function recordComment(sql, r) {
+  ensureDesk(sql);
+  sql.exec("INSERT OR IGNORE INTO agent_comments (post_id, channel, author, comment, status, remote_id, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    String(r.post_id), String(r.channel), String(r.author), r.comment ? clip(String(r.comment), 400) : null, String(r.status), r.remote_id ? String(r.remote_id) : null, r.detail ? clip(String(r.detail), 300) : null, String(r.at));
+  return true;
+}
+export function recentComments(sql, { limit = 30 } = {}) { ensureDesk(sql); return rows(sql, "SELECT post_id, channel, comment, status, remote_id, detail, at FROM agent_comments ORDER BY at DESC LIMIT ?", Math.min(100, Math.max(1, Number(limit) || 30))); }
+
 /** Forgets the usernames and texts older than `beforeIso` (Privacy: kept 30 days); the row stays, so a reply is never read twice. */
 export function forgetReplies(sql, beforeIso) {
   ensureDesk(sql);

@@ -28,6 +28,8 @@ import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
 import { PROFILE_CHANNELS, profileKey, profileOf, scoreProfile, profileDue } from "./agent/profile.mjs";
 import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft } from "./agent/carousel.mjs";
 import { STORY_KIND, STORY_CHANNELS, storyDraft } from "./agent/story.mjs";
+import { TRENDS_CHANNELS, TREND_QUERIES, trendsKey, keywordSearchMode, searchThreads, trendsOf } from "./agent/trends.mjs";
+import { COMMENT_CHANNELS, COMMENTS_KEY, COMMENT_CAPS, COMMENT_HOURS_WIB, commentMode, runComments } from "./agent/comment.mjs";
 import { REVIEW_CHANNELS, RECAP_DAYS_KEY, reviewPartDue, reviewWeek, reviewFacts, reviewDraft, recapDay, keepRecapDays } from "./agent/repurpose.mjs";
 import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE } from "./agent/write.mjs";
 import { linkHosts, normalizeLink, randomSlug, shortUrl, redirectTarget, GO_PATH, normalizeHashtagSet, MAX_SETS, normalizeMix, DEFAULT_MIX, MIX_KINDS, wibWeek, mixReport } from "./marketing.mjs";
@@ -696,7 +698,7 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
 const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm)$/;
@@ -966,7 +968,7 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
         return rpc(async () => {
           const attempt = await newAttempt(channel);
           await desk(env).putOAuthState({ state: attempt.state, channel, verifier: attempt.verifier, actor: identity.subject }, at);
-          return { ok: true, url: authorizeUrl(channel, { clientId: app.id, redirect: redirectUri(originOf(env)), state: attempt.state, challenge: attempt.challenge }) };
+          return { ok: true, url: authorizeUrl(channel, { clientId: app.id, redirect: redirectUri(originOf(env)), state: attempt.state, challenge: attempt.challenge, extraScopes: channel === "threads" && keywordSearchMode(env).mode === "on" ? ["threads_keyword_search"] : [] }) };
         }, "connect_failed");
       }
       // The CTA agent (owner 2026-11-25: "setuju semua, mulai dari Checks"): the Threads drafts' checks (src/agent/checks.mjs).
@@ -981,6 +983,16 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
           const asked = url.searchParams.get("channel");
           const channel = CHANNELS.includes(asked) ? asked : AGENT_CHANNELS[0];
           const base = { channel, active: AGENT_CHANNELS.includes(channel), channels: agentChannels(), model: await modelStatus(env, modelStore(env, at), { now: at }), can_edit: role === "approver" };
+          // cta-trends and cta-comment (src/agent/trends.mjs, comment.mjs): the day's trends and the latest comments; their state.
+          if (TRENDS_CHANNELS.includes(channel)) {
+            const dd = desk(env);
+            const cs = (await dd.studioSetting(COMMENTS_KEY)) ?? null;
+            const rs0 = (await dd.studioSetting("agent_replies"))?.value ?? null;
+            base.trends = { ...keywordSearchMode(env), ...((await dd.studioSetting(trendsKey(channel)))?.value ?? { at: null, posts: [], formulas: [] }) };
+            base.trends.posts = (base.trends.posts ?? []).map(({ text, ...p }) => p);
+            base.comments = { ...commentMode(env, cs?.value ?? null, rs0), caps: COMMENT_CAPS, hours_wib: COMMENT_HOURS_WIB, enabled: cs?.value?.enabled !== false, switched_by: cs?.updated_by ?? null, switched_at: cs?.updated_at ?? null,
+              sent_today: await dd.commentsSentSince(new Date(at - 86_400_000).toISOString()), recent: (await dd.recentComments(30)).filter((x) => x.channel === channel) };
+          }
           const profile = PROFILE_CHANNELS.includes(channel) ? (await desk(env).studioSetting(profileKey(channel)))?.value ?? null : null;
           base.profile = PROFILE_CHANNELS.includes(channel) ? { scored: profile, can_score: true } : null;
           if (!base.active) return { ...base, skills: agentChecks([], { channel }).skills };
@@ -998,6 +1010,15 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
           return { ...base, ...agentChecks(await d.list({ channel, limit: 30 }), { channel }), write, audit: { ...audit, summary: summary?.week === audit.week.from ? summary.text : null },
             plan: planChannel(audit, posts, { now: at, schedule }), replies };
         }, "agent_failed");
+      }
+      // cta-comment's switch (src/agent/comment.mjs): an approver stops or resumes the comments; logged.
+      if (route === "POST /api/studio/agent/comments") {
+        const r = await personJson(request, url, identity);
+        if (r.response) return r.response;
+        const denied = approverOnly(role);
+        if (denied) return denied;
+        if (typeof r.body.enabled !== "boolean") return json({ error: "enabled must be true or false" }, 400);
+        return rpc(() => desk(env).saveStudioSetting({ key: COMMENTS_KEY, value: { enabled: r.body.enabled }, actor: identity.subject }, now ? now * 1000 : Date.now()), "comments_switch_failed");
       }
       // cta-profile's "Score now" (src/agent/profile.mjs): a person reads the channel's profile again and scores it. Read
       // only on the account's side; the score is stored as a studio setting.
@@ -1450,6 +1471,67 @@ export async function agentProfiles(env, { now = Date.now(), force = false, chan
     out[channel] = { status: "scored", score: scored.score, covered: scored.covered };
   }
   return { status: Object.values(out).some((r) => r.status === "scored") ? "scored" : "nothing", channels: out };
+}
+
+/**
+ * cta-trends (src/agent/trends.mjs): once a day, Threads' keyword search for TREND_QUERIES (Meta's TOP order, the last
+ * day), our own posts, replies and quotes left out; stored as `agent_trends:<channel>`, replaced. Off until Meta approves
+ * threads_keyword_search (THREADS_KEYWORD_SEARCH "approved").
+ */
+export async function agentTrends(env, { now = Date.now(), fetcher = (...a) => fetch(...a) } = {}) {
+  const gate = keywordSearchMode(env);
+  if (gate.mode !== "on") return { status: "off", why: gate.why };
+  const get = async (url) => {
+    const res = await fetcher(url, { method: "GET" });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(`${res.status} ${String(body?.error?.message ?? "").slice(0, 120)}`.trim());
+    return body;
+  };
+  const d = desk(env), out = {};
+  for (const channel of TRENDS_CHANNELS) {
+    const account = await accountFor(env, channel, { now, fetcher }).catch(() => null);
+    if (!account) { out[channel] = { status: "no_account" }; continue; }
+    try {
+      const own = String((await d.connections().catch(() => ({})))?.[channel]?.account_name ?? "").replace(/^@/, "");
+      const results = [];
+      for (const x of TREND_QUERIES) results.push(...await searchThreads({ account, q: x.q, mode: x.mode, get, now }));
+      const t = trendsOf(results, { own, now });
+      await d.saveStudioSetting({ key: trendsKey(channel), value: t, actor: "cta-trends" }, now);
+      out[channel] = { status: "read", posts: t.posts.length, formulas: t.formulas.length };
+    } catch (e) { out[channel] = { status: "error", error: String(e?.message ?? e).slice(0, 160) }; }
+  }
+  return { status: "ran", channels: out };
+}
+
+/**
+ * cta-comment (src/agent/comment.mjs): every hour at minute 30, under the day's trends (cta-trends), within the caps
+ * (COMMENT_CAPS: 10 a day, 2 an hour, 08:00 to 22:00 WIB, one per account in 7 days), through publishThreadsReply. Off
+ * until Meta approves threads_keyword_search, while the model is off, before about_lede_ok, or when stopped.
+ */
+export async function agentComments(env, { now = Date.now(), fetcher } = {}) {
+  const d = desk(env);
+  const setting = (await d.studioSetting(COMMENTS_KEY))?.value ?? null;
+  const replySetting = (await d.studioSetting("agent_replies"))?.value ?? null;
+  const mode = commentMode(env, setting, replySetting);
+  if (mode.mode !== "live") return { status: "off", why: mode.why };
+  if (!publishOn(env)) return { status: "off", why: "publishing is off" };
+  const out = {};
+  for (const channel of COMMENT_CHANNELS) {
+    if (!publishesTo(env, channel)) { out[channel] = { status: "channel_not_publishing" }; continue; }
+    const account = await accountFor(env, channel, { now, fetcher }).catch(() => null);
+    if (!account) { out[channel] = { status: "no_account" }; continue; }
+    const trends = (await d.studioSetting(trendsKey(channel)))?.value ?? null;
+    out[channel] = await runComments(channel, mode, {
+      posts: Array.isArray(trends?.posts) ? trends.posts : [],
+      commented: (id) => d.commentedPost(id),
+      sentSince: (iso) => d.commentsSentSince(iso),
+      authorSince: (author, iso) => d.authorCommentedSince(author, iso),
+      ask: (messages) => askModel(env, modelStore(env, now), { purpose: `comment:${channel}`, messages, maxTokens: 1500, now, ...(fetcher ? { fetcher } : {}) }),
+      send: (text, replyToId) => publishThreadsReply({ account, text, replyToId, ...(fetcher ? { fetcher } : {}) }),
+      record: (row) => d.recordComment(row)
+    }, { now });
+  }
+  return { status: "ran", channels: out };
 }
 
 /**
