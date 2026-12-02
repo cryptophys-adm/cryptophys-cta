@@ -52,9 +52,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Tests
-        run: node --test test/*.test.mjs
-
       - name: Publishing stays off
         run: |
           node --input-type=module <<'NODE'
@@ -68,8 +65,12 @@ jobs:
           else { console.error(`::error::CONTENT_PUBLISH is "${pub}" with PUBLISH_CHANNELS "${list.join(",")}": refused (off, or on with a named list)`); process.exit(1); }
           NODE
 
-      - name: Install (the lockfile; @cloudflare/puppeteer is bundled into the Worker)
+      # Install first: the router's Claude provider imports @anthropic-ai/sdk (E1, 2026-12-02).
+      - name: Install (the lockfile; @cloudflare/puppeteer and @anthropic-ai/sdk are bundled into the Worker)
         run: npm ci --no-audit --no-fund
+
+      - name: Tests
+        run: node --test test/*.test.mjs
 
       - name: Validate the Worker bundle
         run: npx --yes wrangler@4.156.2 deploy --dry-run
