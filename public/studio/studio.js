@@ -1268,6 +1268,7 @@
       t.appendChild(tile("Ready", String(a.summary.ready), `${a.summary.review} to review · ${a.summary.fix} to fix`));
       t.appendChild(tile("Humanizer pass", String(a.summary.human_pass), "five checks; information only"));
       if (a.topic_tag) t.appendChild(tile("Topic tag", a.topic_tag, "one per post, set through the API"));
+      window.__reelCheck = a.reel_check ?? null;
       renderModel(a.model, a.can_edit);
       renderWrite(a.write, a.can_edit);
       const sk = $("agentskills"); sk.textContent = "";
@@ -1322,6 +1323,7 @@
     box.appendChild(make("div", "meta", !m.connected ? "Beam for CTA is turned on and off on the platform's Cerebrum → Command page; this Worker is not connected to it yet, so the model stays off."
       : `Command (Cerebrum → Command, CTA row): ${m.command ? `${m.command.on ? "on" : `off (${m.command.reason ?? "off"})`}, read ${when(m.command.at)}` : "not read yet"}. The switch below only stops the model here.`));
     renderClaude(box, m.anthropic, canEdit);
+    renderReelCheck(box, window.__reelCheck ?? null, canEdit);
     box.appendChild(make("div", "meta", `Today (WIB): ${usd(m.today.cost_usd)} of ${usd(m.cap_usd, 2)} · ${m.today.calls} call(s) · ${m.today.tokens_in + m.today.tokens_out} tokens`));
     if (m.caps) box.appendChild(make("div", "meta", `${m.free_only ? "Free only: a payment request turns it off · " : ""}today ${m.today.tokens_in.toLocaleString("en-US")} of ${m.caps.tokens_in.toLocaleString("en-US")} input and ${m.today.tokens_out.toLocaleString("en-US")} of ${m.caps.tokens_out.toLocaleString("en-US")} output tokens · at most ${m.caps.rpm} calls a minute`));
     if (!m.has_key) box.appendChild(make("div", "meta", "The key (REFLECTION_API_KEY) is set as a Worker secret through the platform; until then the agent uses no model."));
@@ -1354,6 +1356,16 @@
       try { await call("/api/studio/agent/anthropic", "POST", { model: model.value.trim(), models: JSON.parse(prices.value || "{}") }); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; }
     });
     box.append(model, prices, b);
+  }
+  // E4: Instagram's reel check (approver): one MP4 from the latest Instagram map, one REELS container polled to FINISHED
+  // or ERROR, never published. Its result turns the daily Instagram reels on or keeps them off.
+  function renderReelCheck(box, c, canEdit) {
+    const line = make("div", c?.ok ? "meta" : "meta warn", c ? `Instagram reel check: ${c.ok ? "Instagram took the MP4" : "not passed"}${c.status ? ` (${c.status})` : ""}${c.reason ? `: ${c.reason}` : ""} · ${when(c.at)}` : "Instagram reels: not checked yet; until the check passes there is no reel draft.");
+    box.appendChild(line);
+    if (!canEdit) return;
+    const b = make("button", "btn outline sm", "Run the Instagram reel check (never publishes)"); b.type = "button";
+    b.addEventListener("click", async () => { b.disabled = true; try { await call("/api/studio/agent/reel-check", "POST", {}); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });
+    box.appendChild(b);
   }
   // The About page's gate (about_lede_ok): an approver confirms the owner's sentence about the model is live; the Worker
   // checks its own /about first (409 lede_not_live otherwise). Live replies and cta-write wait for it.

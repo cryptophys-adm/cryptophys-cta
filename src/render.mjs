@@ -2,6 +2,7 @@
 // is given the card page (src/card.mjs) and waits for TradingView's own widget to draw its chart, then for the
 // panel to fit; a card whose chart did not load, or whose text does not fit, is never stored. `launch` returns a
 // Puppeteer-style browser (the Worker passes `@cloudflare/puppeteer` over the BROWSER binding; the tests a fake).
+import { mp4Layout } from "./mp4.mjs";
 import { videoHtml, videoScript, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_SECONDS } from "./video.mjs";
 import { setWebmDuration, webmDuration } from "./webm.mjs";
 import { cardHtml, chartOf, CARD_WIDTH, CARD_HEIGHT, CARD_BARS, overlayPrices, overlayTimes, measureInChart, geometryProblem, overlaySvg } from "./card.mjs";
@@ -135,13 +136,13 @@ export const MAX_VIDEO_BYTES = 60_000_000;
  * Renders one draft's video: its card first (the same checks as an Instagram card), then the recording, with the
  * WebM's duration written. Returns { bytes, mime, card }. Throws with a short reason when either is not right.
  */
-export async function renderVideo(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, seconds: asked = null, sleep, card = null, words = null } = {}) {
+export async function renderVideo(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, seconds: asked = null, sleep, card = null, words = null, format = "webm" } = {}) {
   if (typeof launch !== "function") throw new Error("no browser");
   const cardBytes = card ?? await renderCard(draft, brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
   // The video's length is its plan's (cta-reel, src/agent/reel.mjs reelPlan: each line held for its reading time).
   const script = videoScript(draft, brand, { disclaimers, words });
   const seconds = asked ?? script.plan?.seconds ?? VIDEO_SECONDS;
-  const html = videoHtml(`data:image/jpeg;base64,${toBase64(cardBytes)}`, script, { seconds });
+  const html = videoHtml(`data:image/jpeg;base64,${toBase64(cardBytes)}`, script, { seconds, format });
   const browser = await launch();
   try {
     const page = await browser.newPage();
@@ -153,6 +154,13 @@ export async function renderVideo(draft, brand, { launch, disclaimers = [], time
     const raw = fromBase64(out.data);
     if (raw.length < MIN_VIDEO_BYTES) throw new Error(`the video is too small (${raw.length} bytes)`);
     if (raw.length > MAX_VIDEO_BYTES) throw new Error(`the video is too large (${raw.length} bytes)`);
+    // E4: an MP4 (Instagram's reels) is taken as the browser wrote it, once it is a well-formed MP4 with its moov.
+    if (String(out.state).startsWith("ok:video/mp4")) {
+      const layout = mp4Layout(raw);
+      if (!layout.ok) throw new Error(`the mp4 is not well formed (${JSON.stringify(layout.boxes)})`);
+      return { bytes: raw, mime: "video/mp4", card: cardBytes, layout };
+    }
+    if (format === "mp4") throw new Error(`the browser recorded ${String(out.state).slice(3, 40)}, not mp4`);
     const bytes = setWebmDuration(raw, seconds * 1000);
     if (Math.round(webmDuration(bytes)) !== seconds * 1000) throw new Error("the video's duration could not be written");
     return { bytes, mime: "video/webm", card: cardBytes };

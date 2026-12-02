@@ -22,7 +22,7 @@ export const VIDEO_HEIGHT = 1920;
 export const VIDEO_SECONDS = 14;
 export const VIDEO_FPS = 30;
 export const VIDEO_VERSION = "cryptophys.cta-video.v2";
-const KIND_LABEL = { pattern: "Chart pattern", key_levels: "Key-level map", daily_recap: "Daily recap", warroom: "War Room reading" };
+const KIND_LABEL = { pattern: "Chart pattern", key_levels: "Key-level map", reel: "Key-level map", daily_recap: "Daily recap", warroom: "War Room reading" };
 /** Where the card's chart sits on the card (src/card.mjs: under its 110-pixel header). */
 export const CARD_CHART_TOP = 110;
 
@@ -70,11 +70,23 @@ export function videoScript(draft, brand, { disclaimers = [], words = null } = {
  * holds the base64) or "error:<reason>". `still` (seconds): draws that one frame and records nothing (body[data-video]
  * "still"), for a screenshot of the layout.
  */
-export function videoHtml(cardDataUrl, script, { seconds = script?.plan?.seconds ?? VIDEO_SECONDS, fps = VIDEO_FPS, still = null } = {}) {
+/**
+ * The recorder's formats (E4, owner 2026-12-02: "Siapkan jalur konversi MP4"): WebM (VP9, VP8) for YouTube and TikTok as
+ * before; MP4 (H.264) for Instagram's reels, which take no WebM. The page records the first type its browser supports,
+ * and fails rather than fall back to another format.
+ */
+export const VIDEO_MIMES = Object.freeze({
+  webm: Object.freeze(["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]),
+  mp4: Object.freeze(["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4"])
+});
+/** Pure: the first of `format`'s types that `supported(type)` accepts, or null. */
+export const pickMime = (format, supported) => (VIDEO_MIMES[format] ?? VIDEO_MIMES.webm).find((m) => { try { return Boolean(supported(m)); } catch { return false; } }) ?? null;
+
+export function videoHtml(cardDataUrl, script, { seconds = script?.plan?.seconds ?? VIDEO_SECONDS, fps = VIDEO_FPS, still = null, format = "webm" } = {}) {
   const chart = script?.chart ?? { top: CARD_CHART_TOP, height: 700 };
   const plan = script?.plan ?? { cover: 2.2, lines: (script?.lines ?? []).map((text, i, a) => ({ text, start: 2.2 + i * (seconds - 5.2) / Math.max(1, a.length), dur: (seconds - 5.2) / Math.max(1, a.length) })), end: { start: seconds - 3, dur: 3 } };
   const layout = videoLayout(chart.height);
-  const data = JSON.stringify({ card: cardDataUrl, script: { brand: script?.brand, kind: script?.kind, title: script?.title, end: script?.end }, chart, plan, layout, seconds, fps, still: Number.isFinite(still) ? still : null, w: VIDEO_WIDTH, h: VIDEO_HEIGHT, cardW: CARD_WIDTH }).replace(/</g, "\\u003c");
+  const data = JSON.stringify({ mimes: VIDEO_MIMES[format] ?? VIDEO_MIMES.webm, card: cardDataUrl, script: { brand: script?.brand, kind: script?.kind, title: script?.title, end: script?.end }, chart, plan, layout, seconds, fps, still: Number.isFinite(still) ? still : null, w: VIDEO_WIDTH, h: VIDEO_HEIGHT, cardW: CARD_WIDTH }).replace(/</g, "\\u003c");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>video</title>
 <style>html,body{margin:0;background:#0b0f17}canvas{display:block}</style></head>
 <body><canvas id="c" width="${VIDEO_WIDTH}" height="${VIDEO_HEIGHT}"></canvas>
@@ -140,13 +152,13 @@ export function videoHtml(cardDataUrl, script, { seconds = script?.plan?.seconds
   }
   img.onload = function () {
     if (!window.MediaRecorder || !c.captureStream) return fail("no recorder");
-    var mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
-    if (!mime) return fail("no webm codec");
+    var mime = D.mimes.filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
+    if (!mime) return fail("no codec for " + D.mimes[D.mimes.length - 1]);
     var rec = new MediaRecorder(c.captureStream(D.fps), { mimeType: mime, videoBitsPerSecond: 3000000 }), parts = [];
     rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) parts.push(ev.data); };
     rec.onerror = function () { fail("recorder error"); };
     rec.onstop = function () {
-      new Blob(parts, { type: "video/webm" }).arrayBuffer().then(function (buf) {
+      new Blob(parts, { type: mime.split(";")[0] }).arrayBuffer().then(function (buf) {
         var b = new Uint8Array(buf), s = "";
         for (var i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
         window.__video = btoa(s); document.body.setAttribute("data-video", "ok:" + mime);
