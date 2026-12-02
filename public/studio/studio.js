@@ -1256,7 +1256,7 @@
       ip.hidden = a.active || !a.profile;
       if (!a.active) {
         inactive.textContent = "";
-        inactive.appendChild(make("p", null, `The agent does not manage ${(a.channels ?? []).find((c) => c.id === a.channel)?.name ?? a.channel} yet. Phase 1 is Threads; each channel joins in its own change.`));
+        inactive.appendChild(make("p", null, `The agent does not manage ${(a.channels ?? []).find((c) => c.id === a.channel)?.name ?? a.channel} yet. It manages Threads, Instagram, YouTube Shorts, Telegram and TikTok; each other channel joins in its own change.`));
         if (a.profile) renderProfile(ip, a.profile, a.channel);
         return;
       }

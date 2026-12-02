@@ -145,7 +145,6 @@ export async function refreshX({ app, refresh_token, fetcher = (...a) => fetch(.
   return { access_token: String(body.access_token), refresh_token: body.refresh_token ? String(body.refresh_token) : refresh_token, expires_in: Number(body.expires_in) || null };
 }
 
-/** The account behind a token: { id, name }. Read-only calls; throws a short reason. */
 /** E3 follow-up: the most Facebook Pages read to find an EAA token's Instagram account (100 a page). */
 export const IG_DISCOVERY_PAGES = 5;
 /**
@@ -174,6 +173,7 @@ export async function instagramAccountOf(get, token) {
   throw new Error(`this EAA... token reaches ${list.length} Instagram accounts (${list.map((x) => x.name ?? x.id).join(", ")}): enter the id of the one to use`);
 }
 
+/** The account behind a token: { id, name }. Read-only calls; throws a short reason. */
 export async function identify(channel, account, { fetcher = (...a) => fetch(...a) } = {}) {
   const get = async (url, headers = {}) => {
     const res = await fetcher(url, { method: "GET", headers });
