@@ -15,8 +15,8 @@ const NOW = Date.parse("2026-12-03T05:30:00Z");
 const ENV = (k = {}) => ({ ANTHROPIC_API_KEY: "sk-test", AGENTS: command(), ...k });
 const MSGS = [{ role: "system", content: "You write for Cryptophys." }, { role: "user", content: "Write one line." }];
 
-function command(state = "on", mode = "free_only", paid_off = 0) {
-  return { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state, mode }, global: { paid_off } } } : { outcome: "succeeded", result: {} }) };
+function command(state = "on", mode = "free_only", paid_off = 0, global = { paid_off }) {
+  return { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state, mode }, global } } : { outcome: "succeeded", result: {} }) };
 }
 function sqlite() {
   const db = new DatabaseSync(":memory:");
@@ -97,6 +97,11 @@ test("the stops before any call: the studio's switch, Command's CTA row off or u
   assert.equal((await askModel(ENV({ AGENTS: undefined }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "command_off", "fail closed");
   // The global paid stop stops Claude too (the owner's kill switch for paid spend), with no call.
   assert.equal((await askModel(ENV({ AGENTS: command("on", "free_only", 1) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "paid_stop");
+  // It fails closed: no global row, or a paid_off that is not exactly 0, is a stop too.
+  for (const [global, why] of [[null, "no global row"], [{ paid_off: null }, "paid_off null"], [{}, "paid_off missing"]]) {
+    const r = await askModel(ENV({ AGENTS: command("on", "free_only", 0, global) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW });
+    assert.deepEqual([r.skipped, r.reason], ["paid_stop", "no_global_row"], why);
+  }
   // Beam's free_only mode is Beam's own: Claude runs while the row is on in any mode and the paid stop is clear.
   const f = stubFetch(answer());
   assert.equal((await askModel(ENV({ AGENTS: command("on", "paid", 0) }), store(), { purpose: "t", messages: MSGS, fetcher: f, now: NOW })).ok, true);

@@ -720,7 +720,7 @@ test("AG20 Command's CTA Beam row is the switch: read at most once a minute, fai
   assert.equal(k.calls.filter((c) => c.capability === "model_router.status").length, 1, "one read in the minute");
   await askModel(env, st, { purpose: "t", messages: msgs, now: t0 + 61_000, fetcher: ok });
   assert.equal(k.calls.filter((c) => c.capability === "model_router.status").length, 2, "read again after a minute");
-  assert.deepEqual(st.s.settings[KERNEL_KEY], { at: new Date(t0 + 61_000).toISOString(), on: true, state: "on", mode: "free_only", paid_off: false, reason: null });
+  assert.deepEqual(st.s.settings[KERNEL_KEY], { at: new Date(t0 + 61_000).toISOString(), on: true, state: "on", mode: "free_only", paid_off: false, clear: true, reason: null });
   // Another isolate (a new binding object) on the same desk uses the stored read while it is fresh.
   const k2 = commandOn();
   assert.equal((await askModel({ ...env, AGENTS: k2 }, st, { purpose: "t", messages: msgs, now: t0 + 90_000, fetcher: ok })).ok, true);

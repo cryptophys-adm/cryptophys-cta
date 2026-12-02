@@ -82,7 +82,7 @@ export async function kernelSwitch(env, store, now = Date.now()) {
       // global.paid_off is D1's 0 or 1 (platform engineer, 2026-11-27): on only with a global row that reads exactly 0.
       const clear = s.global != null && s.global.paid_off === 0;
       const on = s.state?.state === "on" && s.state?.mode === "free_only" && clear;
-      next = { on, state: s.state?.state ?? null, mode: s.state?.mode ?? null, paid_off: s.global?.paid_off === 1, reason: on ? null : s.global?.paid_off === 1 ? "paid_stop" : s.global == null ? "no_global_row" : "command_off" };
+      next = { on, state: s.state?.state ?? null, mode: s.state?.mode ?? null, paid_off: s.global?.paid_off === 1, clear, reason: on ? null : s.global?.paid_off === 1 ? "paid_stop" : s.global == null ? "no_global_row" : "command_off" };
     }
   } catch { next = { on: false, reason: "read_failed" }; }
   next = { at: new Date(now).toISOString(), ...next };
@@ -160,8 +160,9 @@ async function askAnthropic(env, store, { purpose, messages, maxTokens = 2000, e
   if (Number.isFinite(waitUntil) && now < waitUntil) return { ok: false, skipped: "rate", until: wait.value.until };
   const command = await kernelSwitch(env, store, now);
   if (command.state !== "on") return { ok: false, skipped: "command_off", reason: command.reason ?? "command_off" };
-  // The global paid stop (Command's platform-wide kill switch for paid model spend, orchestrator 2026-12-02) stops Claude too.
-  if (command.paid_off === true) return { ok: false, skipped: "paid_stop", reason: "paid_stop" };
+  // The global paid stop (Command's platform-wide kill switch for paid model spend, orchestrator 2026-12-02) stops Claude
+  // too, and fails closed as Beam's does: only a global row whose paid_off reads exactly 0 lets the call through.
+  if (command.clear !== true) return { ok: false, skipped: "paid_stop", reason: command.paid_off === true ? "paid_stop" : "no_global_row" };
   const started = Date.now();
   const r = await sendAnthropic(env, { model: cfg.model, ...req, maxTokens: max_tokens, effort: level, schema, ...(fetcher ? { fetcher } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
   const u = r.usage ?? {};
