@@ -97,7 +97,7 @@ test("the Desk: the slides are stored with the draft; attachSlides refuses anyth
   assert.deepEqual(getDraft(sql, d.id).slides.map((s) => s.role), d.slides.map((s) => s.role));
   const cards = cardsFor(d.slides);
   assert.deepEqual(attachSlides(sql, { id: "nope", cards }), { ok: false, error: "no such draft" });
-  assert.deepEqual(attachSlides(sql, { id: "levels:x:threads", cards }), { ok: false, error: "not a carousel" });
+  assert.deepEqual(attachSlides(sql, { id: "levels:x:threads", cards }), { ok: false, error: "not a carousel or a story" });
   assert.equal(attachSlides(sql, { id: d.id, cards: cards.slice(1) }).error, "one card per slide, 2 to 20");
   assert.equal(attachSlides(sql, { id: d.id, cards: cardsFor(d.slides, { url: (i) => `http://cta.cryptophys.work/media/${hex(i + 1)}.jpg` }) }).error, "bad card", "https only");
   assert.equal(attachSlides(sql, { id: d.id, cards: cardsFor(d.slides, { url: (i) => `https://cta.cryptophys.work/media/${hex(i + 1)}.webm` }) }).error, "bad card", "a JPEG card");

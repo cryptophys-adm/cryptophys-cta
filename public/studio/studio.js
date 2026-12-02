@@ -583,7 +583,8 @@
     const media = /\/media\/([0-9a-f]{32})\.(jpg|webm)$/.exec(d.image_url || "");
     // A carousel (cta-carousel): every card in order, as Threads will get them; before its cards, each slide's words.
     if (Array.isArray(d.slides) && d.slides.length) {
-      const strip = make("div", "slides"); strip.setAttribute("role", "list"); strip.setAttribute("aria-label", `${d.slides.length} cards`);
+      // A story's frames are 9:16 (cta-story).
+      const strip = make("div", d.kind === "story" ? "slides story" : "slides"); strip.setAttribute("role", "list"); strip.setAttribute("aria-label", `${d.slides.length} ${d.kind === "story" ? "frames" : "cards"}`);
       for (const x of d.slides) {
         const m = /\/media\/([0-9a-f]{32})\.jpg$/.exec(x.image_url || "");
         if (m) { const img = make("img", "slideimg"); img.setAttribute("role", "listitem"); img.alt = x.alt || x.title; img.loading = "lazy"; img.src = `/api/studio/media?id=${m[1]}`; strip.appendChild(img); }

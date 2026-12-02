@@ -102,7 +102,7 @@ export function ensureDesk(sql) {
 }
 
 /** Kinds whose text is the analysis itself, price levels included (the guardian's allowLevels). */
-export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel"]);
+export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel", "story"]);
 /**
  * The guardian's check of a stored draft, the same way it was drafted: levels for analysis kinds, attribution with an
  * image. A carousel's slides are public words too: the guardian reads the caption and every slide's together.
@@ -346,7 +346,8 @@ export const postKey = (p) => (String(p?.id ?? "").endsWith(`:${p?.channel}`) ? 
 export function publishedPosts(sql, { limit = 30 } = {}) {
   ensureDesk(sql);
   const n = Math.min(100, Math.max(1, Number(limit) || 30));
-  const all = rows(sql, "SELECT id, kind, channel, text, published_at, remote_id, image_url FROM drafts WHERE status = 'published' ORDER BY published_at DESC, channel ASC LIMIT ?", n * 4);
+  // A story is not kept in the Archive: Instagram shows it for 24 hours (cta-story).
+  const all = rows(sql, "SELECT id, kind, channel, text, published_at, remote_id, image_url FROM drafts WHERE status = 'published' AND kind != 'story' ORDER BY published_at DESC, channel ASC LIMIT ?", n * 4);
   const last = (p) => ARCHIVE_LAST_CHANNELS.includes(p.channel);
   const pick = new Map();
   for (const p of all) {
@@ -426,8 +427,10 @@ export function attachImage(sql, { id, mediaId, data, bytes, imageUrl, contentTy
   return { ok: true, id: d.id, status, guardian };
 }
 
+/** The drafts made of several cards, and how many each takes: a Threads carousel 2 to 20, an Instagram story 1 to 10 frames. */
+export const MULTI_CARD = Object.freeze({ carousel: Object.freeze([2, 20]), story: Object.freeze([1, 10]) });
 /**
- * Stores a carousel's cards (cta-carousel) and moves its draft on, as attachImage does for one card: each card is a media
+ * Stores a carousel's cards (cta-carousel), or a story's frames (cta-story) and moves its draft on, as attachImage does for one card: each card is a media
  * row of the draft, in the slides' order; the draft's image_url is the first (the cover), its slides keep each card's URL
  * and alt text; the guardian runs again on the caption and every slide's words, with the image. Refused unless the draft
  * is a carousel waiting for its cards, there is one card per slide (2 to 20), and every URL is this site's /media/<id>.jpg.
@@ -436,9 +439,10 @@ export function attachSlides(sql, { id, cards, delayHours = 24 }, { now = Date.n
   ensureDesk(sql);
   const d = getDraft(sql, id);
   if (!d) return { ok: false, error: "no such draft" };
-  if (d.kind !== "carousel" || !Array.isArray(d.slides)) return { ok: false, error: "not a carousel" };
+  const range = MULTI_CARD[d.kind];
+  if (!range || !Array.isArray(d.slides)) return { ok: false, error: "not a carousel or a story" };
   if (d.status !== "needs_image") return { ok: false, error: `the draft is ${d.status}, not needs_image` };
-  if (!Array.isArray(cards) || cards.length !== d.slides.length || cards.length < 2 || cards.length > 20) return { ok: false, error: "one card per slide, 2 to 20" };
+  if (!Array.isArray(cards) || cards.length !== d.slides.length || cards.length < range[0] || cards.length > range[1]) return { ok: false, error: `one card per slide, ${range[0]} to ${range[1]}` };
   for (const c of cards) {
     if (!MEDIA_ID.test(String(c?.mediaId ?? "")) || typeof c.data !== "string" || !c.data || c.data.length > MEDIA_CHUNK || !/^https:\/\/[^/]+\/media\/[0-9a-f]{32}\.jpg$/.test(String(c.imageUrl ?? ""))) return { ok: false, error: "bad card" };
   }
@@ -449,6 +453,21 @@ export function attachSlides(sql, { id, cards, delayHours = 24 }, { now = Date.n
   sql.exec("UPDATE drafts SET image_url = ?, slides = ?, guardian = ?, status = ? WHERE id = ?", cards[0].imageUrl, JSON.stringify(slides), JSON.stringify(guardian), status, d.id);
   event(sql, { at: iso(now), id: d.id, action: "image_attached", actor: "content-engine", detail: `${cards.length} cards ${status}` });
   return { ok: true, id: d.id, status, guardian };
+}
+
+/**
+ * A story's frames that went out before a failure (cta-story; orchestrator review of #127): the ids Instagram gave them,
+ * kept on the frames in order (`published_id`), so a person's retry resumes after them instead of posting them again.
+ */
+export function framesPublished(sql, { id, ids }, { now = Date.now() } = {}) {
+  ensureDesk(sql);
+  const d = getDraft(sql, id);
+  if (!d || d.kind !== "story" || !Array.isArray(d.slides) || !Array.isArray(ids) || !ids.length) return { ok: false };
+  const queue = ids.map(String).filter((x) => /^[\w-]{1,64}$/.test(x));
+  const slides = d.slides.map((x) => (x.published_id || !queue.length ? x : { ...x, published_id: queue.shift() }));
+  sql.exec("UPDATE drafts SET slides = ? WHERE id = ?", JSON.stringify(slides), d.id);
+  event(sql, { at: iso(now), id: d.id, action: "frames_published", actor: "content-engine", detail: `${slides.filter((x) => x.published_id).length} of ${slides.length} live` });
+  return { ok: true, live: slides.filter((x) => x.published_id).length };
 }
 
 /** A card with its draft's status (the public route serves it only once the draft is approved or published). */

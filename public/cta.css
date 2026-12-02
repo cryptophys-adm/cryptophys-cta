@@ -126,6 +126,7 @@ pre.dry{margin:0;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monosp
 .slides>*{flex:0 0 auto;scroll-snap-align:start;min-width:0}
 .slideimg{width:176px;aspect-ratio:4/5;border-radius:var(--radius-sm);border:1px solid var(--line2);background:var(--subtle)}
 .slidetext{width:176px;min-height:220px;padding:10px;border-radius:var(--radius-sm);border:1px solid var(--line2);background:var(--subtle);font-size:13px;display:flex;flex-direction:column;gap:4px}
+.slides.story .slideimg{width:124px;aspect-ratio:9/16}
 .channel{padding:16px 20px;display:grid;gap:10px;align-content:start}
 .channel .top{display:flex;align-items:center;gap:12px}
 .channel .ic{width:36px;height:36px;border-radius:50%;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-weight:700;flex:none}

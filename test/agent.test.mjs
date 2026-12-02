@@ -120,7 +120,7 @@ test("AG4 the Agent page: Threads drafts only, read only, each with its Threads 
   assert.equal(a.topic_tag, "XAUUSD");
   // the CTA's own names (owner 2026-11-25: "gunakan nama cta lebih general"); every adopted skill listed
   assert.deepEqual(AGENT_SKILLS.map((s) => [s.id, s.live]), [["cta-lint", true], ["cta-human", true], ["cta-audit", true], ["cta-plan", true], ["cta-reply", true],
-    ["cta-write", true], ["cta-hook", true], ["cta-carousel", true], ["cta-repurpose", false], ["cta-profile", true], ["cta-reel", true], ["cta-story", false], ["cta-trends", false], ["cta-comment", false], ["cta-dm", false]]);
+    ["cta-write", true], ["cta-hook", true], ["cta-carousel", true], ["cta-repurpose", true], ["cta-profile", true], ["cta-reel", true], ["cta-story", true], ["cta-trends", false], ["cta-comment", false], ["cta-dm", false]]);
   assert.ok(AGENT_SKILLS.every((s) => /^cta-[a-z]+$/.test(s.id)));
   const html = read("public/studio/index.html"), js = read("public/studio/studio.js"), app = read("src/app.mjs");
   assert.match(html, /<a href="#agent" data-view="agent">/);
@@ -361,8 +361,8 @@ test("AG9 Replies: the triage, the fixed market answer, the reply checks, the dr
 
 test("AG10 auto-approve: as soon as a draft is ready (owner 2026-11-25: \"Jendela 0 menit + opsi 3\"; it was 15 minutes), never an edited one; the owner's four kinds on Threads by default", () => {
   assert.equal(AUTO_WINDOW_MINUTES, 0);
-  assert.deepEqual(AUTO_KINDS, ["key_levels", "pattern", "daily_recap", "warroom"], "owner 2026-11-25: Chart pattern (confirmed), Key-level map, Daily recap, War Room");
-  assert.deepEqual(AUTO_DEFAULTS, { threads: AUTO_KINDS });
+  assert.deepEqual(AUTO_KINDS, ["key_levels", "pattern", "daily_recap", "warroom", "story"], "owner 2026-11-25: Chart pattern (confirmed), Key-level map, Daily recap, War Room; 2026-12-02: the story (\"Auto-approve both\")");
+  assert.deepEqual(AUTO_DEFAULTS, { threads: ["key_levels", "pattern", "daily_recap", "warroom"], instagram: ["story"] });
   assert.equal(autoAt({ ready_at: "2026-11-25T06:00:00.000Z" }), "2026-11-25T06:00:00.000Z");
   assert.equal(autoAt({ ready_at: "2026-11-25T06:00:00.000Z", edited: true }), null, "an edited draft waits for a person");
   const c = [{ id: "a", ready_at: "2026-11-25T06:00:00.000Z" }, { id: "b", ready_at: "2026-11-25T06:10:00.000Z" }, { id: "c", ready_at: "2026-11-25T05:00:00.000Z", edited: true }];

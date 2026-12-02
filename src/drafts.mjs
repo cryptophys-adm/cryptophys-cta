@@ -133,5 +133,5 @@ export function dailyDrafts(recaps, { now = Date.now(), channels = CHANNELS, del
       guardian, status: !guardian.pass ? "blocked" : initialStatus(channel)
     });
   }
-  return { summary, drafts: out };
+  return { summary, drafts: out, window: { from, to } };
 }

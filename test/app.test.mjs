@@ -12,7 +12,7 @@ import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
 import { CONNECT_SECRETS } from "../src/oauth.mjs";
 import { AGENT_SECRETS, KERNEL_AGENT, KERNEL_CAPABILITIES } from "../src/agent/router.mjs";
-import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
+import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
 import { editCheck } from "../src/compose.mjs";
 import { publishX, publishTelegram, publishTo } from "../src/publishers.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "../src/channels.mjs";
@@ -44,7 +44,7 @@ function deskStub() {
     decide: async (i, now) => decideDraft(sql, i, { now }), published: async (i, now) => recordPublish(sql, i, { now }), expire: async (i, now) => expireDraft(sql, i, { now }), claimPublish: async (i, now) => claimPublish(sql, i, { now }), requeue: async (i, now) => requeueFailed(sql, i, { now }),
     counts: async () => deskCounts(sql), channelCountsByStatus: async () => channelStatusCounts(sql), token: async (c) => storedToken(sql, c), saveToken: async (c, t, now) => { storeToken(sql, c, t, { now }); return true; },
     idsWithPrefix: async (p) => draftIdsWithPrefix(sql, p), draftsSince: async (p, s) => draftsWithPrefixSince(sql, p, s), kindCounts: async (k, s) => kindCountsSince(sql, k, s), archive: async (n) => publishedPosts(sql, { limit: n }),
-    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }),
+    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }), framesPublished: async (i, now) => framesPublished(sql, i, { now }),
     media: async (id) => mediaOf(sql, id), note: async (i, now) => noteDraft(sql, i, { now }),
     publishedSince: async (s, n) => publishedSince(sql, s, { limit: n }), saveMetrics: async (i, now) => saveMetrics(sql, i, { now }),
     settings: async () => storedSettings(sql), saveSettings: async (i, now) => saveChannelSettings(sql, i, { now }), channelCounts: async (s) => channelCountsSince(sql, s),
@@ -1115,6 +1115,108 @@ test("cta-carousel end to end (owner 2026-12-02: \"Daily, from the D1 close\", \
   assert.equal((await handle(new Request(`https://cta.cryptophys.work${path}`), e, opts)).status, 200);
 });
 
+test("cta-story end to end (owner 2026-12-02: \"Instagram stories, daily\", \"Auto-approve both\"): drafted once at the daily close on Instagram, its frames attached, approved by Instagram's story rule by default, published frame by frame, never in the Archive", async () => {
+  resetKeyCacheForTests();
+  const CLOSE = "2026-12-01T22:00:00.000Z";
+  const zones = { D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }], H4: [{ role: "supply", low: 4132, high: 4134.2, metrics: [] }], H1: [{ role: "demand", low: 4101, high: 4104.5, metrics: [] }] };
+  const reading = { at: "2026-12-01T22:09:00.000Z", price: 4118.4, zones: [], patterns: [], structure: {}, zones_by_chart: zones, closed: { D1: CLOSE, H4: CLOSE, H1: CLOSE } };
+  const base = env({ CONTENT_CHANNELS: "threads,instagram", CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "instagram", INSTAGRAM_ACCESS_TOKEN: "IGAAtoken", INSTAGRAM_USER_ID: "9" });
+  const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, analysis: async () => reading } };
+  const d = base.d;
+  const at = Date.parse("2026-12-01T22:09:30Z");
+  const r = await draftAnalysis(e, { now: at });
+  assert.deepEqual(r.drafts.filter((x) => x.id.startsWith("story:")), [{ id: "story:D1:20261201T220000Z:instagram", status: "needs_image" }], "Instagram only");
+  assert.deepEqual((await draftAnalysis(e, { now: at + 60_000 })).drafts.filter((x) => x.id.startsWith("story:")), [], "once per close");
+  const jpeg = (n) => { const b = new Uint8Array(30_000 + n); b[0] = 0xff; b[1] = 0xd8; return b; };
+  const rendered = await renderImages(e, { launch: () => ({}), now: at + 120_000, render: async () => jpeg(0), renderMovie: async () => { throw new Error("no video"); }, renderSlides: async (draft) => draft.slides.map((x, i) => ({ bytes: jpeg(i), alt: x.alt })) });
+  assert.deepEqual(rendered.rendered.find((x) => x.id.startsWith("story:")), { id: "story:D1:20261201T220000Z:instagram", status: "pending", cards: 5 });
+  const log = [];
+  let n = 800;
+  const fetcher = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET";
+    const body = init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null;
+    log.push({ m, u, body });
+    if (u.includes("/me?")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.endsWith("/9/media")) return Response.json({ id: String(n++) });
+    if (u.endsWith("/media_publish")) return Response.json({ id: `story-${body.creation_id}` });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  const run = await runSchedule(e, { now: at + 180_000, fetcher });
+  const mine = run.auto.find((x) => x.id.startsWith("story:"));
+  assert.deepEqual([mine.status, mine.publish], ["approved", "published"], "Instagram's default: the story rule");
+  assert.ok(!run.auto.some((x) => x.id.startsWith("levels:") && x.id.endsWith(":instagram")), "Instagram's map is not auto-approved by the story rule");
+  const stories = log.filter((x) => x.m === "POST" && x.u.endsWith("/9/media"));
+  assert.deepEqual(stories.map((x) => x.body.media_type), ["STORIES", "STORIES", "STORIES", "STORIES", "STORIES"]);
+  assert.equal(log.filter((x) => x.u.endsWith("/media_publish")).length, 5);
+  const pub = getDraft(d.sql, "story:D1:20261201T220000Z:instagram");
+  assert.deepEqual([pub.status, pub.remote_id], ["published", "story-800"]);
+  const archive = await (await handle(req("/api/public/archive"), e, opts)).json();
+  assert.ok(!archive.posts.some((p) => p.id.startsWith("story:")), "a story is not in the Archive (24 hours on Instagram)");
+});
+
+test("a story that fails at frame 3 keeps frames 1 and 2 as live; a person's retry sends frames 3 to 5 only (orchestrator review of #127)", async () => {
+  resetKeyCacheForTests();
+  const { env: e, d } = env({ CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "instagram", INSTAGRAM_ACCESS_TOKEN: "IGAAtoken", INSTAGRAM_USER_ID: "9" });
+  const T0 = Date.parse("2026-12-01T22:10:00Z");
+  const frame = (i) => ({ title: `Frame ${i}`, body: ["Education. Not financial advice."], image_url: `https://cta.cryptophys.work/media/${i.toString(16).padStart(32, "0")}.jpg` });
+  addDrafts(d.sql, [{ id: "story:D1:x:instagram", kind: "story", channel: "instagram", text: "Education · XAUUSD story\n\nChart by TradingView.\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.", image_url: frame(1).image_url, slides: [1, 2, 3, 4, 5].map(frame), status: "approved" }], { now: T0 });
+  let failOn = "c3";
+  const sent = [];
+  let n = 1;
+  const fetcher = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET";
+    const body = init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null;
+    if (u.includes("/me?")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.endsWith("/9/media")) { sent.push(body.image_url); return Response.json({ id: `c${n++}` }); }
+    if (u.endsWith("/media_publish")) return body.creation_id === failOn ? Response.json({ error: { message: "temporarily blocked", code: 4 } }, { status: 400 }) : Response.json({ id: `s-${body.creation_id}` });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  const r1 = await publishDraft(e, getDraft(d.sql, "story:D1:x:instagram"), { now: T0 + 60_000, fetcher, slot: true });
+  assert.equal(r1.status, "failed");
+  const failed = getDraft(d.sql, "story:D1:x:instagram");
+  assert.deepEqual(failed.slides.map((x) => x.published_id ?? null), ["s-c1", "s-c2", null, null, null]);
+  assert.match(failed.error, /instagram story 3 of 5 publish \(2 published before\)/);
+  // a person's Publish now: back to approved, then published from frame 3
+  assert.equal(requeueFailed(d.sql, { id: "story:D1:x:instagram", actor: "owner@example.com" }, { now: T0 + 120_000 }), true);
+  failOn = null; sent.length = 0;
+  const r2 = await publishDraft(e, getDraft(d.sql, "story:D1:x:instagram"), { now: T0 + 180_000, fetcher, slot: true });
+  assert.equal(r2.status, "published");
+  assert.deepEqual(sent, [3, 4, 5].map((i) => frame(i).image_url), "frames 1 and 2 are not sent again");
+  assert.equal(getDraft(d.sql, "story:D1:x:instagram").remote_id, "s-c1", "the story's id is its first frame's");
+});
+
+test("cta-repurpose end to end (owner 2026-12-02: \"Weekly review series\", \"Auto-approve both\"): Tuesday 12:00 WIB, last week's patterns on Threads from our own record, once, approved by Threads' Daily recap rule", async () => {
+  resetKeyCacheForTests();
+  const base = env({ CONTENT_CHANNELS: "threads,telegram", CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77" });
+  const reading = { at: "2026-12-08T05:09:00.000Z", price: 4118.4, zones: [], patterns: [], structure: {} };
+  const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, analysis: async () => reading } };
+  const d = base.d;
+  const text = "Education · Pattern breakout · XAUUSD H1\nFlag\n\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
+  addDrafts(d.sql, [
+    { id: "pattern:H1:wedge_rising:confirmed:1:2:threads", channel: "threads", kind: "pattern", text, status: "approved" },
+    { id: "pattern:H4:flag:confirmed:3:4:threads", channel: "threads", kind: "pattern", text, status: "approved" }
+  ], { now: Date.parse("2026-12-02T03:00:00Z") });
+  for (const [id, t] of [["pattern:H1:wedge_rising:confirmed:1:2:threads", "2026-12-02T03:01:00Z"], ["pattern:H4:flag:confirmed:3:4:threads", "2026-12-03T03:01:00Z"]]) recordPublish(d.sql, { id, remoteId: "r" + id.length }, { now: Date.parse(t) });
+  const TUE = Date.parse("2026-12-08T05:09:30Z");
+  const r = await draftAnalysis(e, { now: TUE });
+  assert.deepEqual(r.review, { part: 1 });
+  assert.deepEqual(r.drafts.filter((x) => x.id.startsWith("review:")), [{ id: "review:2026-11-29:1:threads", status: "pending" }], "Threads only");
+  assert.match(getDraft(d.sql, "review:2026-11-29:1:threads").text, /2 chart patterns confirmed on gold last week: 1 on H1 and 1 on H4\./);
+  assert.deepEqual((await draftAnalysis(e, { now: TUE + 60_000 })).review, { part: 1, skipped: "done_already" });
+  assert.equal((await draftAnalysis(e, { now: TUE + 3_600_000 })).review, undefined, "only at 12:00 WIB");
+  // Wednesday: fewer than 3 days of recaps kept: nothing to say.
+  assert.deepEqual((await draftAnalysis(e, { now: TUE + 86_400_000 })).review, { part: 2, skipped: "nothing_to_say" });
+  const fetcher = async (url, init) => {
+    const u = String(url);
+    if (u.includes("/me?")) return Response.json({ id: "77" });
+    if (u.endsWith("/77/threads")) return Response.json({ id: "c1" });
+    if (u.endsWith("/threads_publish")) return Response.json({ id: "p1" });
+    return Response.json({ status: "FINISHED" });
+  };
+  const run = await runSchedule(e, { now: TUE + 120_000, fetcher });
+  assert.deepEqual(run.auto.filter((x) => x.id.startsWith("review:")).map((x) => [x.id, x.publish]), [["review:2026-11-29:1:threads", "published"]], "Threads' Daily recap rule approves it");
+});
+
 test("cta-write end to end (rule 4 amended): the switch, a written post auto-approved and published in the run that wrote it, a failed guard keeps the template, the kill switch", async () => {
   resetKeyCacheForTests();
   const AGENTS = { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
@@ -1324,6 +1426,8 @@ test("the daily recap asks for 2 days and up to 200 rows and drafts the projecti
   const r = await draftDay(e, { now });
   assert.deepEqual(asked, [{ days: 2, limit: 200 }]);
   assert.deepEqual([r.bars, r.window_delay_hours, r.added], [96, 0, ["daily:2026-11-26:threads"]]);
+  // The day's summary is kept for the weekly review (cta-repurpose): numbers only, the window's day.
+  assert.deepEqual(studioSetting(base.d.sql, "recap_days").value.days, [{ day: "2026-11-26", bars: 96, buy: 0, sell: 0, wait: 96, main_bias: "NEUTRAL", directional_hits: 0, directional_misses: 0 }]);
   // Before xauusd RC1 the RPC still gives 50 rows: nothing is drafted, and the log says the reply was cut.
   const old = { ...base.env, PROJECTION: { ...base.env.PROJECTION, recaps: async () => ({ delay_hours: 0, recaps: rows.slice(0, 50) }) } };
   const c = await draftDay(old, { now });

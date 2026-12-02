@@ -27,6 +27,8 @@ import { runReplies, replyMode, REPLY_CHANNELS, REPLY_CAPS, REPLY_WINDOW_DAYS, K
 import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
 import { PROFILE_CHANNELS, profileKey, profileOf, scoreProfile, profileDue } from "./agent/profile.mjs";
 import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft } from "./agent/carousel.mjs";
+import { STORY_KIND, STORY_CHANNELS, storyDraft } from "./agent/story.mjs";
+import { REVIEW_CHANNELS, RECAP_DAYS_KEY, reviewPartDue, reviewWeek, reviewFacts, reviewDraft, recapDay, keepRecapDays } from "./agent/repurpose.mjs";
 import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE } from "./agent/write.mjs";
 import { linkHosts, normalizeLink, randomSlug, shortUrl, redirectTarget, GO_PATH, normalizeHashtagSet, MAX_SETS, normalizeMix, DEFAULT_MIX, MIX_KINDS, wibWeek, mixReport } from "./marketing.mjs";
 import { templateTexts, checkPost, composeDrafts, overlayFor, recapWindow, COMPOSE_KINDS, COMPOSE_KIND_NAMES } from "./compose.mjs";
@@ -228,6 +230,8 @@ export async function publishDraft(env, draft, { now = Date.now(), fetcher, slot
     // One telemetry line per failure (orchestrator review, 2026-11-25, after a Threads post failed with its error only
     // in the studio): the id, channel, kind and the error, at most 200 characters, never a token or a URL's query.
     console.log("cta_publish_failed", JSON.stringify({ id: draft.id, channel: draft.channel, kind: draft.kind, error: safeError(error), step: error?.step ?? null, code: error?.code ?? null, subcode: error?.subcode ?? null }));
+    // A story's frames that went out before the failure are kept, so a retry resumes after them (cta-story).
+    if (draft.kind === STORY_KIND && Array.isArray(error?.published) && error.published.length) await desk(env).framesPublished({ id: draft.id, ids: error.published }, now).catch(() => {});
     return desk(env).published({ id: draft.id, error: String(error?.message ?? error) }, now);
   }
 }
@@ -251,7 +255,7 @@ export async function mediaBytes(env, draft) {
 export async function channelSettings(env, { strict = false } = {}) {
   let stored = null;
   try { stored = await desk(env).settings(); } catch (e) { if (strict) throw e; stored = null; }
-  return { settings: effectiveSettings(stored?.settings ?? {}), meta: stored?.meta ?? {} };
+  return { settings: effectiveSettings(stored?.settings ?? {}, stored?.meta ?? {}), meta: stored?.meta ?? {} };
 }
 /** The settings applied to fresh drafts: kinds, the daily maximum (WIB day) and the hashtag line (guardian again). */
 async function settled(env, drafts, settings, now, dropped = null) {
@@ -275,6 +279,13 @@ export async function draftDay(env, { now = Date.now() } = {}) {
   const summary = made.summary;
   const drafts = await settled(env, made.drafts, settings, now);
   const added = drafts.length ? await desk(env).add(drafts, now) : [];
+  // The day's summary is kept for the weekly review's decisions part (cta-repurpose): numbers only, no price.
+  if (summary?.bars && made.window) {
+    // The day a 24-hour window is about: its middle's date (UTC).
+    const day = new Date(Date.parse(made.window.from) + 12 * 3_600_000).toISOString();
+    const kept = (await desk(env).studioSetting(RECAP_DAYS_KEY))?.value?.days ?? [];
+    await desk(env).saveStudioSetting({ key: RECAP_DAYS_KEY, value: { days: keepRecapDays(kept, recapDay(day, summary)) }, actor: "cta-agent" }, now);
+  }
   return { bars: summary.bars, window_delay_hours: windowDelayHours, ...(summary.cut ? { cut: true, rows: (projection?.recaps ?? []).length } : {}), drafts: drafts.map((d) => ({ id: d.id, status: d.status })), added };
 }
 
@@ -402,14 +413,44 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
       const c = carouselDraft(analysis, analysis.closed.D1, m.channel, { mapText: m.text, check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now }) });
       return c && !knownCarousels.has(c.id) ? { ...c, overlay: m.overlay } : null;
     }).filter(Boolean);
-  const rest = await settled(env, [...maps, ...carousels, ...recap.drafts], settings, now, dropped);
+  // cta-story (src/agent/story.mjs; owner 2026-12-02: "Instagram stories, daily", "Auto-approve both"): the daily close's
+  // map on STORY_CHANNELS (Instagram) also goes out as a story, once per close, from the same facts.
+  const knownStories = new Set(await d.idsWithPrefix("story:"));
+  const stories = maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && STORY_CHANNELS.includes(m.channel) && analysis?.closed?.D1)
+    .map((m) => {
+      const x = storyDraft(analysis, analysis.closed.D1, m.channel, { mapText: m.text, check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now }) });
+      return x && !knownStories.has(x.id) ? { ...x, overlay: m.overlay } : null;
+    }).filter(Boolean);
+  // cta-repurpose (src/agent/repurpose.mjs; owner 2026-12-02: "Weekly review series", "Auto-approve both"): Tuesday,
+  // Wednesday and Friday at 12:00 WIB, one part of last week's review on REVIEW_CHANNELS (Threads), from our own record.
+  const review = await reviewPart(env, d, { now, channels }).catch((e) => ({ drafts: [], error: String(e?.message ?? e).slice(0, 160) }));
+  const rest = await settled(env, [...maps, ...carousels, ...stories, ...review.drafts, ...recap.drafts], settings, now, dropped);
   const added = rest.length ? await d.add(rest, now) : [];
   if (recap.drafts.length) await d.saveStudioSetting({ key: PATTERN_RECAP_KEY, value: { at: new Date(now).toISOString(), signature: recap.signature }, actor: "cta-agent" }, now);
   const drafts = [...pat.drafts, ...rest];
   // What the run read, for its log every hour (orchestrator review, 2026-11-25, after the 07:09 UTC miss): each chart's
   // latest close and how many zones it has, and each draft left out with why.
   const read = analysisRead(analysis);
-  return { zones: analysis?.zones?.length ?? 0, patterns: analysis?.patterns?.length ?? 0, ...read, ...(recap.skipped ? { recap: recap.skipped } : {}), drafts: drafts.map((x) => ({ id: x.id, status: x.status })), added: [...pat.added, ...added], ...(dropped.length ? { dropped } : {}) };
+  return { zones: analysis?.zones?.length ?? 0, patterns: analysis?.patterns?.length ?? 0, ...read, ...(recap.skipped ? { recap: recap.skipped } : {}), ...(review.part ? { review: { part: review.part, ...(review.skipped ? { skipped: review.skipped } : {}), ...(review.error ? { error: review.error } : {}) } } : {}), drafts: drafts.map((x) => ({ id: x.id, status: x.status })), added: [...pat.added, ...added], ...(dropped.length ? { dropped } : {}) };
+}
+
+/**
+ * The weekly review's part due at this run (src/agent/repurpose.mjs reviewPartDue), from the last complete WIB week of our
+ * own record: the published posts of that week (the Desk) and the daily recaps' summaries kept by draftDay. Once per part
+ * and channel. { part, drafts, skipped? }.
+ */
+async function reviewPart(env, d, { now, channels }) {
+  const part = reviewPartDue(now);
+  const on = channels.filter((c) => REVIEW_CHANNELS.includes(c));
+  if (!part || !on.length) return { part: null, drafts: [] };
+  const week = reviewWeek(now);
+  const known = new Set(await d.idsWithPrefix(`review:${week.from.slice(0, 10)}:${part}:`));
+  const posts = await d.publishedSince(week.from, 500);
+  const days = (await d.studioSetting(RECAP_DAYS_KEY))?.value?.days ?? [];
+  const facts = reviewFacts({ posts, days, week });
+  const drafts = on.map((channel) => reviewDraft(part, facts, channel, { check: ({ text }) => checkContentDraft({ text, chart: false, decisionTimes: [], allowLevels: false, now }) }))
+    .filter((x) => x && !known.has(x.id));
+  return { part, drafts, ...(drafts.length ? {} : { skipped: on.some((c) => known.has(`review:${week.from.slice(0, 10)}:${part}:${c}`)) ? "done_already" : "nothing_to_say" }) };
 }
 
 /** Pure: each chart's latest close (PublicProjection.analysis().closed) and its zone count (zones_by_chart), H1, H4, D1. */
@@ -528,7 +569,8 @@ export async function refreshTokens(env, { now = Date.now() } = {}) {
 export async function collectInsights(env, { now = Date.now(), fetcher = (...a) => fetch(...a), limit = 60 } = {}) {
   const d = desk(env);
   const since = new Date(now - INSIGHTS_DAYS * 86_400_000).toISOString();
-  const posts = (await d.publishedSince(since, limit)).filter((p) => p.remote_id);
+  // A story (cta-story) is gone from Instagram after 24 hours: its metrics are not read as a post's.
+  const posts = (await d.publishedSince(since, limit)).filter((p) => p.remote_id && p.kind !== "story");
   const channels = insightChannelsOf(env);
   const out = { posts: posts.length, read: 0, skipped: {}, failed: [] };
   const accounts = {}, tokens = {};
@@ -676,8 +718,8 @@ export async function renderImages(env, { now = Date.now(), launch, limit = 3, r
   for (const draft of waiting) {
     try {
       const disclaimers = [DISCLAIMER, ANALYSIS_DISCLAIMER];
-      // A carousel (cta-carousel): one card per slide, attached together.
-      if (draft.kind === CAROUSEL_KIND) {
+      // A carousel (cta-carousel) or a story (cta-story): one card per slide or frame, attached together.
+      if (draft.kind === CAROUSEL_KIND || draft.kind === STORY_KIND) {
         const cards = (await renderSlides(draft, brand, { launch, disclaimers, card: render })).map((c) => {
           const mediaId = randomHex(16);
           return { mediaId, data: toBase64(c.bytes), bytes: c.bytes.length, imageUrl: `${originOf(env)}/media/${mediaId}.jpg`, alt: c.alt };
