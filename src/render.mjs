@@ -135,11 +135,11 @@ export const MAX_VIDEO_BYTES = 60_000_000;
  * Renders one draft's video: its card first (the same checks as an Instagram card), then the recording, with the
  * WebM's duration written. Returns { bytes, mime, card }. Throws with a short reason when either is not right.
  */
-export async function renderVideo(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, seconds: asked = null, sleep, card = null } = {}) {
+export async function renderVideo(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, seconds: asked = null, sleep, card = null, words = null } = {}) {
   if (typeof launch !== "function") throw new Error("no browser");
   const cardBytes = card ?? await renderCard(draft, brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
   // The video's length is its plan's (cta-reel, src/agent/reel.mjs reelPlan: each line held for its reading time).
-  const script = videoScript(draft, brand, { disclaimers });
+  const script = videoScript(draft, brand, { disclaimers, words });
   const seconds = asked ?? script.plan?.seconds ?? VIDEO_SECONDS;
   const html = videoHtml(`data:image/jpeg;base64,${toBase64(cardBytes)}`, script, { seconds });
   const browser = await launch();

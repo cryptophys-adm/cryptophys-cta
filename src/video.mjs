@@ -49,14 +49,15 @@ export const VIDEO_LAYOUT = Object.freeze(videoLayout());
  * The words of a video: the title, the lines shown one by one (at most six), the end card; where the card's chart sits
  * on the card (`chart`: its top and height); and its plan (cta-reel's timeline, its length and its checks).
  */
-export function videoScript(draft, brand, { disclaimers = [] } = {}) {
+export function videoScript(draft, brand, { disclaimers = [], words = null } = {}) {
   const [title = "", ...body] = panelLines(draft?.text, { disclaimers });
   const lines = body.filter((l) => l.trim() && !/^(supply|demand) zones? \(/i.test(l.trim())).slice(0, 6);
   const script = {
     brand: brand.name,
     kind: `Education · ${KIND_LABEL[draft?.kind] ?? "Analysis"}`,
-    title: title.replace(/^Education\s*[·-]\s*/i, ""),
-    lines,
+    // E2b: Claude's words (src/agent/reword.mjs rewordReel), already checked, in place of the template's.
+    title: typeof words?.title === "string" ? words.title : title.replace(/^Education\s*[·-]\s*/i, ""),
+    lines: Array.isArray(words?.lines) ? words.lines : lines,
     end: [brand.chart_attribution, brand.card_disclaimer, "cta.cryptophys.work"],
     chart: { top: CARD_CHART_TOP, height: chartHeightFor(body.length) }
   };

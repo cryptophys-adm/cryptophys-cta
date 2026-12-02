@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-02 (E2b: Claude on slides, story frames and the reel)
+- feat(agent): `src/agent/reword.mjs` (owner 2026-12-02: "semua content production dialihkan ke claude API router ... gunakan model yang proper untuk menghasilkan video").
+  - **Slides and frames, at drafting, before the cards are rendered** (`rewordCards` in `src/app.mjs`):
+    - who and when: while cta-write is on for `carousel` or `story` (`story` is a new `WRITE_KINDS` entry, `WRITE_ADDED` since 05:40Z; runWrite skips its text, which is its frames' titles);
+    - what goes to Claude: the cover, the stake, the chart's words and the ask, plus every story frame (`REWORD_ROLES`), at medium effort with `SLIDES_SCHEMA`; the level lists stay the template's;
+    - each slide is checked on its own: rule 4's fact guards (`factFailures`, now shared with cta-write; a link, mention or hashtag only where the template has the same one), the same line count, ig-carousel's or ig-story's word limits, and the guardian on the caption with that slide. A failing slide is its template slide, whole;
+    - then the whole set is checked again (the guardian, and the set's rules no worse than the template's), else every slide is the template's.
+  - **The reel, at render** (`reelWords`):
+    - Claude writes the hook card and the on-screen lines at high effort with `REEL_SCHEMA`;
+    - each line is checked against its template line, and the title against the template's (at most `CARD_MAX_WORDS`);
+    - then cta-reel's plan must be no worse: no line left out for time, the hook card, the safe zone;
+    - `videoScript`/`renderVideo` take the checked words. The renderer is unchanged.
+  - Tests: `test/reword.test.mjs` (the prompt and roles, each guard per slide, the set's revert, story frames, the reel's lines, title, count and plan) and an end-to-end drafting test (cta-write off: no call; on: medium effort, JSON schema, the slide reworded).
+
 ## 2026-12-02 (E2a: cta-write through Claude, more kinds)
 - feat(agent): cta-write asks Claude for JSON (`WRITE_SCHEMA`: `{ body, skip }`) at "medium" effort; Beam's plain text is read as before and keeps its own effort. Rule 4's guards are unchanged.
   - New kinds (owner 2026-12-02: "semua content production dialihkan ke claude API router"): the weekly review's posts (`weekly_review`) and the carousel's caption (`carousel`; its slides are not reworded here). A stored `agent_write` saved before 2026-12-02 05:29Z gets them (`WRITE_ADDED`), as its default would have.

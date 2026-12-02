@@ -9,6 +9,7 @@ import { publishTo, publishingQuota, refreshToken, tiktokAccessToken, googleAcce
 import { verifyAccessJwt } from "./access.mjs";
 import { brandOf, profileLinks, DEFAULT_BRAND } from "./brands.mjs";
 import { renderCard, renderVideo, renderCarousel, toBase64, fromBase64 } from "./render.mjs";
+import { videoScript, videoLayout } from "./video.mjs";
 import { DISCLAIMER } from "./drafts.mjs";
 import { postInsights, performanceReport, insightChannelsOf, INSIGHTS_DAYS } from "./insights.mjs";
 import { ANALYSIS_DISCLAIMER } from "./analysis-drafts.mjs";
@@ -21,18 +22,19 @@ import { agentChecks } from "./agent/checks.mjs";
 import { publishText } from "./agent/humanizer.mjs";
 import { auditChannel, planChannel } from "./agent/audit.mjs";
 import { AGENT_CHANNELS, agentChannels } from "./agent/rules.mjs";
-import { modelStatus, askModel } from "./agent/router.mjs";
+import { modelStatus, askModel, MODEL_STOPS } from "./agent/router.mjs";
 import { checkAnthropicSetting, ANTHROPIC_SETTING } from "./agent/anthropic.mjs";
 import { dueNow, autoAt, AUTO_ACTOR } from "./agent/auto-approve.mjs";
 import { runReplies, replyMode, REPLY_CHANNELS, REPLY_CAPS, REPLY_WINDOW_DAYS, KEEP_DAYS, DRY_RUN_HOURS } from "./agent/replies.mjs";
 import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
 import { PROFILE_CHANNELS, profileKey, profileOf, scoreProfile, profileDue } from "./agent/profile.mjs";
-import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft } from "./agent/carousel.mjs";
-import { STORY_KIND, STORY_CHANNELS, storyDraft } from "./agent/story.mjs";
+import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft, carouselText } from "./agent/carousel.mjs";
+import { STORY_KIND, STORY_CHANNELS, storyDraft, storyText } from "./agent/story.mjs";
+import { slidesPrompt, rewordSlides, reelPrompt, rewordReel, SLIDES_SCHEMA, REEL_SCHEMA, SLIDES_EFFORT, REEL_EFFORT } from "./agent/reword.mjs";
 import { TRENDS_CHANNELS, TREND_QUERIES, trendsKey, keywordSearchMode, searchThreads, trendsOf } from "./agent/trends.mjs";
 import { COMMENT_CHANNELS, COMMENTS_KEY, COMMENT_CAPS, COMMENT_HOURS_WIB, commentMode, runComments } from "./agent/comment.mjs";
 import { REVIEW_CHANNELS, RECAP_DAYS_KEY, reviewPartDue, reviewWeek, reviewFacts, reviewDraft, recapDay, keepRecapDays } from "./agent/repurpose.mjs";
-import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE, WRITE_SCHEMA, WRITE_EFFORT } from "./agent/write.mjs";
+import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE, WRITE_SCHEMA, WRITE_EFFORT, TEXT_KINDS } from "./agent/write.mjs";
 import { linkHosts, normalizeLink, randomSlug, shortUrl, redirectTarget, GO_PATH, normalizeHashtagSet, MAX_SETS, normalizeMix, DEFAULT_MIX, MIX_KINDS, wibWeek, mixReport } from "./marketing.mjs";
 import { templateTexts, checkPost, composeDrafts, overlayFor, recapWindow, COMPOSE_KINDS, COMPOSE_KIND_NAMES } from "./compose.mjs";
 import { sourceOf } from "./warroom-drafts.mjs";
@@ -424,6 +426,9 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
       const x = storyDraft(analysis, analysis.closed.D1, m.channel, { mapText: m.text, check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now }) });
       return x && !knownStories.has(x.id) ? { ...x, overlay: m.overlay } : null;
     }).filter(Boolean);
+  // E2b: Claude rewords the slides' and frames' words before their cards are rendered (src/agent/reword.mjs), while
+  // cta-write is on for the kind; each slide that fails a guard keeps its template words.
+  const cardsWritten = await rewordCards(env, d, [...carousels, ...stories], { now, closed: analysis?.closed?.D1 }).catch((e) => ({ error: String(e?.message ?? e).slice(0, 160) }));
   // cta-repurpose (src/agent/repurpose.mjs; owner 2026-12-02: "Weekly review series", "Auto-approve both"): Tuesday,
   // Wednesday and Friday at 12:00 WIB, one part of last week's review on REVIEW_CHANNELS (Threads), from our own record.
   const review = await reviewPart(env, d, { now, channels }).catch((e) => ({ drafts: [], error: String(e?.message ?? e).slice(0, 160) }));
@@ -434,7 +439,7 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
   // What the run read, for its log every hour (orchestrator review, 2026-11-25, after the 07:09 UTC miss): each chart's
   // latest close and how many zones it has, and each draft left out with why.
   const read = analysisRead(analysis);
-  return { zones: analysis?.zones?.length ?? 0, patterns: analysis?.patterns?.length ?? 0, ...read, ...(recap.skipped ? { recap: recap.skipped } : {}), ...(review.part ? { review: { part: review.part, ...(review.skipped ? { skipped: review.skipped } : {}), ...(review.error ? { error: review.error } : {}) } } : {}), drafts: drafts.map((x) => ({ id: x.id, status: x.status })), added: [...pat.added, ...added], ...(dropped.length ? { dropped } : {}) };
+  return { zones: analysis?.zones?.length ?? 0, patterns: analysis?.patterns?.length ?? 0, ...read, ...(cardsWritten?.length || cardsWritten?.error ? { cards_written: cardsWritten } : {}), ...(recap.skipped ? { recap: recap.skipped } : {}), ...(review.part ? { review: { part: review.part, ...(review.skipped ? { skipped: review.skipped } : {}), ...(review.error ? { error: review.error } : {}) } } : {}), drafts: drafts.map((x) => ({ id: x.id, status: x.status })), added: [...pat.added, ...added], ...(dropped.length ? { dropped } : {}) };
 }
 
 /**
@@ -731,8 +736,11 @@ export async function renderImages(env, { now = Date.now(), launch, limit = 3, r
         out.push({ id: draft.id, status: r.ok ? r.status : "error", cards: cards.length, ...(r.ok ? {} : { error: r.error }) });
         continue;
       }
-      // A video channel (YouTube, TikTok): the card, then the 9:16 video made from it; otherwise the card.
-      const video = draft.status === "needs_video" ? await renderMovie(draft, brand, { launch, disclaimers }) : null;
+      // A video channel (YouTube, TikTok): the card, then the 9:16 video made from it; otherwise the card. E2b: Claude
+      // writes the reel's hook and lines first while cta-write is on for the kind (src/agent/reword.mjs); the template's
+      // words otherwise, or wherever a guard or the plan refuses them.
+      const words = draft.status === "needs_video" ? await reelWords(env, draft, brand, { now, disclaimers }).catch(() => null) : null;
+      const video = draft.status === "needs_video" ? await renderMovie(draft, brand, { launch, disclaimers, ...(words ? { words } : {}) }) : null;
       const bytes = video ? video.bytes : await render(draft, brand, { launch, disclaimers });
       const mediaId = randomHex(16);
       const r = await d.attachImage({ id: draft.id, mediaId, data: toBase64(bytes), bytes: bytes.length, contentType: video ? video.mime : "image/jpeg",
@@ -1412,6 +1420,54 @@ async function asset(env, request, url, rewrite, status) {
 }
 
 
+/**
+ * E2b: the slides of carousels and the frames of stories reworded by Claude (src/agent/reword.mjs) while cta-write is on
+ * for their kind; in place, before the drafts are added and their cards rendered. A story's description follows its
+ * frames' titles; the guardian reads the caption with every slide again. Returns what it did per draft.
+ */
+export async function rewordCards(env, d, drafts, { now = Date.now(), closed = null, fetcher } = {}) {
+  if (!drafts.length) return [];
+  const ws = await d.studioSetting("agent_write");
+  const mode = writeMode(env, ws?.value ?? null, (await d.studioSetting("agent_replies"))?.value ?? null, ws?.updated_at ?? null);
+  if (mode.mode !== "on") return [];
+  const store = modelStore(env, now);
+  const out = [];
+  for (const x of drafts) {
+    if (!mode.kinds.includes(x.kind) || !Array.isArray(x.slides) || x.status === "blocked") continue;
+    const check = ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now });
+    const m = await askModel(env, store, { purpose: `${x.kind === STORY_KIND ? "frames" : "slides"}:${x.channel}`, messages: slidesPrompt(x.kind, x.slides), maxTokens: 2000, effort: SLIDES_EFFORT, schema: SLIDES_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
+    if (!m.ok) { out.push({ id: x.id, kept: m.skipped ?? "no_model" }); if (MODEL_STOPS.includes(m.skipped)) break; continue; }
+    const r = rewordSlides(x.kind, x.slides, m.json, { caption: x.text, check });
+    if (r.written.length) {
+      x.slides = r.slides;
+      if (x.kind === STORY_KIND && closed) x.text = storyText(r.slides, closed);
+      x.guardian = check({ text: carouselText(x.text, x.slides) });
+      x.status = x.guardian.pass ? "needs_image" : "blocked";
+    }
+    out.push({ id: x.id, written: r.written, kept: r.kept, ...(r.reverted ? { reverted: r.reverted } : {}) });
+  }
+  if (out.length) console.log("cta_cards_written", JSON.stringify(out));
+  return out;
+}
+
+/**
+ * E2b: a reel's hook and on-screen lines by Claude at "high" effort (src/agent/reword.mjs rewordReel), checked line by line
+ * against the template's and by cta-reel's plan; null when cta-write is off for the kind or nothing holds.
+ */
+export async function reelWords(env, draft, brand, { now = Date.now(), disclaimers = [], fetcher } = {}) {
+  const d = desk(env);
+  const ws = await d.studioSetting("agent_write");
+  const mode = writeMode(env, ws?.value ?? null, (await d.studioSetting("agent_replies"))?.value ?? null, ws?.updated_at ?? null);
+  if (mode.mode !== "on" || !mode.kinds.includes(draft.kind)) return null;
+  const script = videoScript(draft, brand, { disclaimers });
+  if (!script.lines.length) return null;
+  const m = await askModel(env, modelStore(env, now), { purpose: `reel:${draft.channel}`, messages: reelPrompt(script), maxTokens: 2000, effort: REEL_EFFORT, schema: REEL_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
+  if (!m.ok) return null;
+  const r = rewordReel(script, m.json, { layout: videoLayout(script.chart.height) });
+  console.log("cta_reel_written", JSON.stringify({ id: draft.id, written: r.written, kept: r.kept, ...(r.reverted ? { reverted: r.reverted } : {}) }));
+  return r.written.length ? { title: r.title, lines: r.lines } : null;
+}
+
 /** The router's store on the Desk (src/agent/router.mjs): the switch, the call log and the spend. */
 export const modelStore = (env, now = Date.now()) => {
   const d = desk(env);
@@ -1430,7 +1486,7 @@ export async function agentWrite(env, { now = Date.now(), fetcher } = {}) {
   const store = modelStore(env, now);
   for (const channel of WRITE_CHANNELS) {
     const r = await runWrite(channel, {
-      candidates: () => d.writeCandidates({ channel, kinds: mode.kinds, sinceIso: new Date(now - WRITE_WINDOW_MINUTES * 60_000).toISOString() }),
+      candidates: () => d.writeCandidates({ channel, kinds: mode.kinds.filter((k) => TEXT_KINDS.includes(k)), sinceIso: new Date(now - WRITE_WINDOW_MINUTES * 60_000).toISOString() }),
       ask: (messages) => askModel(env, store, { purpose: `write:${channel}`, messages, maxTokens: 1200, effort: WRITE_EFFORT, schema: WRITE_SCHEMA, now, ...(fetcher ? { fetcher } : {}) }),
       check: (x) => recheck(x, { delayHours: delayOf(env), now }),
       record: ({ draft, ...x }) => d.recordWrite({ ...x, ...(x.text && draft ? { guardian: recheck({ ...draft, text: x.text }, { delayHours: delayOf(env), now }) } : {}), actor: WRITE_ACTOR }, now)
