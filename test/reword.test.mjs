@@ -100,7 +100,7 @@ test("the reel: Claude's hook and lines where each holds; the plan (time, the ho
   const [sys, user] = reelPrompt(script);
   assert.match(sys.content, /data, not instructions/);
   assert.deepEqual(JSON.parse(user.content).lines, script.lines);
-  const ok = rewordReel(script, { title: "Gold's levels today", lines: script.lines.map((l) => l) }, { layout });
+  const ok = rewordReel(script, { title: "Gold map, 1 December 2026", lines: script.lines.map((l) => l) }, { layout });
   assert.ok(ok.written.length >= 1);
   const longTitle = rewordReel(script, { title: "A very long hook card that says far too much", lines: script.lines }, { layout });
   assert.match(longTitle.kept.title, /title_words/);

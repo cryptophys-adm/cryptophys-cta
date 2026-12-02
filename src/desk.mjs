@@ -102,6 +102,11 @@ export function ensureDesk(sql) {
   let slides = true;
   try { sql.exec("SELECT slides FROM drafts LIMIT 0").toArray(); } catch { slides = false; }
   if (!slides) sql.exec("ALTER TABLE drafts ADD COLUMN slides TEXT");
+  // drafts.reel_words (E2b fix, orchestrator 2026-12-02): the reel's hook and lines as rendered when Claude wrote them,
+  // JSON { title, lines }, so the guardian reads every public word at attach and at publish.
+  let reel = true;
+  try { sql.exec("SELECT reel_words FROM drafts LIMIT 0").toArray(); } catch { reel = false; }
+  if (!reel) sql.exec("ALTER TABLE drafts ADD COLUMN reel_words TEXT");
   // model_calls.provider (owner 2026-12-02, Claude through the router): "anthropic" for the paid credit's calls, so its
   // budget counts only them; Beam's rows from before have none.
   let provider = true;
@@ -117,8 +122,12 @@ export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_inva
  * image. A carousel's slides are public words too: the guardian reads the caption and every slide's together.
  */
 export function recheck(d, { delayHours = 24, now = Date.now() } = {}) {
-  const text = Array.isArray(d.slides) && d.slides.length ? [String(d.text ?? ""), ...d.slides.flatMap((x) => [x?.title ?? "", ...(x?.body ?? [])])].join("\n") : d.text;
-  return checkContentDraft({ text, chart: Boolean(d.image_url), decisionTimes: d.decision_times, delayHours, allowLevels: LEVEL_KINDS.includes(d.kind), now });
+  const base = Array.isArray(d.slides) && d.slides.length ? [String(d.text ?? ""), ...d.slides.flatMap((x) => [x?.title ?? "", ...(x?.body ?? [])])].join("\n") : d.text;
+  // A reel's words as rendered (Claude's, E2b) are public words too.
+  const reel = d.reel_words && typeof d.reel_words === "object" ? [String(d.reel_words.title ?? ""), ...(Array.isArray(d.reel_words.lines) ? d.reel_words.lines.map(String) : [])] : [];
+  const text = reel.length ? [String(base ?? ""), ...reel].join("\n") : base;
+  const times = Array.isArray(d.decision_times) ? d.decision_times : (() => { try { return JSON.parse(d.decision_times || "[]"); } catch { return []; } })();
+  return checkContentDraft({ text, chart: Boolean(d.image_url), decisionTimes: times, delayHours, allowLevels: LEVEL_KINDS.includes(d.kind), now });
 }
 
 /**
@@ -170,7 +179,7 @@ export function addDrafts(sql, drafts, { now = Date.now(), actor = "content-engi
   return added;
 }
 
-const shape = (r) => ({ ...r, decision_times: JSON.parse(r.decision_times || "[]"), guardian: JSON.parse(r.guardian || "{}"), overlay: r.overlay ? JSON.parse(r.overlay) : null, metrics: r.metrics ? JSON.parse(r.metrics) : null, slides: r.slides ? JSON.parse(r.slides) : null });
+const shape = (r) => ({ ...r, decision_times: JSON.parse(r.decision_times || "[]"), guardian: JSON.parse(r.guardian || "{}"), overlay: r.overlay ? JSON.parse(r.overlay) : null, metrics: r.metrics ? JSON.parse(r.metrics) : null, slides: r.slides ? JSON.parse(r.slides) : null, reel_words: r.reel_words ? JSON.parse(r.reel_words) : null });
 
 /** The newest drafts, optionally of one status. */
 export function listDrafts(sql, { status = null, channel = null, limit = 50 } = {}) {
@@ -413,7 +422,7 @@ const MEDIA_ID = /^[0-9a-f]{32}$/;
  * Stores a draft's card and moves the draft on: the guardian runs again with the image (TradingView's attribution
  * is required), then the draft waits for a person ("pending") or is blocked. Only a draft that needs an image.
  */
-export function attachImage(sql, { id, mediaId, data, bytes, imageUrl, contentType = "image/jpeg", delayHours = 24 }, { now = Date.now() } = {}) {
+export function attachImage(sql, { id, mediaId, data, bytes, imageUrl, contentType = "image/jpeg", delayHours = 24, reelWords = null }, { now = Date.now() } = {}) {
   ensureDesk(sql);
   const d = getDraft(sql, id);
   if (!d) return { ok: false, error: "no such draft" };
@@ -429,9 +438,10 @@ export function attachImage(sql, { id, mediaId, data, bytes, imageUrl, contentTy
     sql.exec("INSERT INTO media (id, draft_id, content_type, data, bytes, created_at) VALUES (?, ?, ?, '', ?, ?)", mediaId, d.id, contentType, Number(bytes) || 0, iso(now));
     for (let i = 0, seq = 0; i < data.length; i += MEDIA_CHUNK, seq += 1) sql.exec("INSERT INTO media_chunks (media_id, seq, data) VALUES (?, ?, ?)", mediaId, seq, data.slice(i, i + MEDIA_CHUNK));
   }
-  const guardian = recheck({ ...d, image_url: imageUrl }, { delayHours, now });
+  const reel = video && reelWords && typeof reelWords.title === "string" && Array.isArray(reelWords.lines) ? { title: reelWords.title, lines: reelWords.lines.map(String) } : null;
+  const guardian = recheck({ ...d, image_url: imageUrl, reel_words: reel }, { delayHours, now });
   const status = guardian.pass ? "pending" : "blocked";
-  sql.exec("UPDATE drafts SET image_url = ?, guardian = ?, status = ? WHERE id = ?", imageUrl, JSON.stringify(guardian), status, d.id);
+  sql.exec("UPDATE drafts SET image_url = ?, guardian = ?, status = ?, reel_words = ? WHERE id = ?", imageUrl, JSON.stringify(guardian), status, reel ? JSON.stringify(reel) : null, d.id);
   event(sql, { at: iso(now), id: d.id, action: "image_attached", actor: "content-engine", detail: `${mediaId} ${status}` });
   return { ok: true, id: d.id, status, guardian };
 }
