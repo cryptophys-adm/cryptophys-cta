@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-02 (TikTok and Telegram open to the agent)
+- feat(agent): the owner's "lanjutkan untuk tiktok dan telegram" (2026-12-02).
+  - `AGENT_CHANNELS` is now Threads, Instagram, YouTube, Telegram and TikTok. X is the only channel left out.
+  - What this turns on: cta-write writes on all five (rule 4's guards and the guardian, including the solicitation rule), the weekly summary covers them, and the Agent page shows them as active. TikTok's video takes Claude's checked reel words when cta-write is on for the kind (E2b). Each channel's own rules (`src/agent/rules.mjs`) were already in place.
+  - Approval is unchanged: posts on Telegram and TikTok wait for a person. TikTok stays private (SELF_ONLY) until its app is audited.
+  - Not in this change: Telegram's replies through its discussion group and DMs to /start users. That is phase 2's own change. Replies and comments stay on Threads.
+  - The studio's Agent copy now names the managed channels, and `identify`'s doc comment is back above it (the orchestrator's nit on #135).
+  - Tests: the channel list, the Agent page's Telegram tab with its own checks, and X as the channel not managed yet.
+
 ## 2026-12-02 (Instagram: an EAA... token finds its account id)
 - feat(connect): the owner's "buatkan PR auto-detect ID Instagram". A Meta business token (EAA...) pasted without the Instagram account id now finds it.
   - `instagramAccountOf` (`src/oauth.mjs`) reads `GET graph.facebook.com/v21.0/me/accounts?fields=name,instagram_business_account{id,username}`.

@@ -16,10 +16,12 @@ import { CHANNEL_SPECS, CHANNELS } from "../channels.mjs";
 
 /**
  * The channels the agent manages now: phase 1 Threads (owner 2026-11-25); Instagram and YouTube from E3 (owner
- * 2026-12-02: "Channel IG dan Youtube akan dibuka"), their posts approved by a person (only Instagram's story is
- * auto-approved). cta-write writes on these; replies and comments stay Threads'.
+ * 2026-12-02: "Channel IG dan Youtube akan dibuka"); TikTok and Telegram after them (owner 2026-12-02: "lanjutkan untuk
+ * tiktok dan telegram"). Posts on every channel but Threads are approved by a person (only Instagram's story is
+ * auto-approved). cta-write writes on these; replies and comments stay Threads' (Telegram's replies through its
+ * discussion group are phase 2's own change).
  */
-export const AGENT_CHANNELS = Object.freeze(["threads", "instagram", "youtube"]);
+export const AGENT_CHANNELS = Object.freeze(["threads", "instagram", "youtube", "telegram", "tiktok"]);
 /** The topic tag of the channels that take one through the API. */
 export const TOPIC_TAGS = Object.freeze({ threads: "XAUUSD" });
 /** The search terms every post is checked for (advisory: a WARN, never a block). */

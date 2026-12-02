@@ -882,9 +882,12 @@ test("the Agent page's API (owner 2026-11-25, the CTA agent's Checks): a person 
   assert.equal((await handle(req("/api/studio/agent"), e, opts)).status, 403, "behind Access");
   const a = await (await handle(req("/api/studio/agent", { token: await jwt({ email: "owner@example.com" }) }), e, opts)).json();
   assert.deepEqual(a.checks.map((c) => c.id), ["th1"], "Threads only");
-  assert.deepEqual([a.channel, a.active, a.channels.filter((c) => c.active).map((c) => c.id)], ["threads", true, ["threads", "instagram", "youtube"]]);
+  assert.deepEqual([a.channel, a.active, a.channels.filter((c) => c.active).map((c) => c.id)], ["threads", true, ["threads", "instagram", "telegram", "youtube", "tiktok"]]);
+  // Telegram is managed now (owner 2026-12-02: "lanjutkan untuk tiktok dan telegram"): its own drafts' checks.
   const tg = await (await handle(req("/api/studio/agent?channel=telegram", { token: await jwt({ email: "owner@example.com" }) }), e, opts)).json();
-  assert.deepEqual([tg.channel, tg.active, "checks" in tg, "audit" in tg], ["telegram", false, false, false], "a channel the agent does not manage yet: no data");
+  assert.deepEqual([tg.channel, tg.active, tg.checks.map((c) => c.id)], ["telegram", true, ["tg1"]]);
+  const x = await (await handle(req("/api/studio/agent?channel=x", { token: await jwt({ email: "owner@example.com" }) }), e, opts)).json();
+  assert.deepEqual([x.channel, x.active, "checks" in x, "audit" in x], ["x", false, false, false], "a channel the agent does not manage yet: no data");
   assert.equal(a.checks[0].text.endsWith("Not financial advice."), true, "what Threads gets: no hashtag line");
   assert.equal(a.topic_tag, "XAUUSD");
   assert.equal(getDraft(d.sql, "th1").text.endsWith("#education"), true, "the draft itself is unchanged");
@@ -921,7 +924,7 @@ test("cta-profile's Score now (src/agent/profile.mjs): a person scores Threads a
   // Telegram: not managed by the agent yet, its profile still read and shown.
   await post({ channel: "telegram" }, { token: person });
   const tg = await (await handle(req("/api/studio/agent?channel=telegram", { token: person }), e, o)).json();
-  assert.deepEqual([tg.active, tg.profile.scored.channel, tg.profile.scored.items.find((x) => x.id === "pinned_three").earned], [false, "telegram", 0]);
+  assert.deepEqual([tg.active, tg.profile.scored.channel, tg.profile.scored.items.find((x) => x.id === "pinned_three").earned], [true, "telegram", 0]);
   assert.equal((await post({ channel: "telegram" }, { token: person, origin: "https://evil.example" })).status, 403, "same origin");
   assert.ok(d.sql.exec("SELECT COUNT(*) AS n FROM events WHERE action = 'settings_saved' AND draft_id = 'studio:agent_profile:threads'").toArray()[0].n >= 1, "logged");
 });
