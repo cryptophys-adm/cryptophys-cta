@@ -1860,3 +1860,22 @@ test("E4 end to end: no Instagram reel before the studio's check; the check (app
   const e4 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-04T22:09:00.000Z", closed: { D1: CLOSE4, H4: CLOSE4, H1: CLOSE4 } }) } };
   assert.ok(!(await draftAnalysis(e4, { now: Date.parse("2026-12-04T22:09:30Z") })).drafts.some((x) => x.id.startsWith("reel:")), "no reel draft once the renderer gives no MP4");
 });
+
+test("cta-write logs why it did not run (cta_write_status, the reason only): off, or the model skipped it", async () => {
+  const { env: e, d } = env({});
+  const logs = [];
+  const log = console.log;
+  console.log = (...a) => logs.push(a.join(" "));
+  try {
+    await agentWrite(e, { now: Date.parse("2026-12-02T12:00:00Z") });
+    saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
+    saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true }, actor: "owner" });
+    addDrafts(d.sql, [{ id: "w1", kind: "daily_recap", channel: "threads", text: "Education · XAUUSD daily recap\n\nGold held its range.\n\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.", status: "pending" }], { now: Date.parse("2026-12-02T11:59:00Z") });
+    await agentWrite(e, { now: Date.parse("2026-12-02T12:00:00Z") });
+  } finally { console.log = log; }
+  const lines = logs.filter((l) => l.startsWith("cta_write_status")).map((l) => JSON.parse(l.slice("cta_write_status ".length)));
+  assert.equal(lines[0].status, "off");
+  assert.match(lines[0].why, /not turned on/);
+  assert.deepEqual([lines[1].status, lines[1].why], ["skipped", "no_key"], "no model key: the skip and its reason");
+  assert.ok(!logs.join("\n").includes("Gold held its range"), "never the text");
+});

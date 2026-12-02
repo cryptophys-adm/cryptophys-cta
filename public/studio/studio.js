@@ -1347,6 +1347,13 @@
     box.appendChild(make("div", "meta", !a.has_key ? "The key (ANTHROPIC_API_KEY) is set by the owner as a Worker secret; until then the router stays as it is."
       : `${a.expired ? "The credit has ended: posts use their templates." : `${a.days_left} day(s) left, until ${when(a.until)}.`} Left today (WIB): ${usd(a.left_today_usd, 2)} of ${usd(a.daily_cap_usd, 2)} · left in all: ${usd(a.left_total_usd, 2)} of ${usd(a.total_cap_usd, 2)} · ${a.total_calls} call(s) so far`));
     if (a.why && a.has_key) box.appendChild(make("div", "meta warn", a.why));
+    // Claude's own gates (orchestrator 2026-12-02): Command's CTA row as last read, and whether the next call goes out.
+    if (a.has_key) {
+      const c = a.command;
+      const cmd = c ? `Command's CTA row: state ${c.state ?? "unknown"}, mode ${c.mode ?? "unknown"}, paid stop ${c.paid_off ? "on" : c.clear ? "clear (0)" : "not clear"}, read ${when(c.at)}` : "Command's CTA row: not read yet";
+      const why = { command_off: "Command's CTA row is not on", paid_stop: "the global paid stop is set", no_global_row: "Command has no global row (paid stop not 0)", command_not_read: "Command not read yet", off: "stopped in the studio", expired: "the credit has ended", no_model: "no model saved", no_key: "no key" };
+      box.appendChild(make("div", a.gate?.ready ? "meta" : "meta warn", `${a.gate?.ready ? "Claude will run on the next draft" : `Claude is blocked: ${why[a.gate?.blocked] ?? a.gate?.blocked}`} · ${cmd}`));
+    }
     if (!a.has_key || !canEdit) return;
     const model = make("input"); model.placeholder = "model id"; model.value = a.model ?? "";
     const prices = make("textarea"); prices.rows = 3; prices.placeholder = '{"<model id>": {"in": 0, "out": 0, "cache_write": 0, "cache_read": 0}} (dollars per million tokens)';

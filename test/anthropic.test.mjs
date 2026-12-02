@@ -197,3 +197,20 @@ test("Beam keeps its own effort: a caller's effort is Claude's only (askBeam's d
   assert.equal(bodies[0].reasoning_effort, "low");
   assert.ok(!("output_config" in bodies[0]));
 });
+
+test("the studio's Claude gate: Command's CTA row as last read and the verdict in askAnthropic's order (orchestrator 2026-12-02, after a silent command_off)", async () => {
+  const { KERNEL_KEY, anthropicStatus } = await import("../src/agent/router.mjs");
+  const at = new Date(NOW).toISOString();
+  const read = (v) => ({ at, ...v });
+  const verdict = async (env, settings) => (await anthropicStatus(env, store(settings), NOW)).gate;
+  assert.deepEqual(await verdict({}, {}), { ready: false, blocked: "no_key" });
+  assert.deepEqual(await verdict(ENV(), {}), { ready: false, blocked: "no_model" });
+  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING }), { ready: false, blocked: "command_not_read" });
+  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "off", mode: "free_only", paid_off: false, clear: true, reason: "command_off" }) }), { ready: false, blocked: "command_off" });
+  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "on", mode: "free_only", paid_off: true, clear: false, reason: "paid_stop" }) }), { ready: false, blocked: "paid_stop" });
+  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "on", mode: "free_only", paid_off: false, clear: false, reason: "no_global_row" }) }), { ready: false, blocked: "no_global_row" });
+  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, agent_model: { enabled: false }, [KERNEL_KEY]: read({ state: "on", clear: true }) }), { ready: false, blocked: "off" });
+  // Beam's free_only mode is Beam's: Claude is ready with the row on in any mode and the paid stop clear.
+  const ok = await anthropicStatus(ENV(), store({ [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "on", mode: "paid", paid_off: false, clear: true, reason: "command_off" }) }), NOW);
+  assert.deepEqual([ok.gate, ok.command.state, ok.command.mode, ok.command.clear], [{ ready: true, blocked: null }, "on", "paid", true]);
+});

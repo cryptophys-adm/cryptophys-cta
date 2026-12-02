@@ -299,7 +299,16 @@ export async function anthropicStatus(env, store, now = Date.now()) {
   const today = await store.spendSince(wibDayStartIso(now), "anthropic");
   const total = await store.spendSince(new Date(0).toISOString(), "anthropic");
   const r2 = (n) => Math.round(n * 100) / 100;
+  // Command as last read (KERNEL_KEY), and the verdict of Claude's own gates in askAnthropic's order: whether the next
+  // call would go out, or what blocks it (orchestrator 2026-12-02, after a silent command_off).
+  const cmd = (await store.setting(KERNEL_KEY).catch(() => null))?.value ?? null;
+  const sw = await store.setting("agent_model").catch(() => null);
+  const command = cmd ? { state: cmd.state ?? null, mode: cmd.mode ?? null, paid_off: cmd.paid_off === true, clear: cmd.clear === true, reason: cmd.reason ?? null, at: cmd.at ?? null } : null;
+  const blocked = !cfg.has_key ? "no_key" : !cfg.model ? "no_model" : now > Date.parse(ANTHROPIC_BUDGET.until) ? "expired"
+    : sw?.value?.enabled === false ? "off" : !command ? "command_not_read" : command.state !== "on" ? "command_off"
+    : command.clear !== true ? (command.paid_off ? "paid_stop" : "no_global_row") : null;
   return {
+    gate: blocked ? { ready: false, blocked } : { ready: true, blocked: null }, command,
     has_key: cfg.has_key, model: cfg.model, models: cfg.models ? Object.keys(cfg.models) : [], why: cfg.why,
     active: cfg.has_key, expired: now > Date.parse(ANTHROPIC_BUDGET.until), until: ANTHROPIC_BUDGET.until, days_left: daysLeft(now),
     today_usd: today.cost_usd, today_calls: today.calls, daily_cap_usd: ANTHROPIC_BUDGET.daily_usd, left_today_usd: r2(Math.max(0, ANTHROPIC_BUDGET.daily_usd - today.cost_usd)),

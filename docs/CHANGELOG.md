@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-02 (Claude's gate in the studio; cta-write says why it skipped)
+- feat(agent): the orchestrator's follow-up after a silent `command_off`. Claude was configured and cta-write was on, but no call went out.
+  - `anthropicStatus` returns `command`, which is Command's CTA row as last read (state, mode, paid stop, read time). It also returns `gate`: whether Claude runs on the next draft, or what blocks it, checked in the same order as `askAnthropic` (no_key, no_model, expired, off, command_not_read, command_off, paid_stop, no_global_row).
+  - The studio's Claude line shows that verdict and Command's row, so a green "Claude" badge never hides a block.
+  - `cta_write_status` logs one line a run when cta-write is off, or when the model skipped it, with the reason only and never a text.
+  - Tests: each verdict, Beam's mode not blocking Claude, and the log lines with no text.
+
 ## 2026-12-02 (TikTok and Telegram open to the agent)
 - feat(agent): the owner's "lanjutkan untuk tiktok dan telegram" (2026-12-02).
   - `AGENT_CHANNELS` is now Threads, Instagram, YouTube, Telegram and TikTok. X is the only channel left out.
