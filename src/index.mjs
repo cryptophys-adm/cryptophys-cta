@@ -18,7 +18,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import puppeteer from "@cloudflare/puppeteer";
 import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, draftsWithPrefixSince } from "./desk.mjs";
 import { editCheck } from "./compose.mjs";
-import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn } from "./app.mjs";
+import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn } from "./app.mjs";
 import { SCHEDULE_CRON } from "./scheduler.mjs";
 import ORGANISM from "../organism.json" with { type: "json" };
 import { versionOf, organismDna } from "./version.mjs";
@@ -161,6 +161,9 @@ export default {
     const weekly = await agentWeekly(env).catch(fail);
     await forgetOldReplies(env).catch(fail);
     if (weekly?.status !== "no_key" && weekly?.status !== "done_already") console.log("cta_agent_weekly", JSON.stringify(weekly));
+    // cta-profile (src/agent/profile.mjs): the channels' profiles scored on the 12-part rubric, once every 30 days. Read only.
+    const profiles = await agentProfiles(env).catch(fail);
+    if (profiles?.status !== "nothing" || Object.values(profiles?.channels ?? {}).some((c) => c.status === "error")) console.log("cta_agent_profiles", JSON.stringify(profiles));
   }
 };
 

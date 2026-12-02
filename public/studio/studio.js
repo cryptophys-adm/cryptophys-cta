@@ -1241,11 +1241,16 @@
       const inactive = $("agentinactive");
       inactive.hidden = a.active;
       $("agentbody").hidden = !a.active;
+      // cta-profile reads and scores every profile channel's profile, managed or not (read only).
+      const ip = $("agentinactiveprofile");
+      ip.hidden = a.active || !a.profile;
       if (!a.active) {
         inactive.textContent = "";
         inactive.appendChild(make("p", null, `The agent does not manage ${(a.channels ?? []).find((c) => c.id === a.channel)?.name ?? a.channel} yet. Phase 1 is Threads; each channel joins in its own change.`));
+        if (a.profile) renderProfile(ip, a.profile, a.channel);
         return;
       }
+      renderProfile($("agentprofile"), a.profile, a.channel);
       agentTab([...$("agenttabs").querySelectorAll("[role=tab]")].find((b) => b.classList.contains("on"))?.dataset.tab ?? "overview");
       const t = $("agenttiles"); t.textContent = "";
       t.appendChild(tile("Drafts checked", String(a.summary.checked), "the latest 30 on this channel"));
@@ -1382,6 +1387,43 @@
       item.appendChild(top);
       if (x.text) item.appendChild(make("div", null, x.text));
       if (x.answer) item.appendChild(make("div", "text", x.answer));
+      list.appendChild(item);
+    }
+    box.appendChild(list);
+  }
+  // Profile (src/agent/profile.mjs): the 12-part rubric on the channel's profile, the fixes in the order of the points
+  // lost, and "Score now" (a person; read only on the account's side).
+  const PROFILE_NAMES = { name_field: "Name field", bio_first_line: "Bio, first line", bio_body: "Bio, the rest", pinned_three: "Pinned posts", link: "Link", highlights: "Highlights", grid_legibility: "Grid", photo: "Picture", handle: "Handle", category_contact: "Contact", recent_activity: "Recent activity", story_presence: "Stories" };
+  function renderProfile(box, pr, channel) {
+    box.textContent = "";
+    if (!pr) { box.appendChild(make("div", "empty", "Profiles are not read on this channel.")); return; }
+    const s = pr.scored;
+    const head = make("div");
+    if (s) head.append(badge(s.score >= 80 ? "green" : s.score >= 50 ? "amber" : "red", `${s.score ?? "–"}/100`), " ", make("b", null, `Scored ${when(s.scored_at)}`), make("span", "meta", ` · over the ${s.covered} points the API shows; the rest a person checks`));
+    else head.appendChild(make("div", "empty", "Not scored yet: it runs once a month, or now."));
+    box.appendChild(head);
+    const b = make("button", "btn sm", "Score now"); b.type = "button";
+    b.addEventListener("click", async () => { b.disabled = true; try { const r = await call("/api/studio/agent/profile", "POST", { channel }); const c = r.channels?.[channel]; if (c && c.status !== "scored") showErr(new Error(c.error ?? c.status)); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });
+    box.appendChild(b);
+    if (!s) return;
+    if (s.fixes.length) {
+      box.appendChild(make("h3", null, "Fix first"));
+      const list = make("div", "list");
+      for (const f of s.fixes) {
+        const item = make("div", "draft");
+        item.append(make("div", null, `${PROFILE_NAMES[f.id] ?? f.id} · ${f.lost} point(s) lost`), make("div", "meta", f.full_marks));
+        for (const o of f.options) item.appendChild(make("div", "text", o));
+        list.appendChild(item);
+      }
+      box.appendChild(list);
+    }
+    box.appendChild(make("h3", null, "Every item"));
+    const list = make("div", "list");
+    for (const x of s.items) {
+      const item = make("div", "draft");
+      const top = make("div", "meta");
+      top.append(badge(x.mode === "auto" ? (x.earned === x.points ? "green" : x.earned ? "amber" : "red") : "", x.mode === "auto" ? `${x.earned}/${x.points}` : x.mode === "person" ? "A person checks" : "n/a"), " ", PROFILE_NAMES[x.id] ?? x.id);
+      item.append(top, make("div", null, x.why));
       list.appendChild(item);
     }
     box.appendChild(list);
