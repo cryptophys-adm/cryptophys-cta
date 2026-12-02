@@ -13,7 +13,7 @@ import { rulesOf, agentChannels, AGENT_CHANNELS, TOPIC_TAGS, SEARCH_TERMS } from
 import { checkContentDraft } from "../src/guardian.mjs";
 import { HOOKS } from "../src/agent/hooks-data.mjs";
 import { hookScore, hookFormula, openingLine, HOOK_CHECKS } from "../src/agent/hook.mjs";
-import { splitPost, joinPost, checkWritten, writeMode, runWrite, factTokens, WRITE_KINDS, OUTCOME_WORDS } from "../src/agent/write.mjs";
+import { splitPost, joinPost, checkWritten, writeMode, runWrite, factTokens, WRITE_KINDS, WRITE_ADDED, OUTCOME_WORDS } from "../src/agent/write.mjs";
 import { lintPost, textFor } from "../src/agent/lint.mjs";
 import { CHANNELS } from "../src/channels.mjs";
 import { askModel, modelConfig, costOf, wibDayStartIso, MODEL_DEFAULTS, AGENT_SECRETS, MODEL_STOPS, RATE_KEY, rateUntil, KERNEL_KEY, reportPaidSign } from "../src/agent/router.mjs";
@@ -572,6 +572,9 @@ test("AG15 cta-write: the template's own facts reworded behind rule 4's guards, 
   const old = { enabled: true, kinds: ["key_levels", "pattern"] }, lede = { about_lede_ok: true };
   assert.deepEqual(writeMode({}, old, lede, "2026-11-30T00:00:00.000Z").kinds, ["key_levels", "pattern", "weekly_review", "carousel"]);
   assert.deepEqual(writeMode({}, old, lede, "2026-12-03T00:00:00.000Z").kinds, ["key_levels", "pattern"]);
+  // `since` is never after #130 was opened (05:29:20Z), so a choice saved after deploy is never overridden.
+  for (const since of Object.values(WRITE_ADDED)) assert.ok(Date.parse(since) <= Date.parse("2026-12-02T05:29:20Z"), since);
+  assert.deepEqual(writeMode({}, old, lede, "2026-12-02T05:29:01.000Z").kinds, ["key_levels", "pattern"], "saved just after since: the approver's choice stands");
   // Claude's JSON answer ({ body, skip }) is read like Beam's text; skip true keeps the template.
   const viaJson = [];
   await runWrite("threads", { candidates: async () => [draft, { ...draft, id: "s" }], ask: async () => (viaJson.length ? { ok: true, json: { body: "", skip: true } } : { ok: true, json: { body: GOOD, skip: false } }), check, record: async (x) => { viaJson.push(x); } });

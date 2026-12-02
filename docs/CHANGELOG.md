@@ -2,7 +2,7 @@
 
 ## 2026-12-02 (E2a: cta-write through Claude, more kinds)
 - feat(agent): cta-write asks Claude for JSON (`WRITE_SCHEMA`: `{ body, skip }`) at "medium" effort; Beam's plain text is read as before and keeps its own effort. Rule 4's guards are unchanged.
-  - New kinds (owner 2026-12-02: "semua content production dialihkan ke claude API router"): the weekly review's posts (`weekly_review`) and the carousel's caption (`carousel`; its slides are not reworded here). A stored `agent_write` saved before 2026-12-02 05:45Z gets them (`WRITE_ADDED`), as its default would have.
+  - New kinds (owner 2026-12-02: "semua content production dialihkan ke claude API router"): the weekly review's posts (`weekly_review`) and the carousel's caption (`carousel`; its slides are not reworded here). A stored `agent_write` saved before 2026-12-02 05:29Z gets them (`WRITE_ADDED`), as its default would have.
   - A carousel's candidates carry its slides, so the guardian reads the caption with every slide's words.
   - Video: the reel's lines come from the post's text (`videoScript`), so a written post's video carries the written words.
   - Tests: the new kinds and `WRITE_ADDED`, Claude's JSON answer and its skip, the carousel candidate's slides.

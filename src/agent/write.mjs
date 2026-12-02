@@ -38,7 +38,7 @@ export const WRITE_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap"
  * `agent_write` saved before `since` gets them, as its default would have; an approver who saves the setting after
  * that decides for themselves. The weekly review's posts and the carousel's caption (its slides are not reworded here).
  */
-export const WRITE_ADDED = Object.freeze({ weekly_review: "2026-12-02T05:45:00.000Z", carousel: "2026-12-02T05:45:00.000Z" });
+export const WRITE_ADDED = Object.freeze({ weekly_review: "2026-12-02T05:29:00.000Z", carousel: "2026-12-02T05:29:00.000Z" });
 /** Claude's answer as JSON (output_config.format): the reworded body, or skip. Beam answers in plain text. */
 export const WRITE_SCHEMA = Object.freeze({ type: "object", properties: { body: { type: "string" }, skip: { type: "boolean" } }, required: ["body", "skip"], additionalProperties: false });
 /** Copy is "medium" effort (orchestrator 2026-12-02: medium for captions and copy, high for scripts and beats). */
