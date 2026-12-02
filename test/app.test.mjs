@@ -1225,7 +1225,7 @@ test("cta-repurpose end to end (owner 2026-12-02: \"Weekly review series\", \"Au
 
 test("cta-trends and cta-comment end to end (owner 2026-12-02: \"Build now, off until approved\", \"10/day, no dry run\"): nothing reaches Meta before THREADS_KEYWORD_SEARCH is approved; then the day's posts, one checked comment under one, the studio's view and switch, the connect's permission", async () => {
   resetKeyCacheForTests();
-  const AGENTS = { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
+  const AGENTS = { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: false } } } : { outcome: "succeeded", result: {} }) };
   const vars = { CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77", REFLECTION_API_KEY: "rk-test", AGENTS, THREADS_APP_ID: "app", THREADS_APP_SECRET: "sec", TOKEN_ENC_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))) };
   const NOW = Date.parse("2026-12-03T05:30:00Z");
   const calls = [];
@@ -1282,7 +1282,7 @@ test("cta-trends and cta-comment end to end (owner 2026-12-02: \"Build now, off 
 
 test("cta-write end to end (rule 4 amended): the switch, a written post auto-approved and published in the run that wrote it, a failed guard keeps the template, the kill switch", async () => {
   resetKeyCacheForTests();
-  const AGENTS = { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
+  const AGENTS = { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: false } } } : { outcome: "succeeded", result: {} }) };
   const { env: e, d } = env({ CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77", REFLECTION_API_KEY: "rk-test", AGENTS });
   const T0 = Date.parse("2026-11-25T06:00:00Z");
   const TEMPLATE = "Education · Pattern breakout · XAUUSD H1\nRounding Top · direction down\n\nBreakout line 3570.54\nThe pattern fails if an H1 candle closes back above 3689.87.\nPrice when read: 3555.10 · 12:09 AM UTC\n\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
@@ -1743,7 +1743,7 @@ test("E2b end to end: a carousel's slides reworded by Claude at drafting while c
   const CLOSE = "2026-12-01T22:00:00.000Z", at = Date.parse("2026-12-01T22:09:00Z");
   const A = { price: 4118.4, closed: { D1: CLOSE }, zones_by_chart: { D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }] } };
   const draft = () => carouselDraft(A, CLOSE, "threads", { check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now: at }) });
-  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
+  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "paid_capped", paid_cap_usd: 10 }, global: { paid_off: false } } } : { outcome: "succeeded", result: {} }) };
   const { env: e, d } = env({ ANTHROPIC_API_KEY: "sk-test", AGENTS: kernel });
   const calls = [];
   const fetcher = async (u, init) => {
@@ -1772,7 +1772,7 @@ test("E2b fix (orchestrator, #131): the reel's words pass the guardian with the 
   const { BRANDS } = await import("../src/brands.mjs");
   const brand = BRANDS.cryptophys ?? Object.values(BRANDS)[0];
   const at = Date.parse("2026-12-01T22:09:00Z");
-  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
+  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "paid_capped", paid_cap_usd: 10 }, global: { paid_off: false } } } : { outcome: "succeeded", result: {} }) };
   const { env: e, d } = env({ ANTHROPIC_API_KEY: "sk-test", AGENTS: kernel, PUBLIC_DELAY_HOURS: "0" });
   saveStudioSetting(d.sql, { key: "agent_model_anthropic", value: { model: "test-model", models: { "test-model": { in: 4, out: 20, cache_write: 5, cache_read: 0.2 } } }, actor: "owner" });
   saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });

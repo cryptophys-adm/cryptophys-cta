@@ -15,7 +15,8 @@ const NOW = Date.parse("2026-12-03T05:30:00Z");
 const ENV = (k = {}) => ({ ANTHROPIC_API_KEY: "sk-test", AGENTS: command(), ...k });
 const MSGS = [{ role: "system", content: "You write for Cryptophys." }, { role: "user", content: "Write one line." }];
 
-function command(state = "on", mode = "free_only", paid_off = 0, global = { paid_off }) {
+// The platform's model_router.status as it answers (2026-12-02): global.paid_off is a boolean; Claude needs paid_capped.
+function command(state = "on", mode = "paid_capped", paid_off = false, global = { paid_off }) {
   return { syscall: async (agent, capability) => (capability === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state, mode }, global } } : { outcome: "succeeded", result: {} }) };
 }
 function sqlite() {
@@ -45,7 +46,7 @@ const noCall = async () => { throw new Error("no call expected"); };
 
 test("the key's name, the stops, the budget: $10 a WIB day, $190 in all, nothing after 2026-12-20 23:59 WIB", () => {
   assert.ok(AGENT_SECRETS.includes("ANTHROPIC_API_KEY"));
-  for (const s of ["no_model", "budget", "budget_total", "expired", "paid_stop"]) assert.ok(MODEL_STOPS.includes(s), s);
+  for (const s of ["no_model", "budget", "budget_total", "expired", "paid_stop", "mode_free_only"]) assert.ok(MODEL_STOPS.includes(s), s);
   assert.deepEqual(ANTHROPIC_BUDGET, { daily_usd: 10, total_usd: 190, until: "2026-12-20T16:59:59.999Z" });
   assert.equal(new Date(Date.parse(ANTHROPIC_BUDGET.until) + 7 * 3_600_000).toISOString().slice(0, 16), "2026-12-20T23:59");
   assert.equal(daysLeft(Date.parse("2026-12-20T10:00:00Z")), 1);
@@ -96,15 +97,21 @@ test("the stops before any call: the studio's switch, Command's CTA row off or u
   assert.equal((await askModel(ENV({ AGENTS: command("off") }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "command_off");
   assert.equal((await askModel(ENV({ AGENTS: undefined }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "command_off", "fail closed");
   // The global paid stop stops Claude too (the owner's kill switch for paid spend), with no call.
-  assert.equal((await askModel(ENV({ AGENTS: command("on", "free_only", 1) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "paid_stop");
+  assert.equal((await askModel(ENV({ AGENTS: command("on", "paid_capped", true) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "paid_stop");
+  assert.equal((await askModel(ENV({ AGENTS: command("on", "paid_capped", 1) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "paid_stop", "D1's 1 too");
+  // free_only allows free models only (orchestrator 2026-12-02): Claude, a paid call, is blocked, even with the row on.
+  const fo = await askModel(ENV({ AGENTS: command("on", "free_only", false) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW });
+  assert.deepEqual([fo.skipped, fo.reason], ["mode_free_only", "Command's CTA row is free_only, not paid_capped"]);
+  // The platform's boolean false is clear (the bug of 2026-12-02: it read as command_off), and so is D1's 0.
+  for (const po of [false, 0]) assert.equal((await askModel(ENV({ AGENTS: command("on", "paid_capped", po) }), store(), { purpose: "t", messages: MSGS, fetcher: stubFetch(answer()), now: NOW })).ok, true, String(po));
   // It fails closed: no global row, or a paid_off that is not exactly 0, is a stop too.
-  for (const [global, why] of [[null, "no global row"], [{ paid_off: null }, "paid_off null"], [{}, "paid_off missing"]]) {
-    const r = await askModel(ENV({ AGENTS: command("on", "free_only", 0, global) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW });
+  for (const [global, why] of [[null, "no global row"], [{ paid_off: null }, "paid_off null"], [{}, "paid_off missing"], [{ paid_off: "0" }, "paid_off a string"]]) {
+    const r = await askModel(ENV({ AGENTS: command("on", "paid_capped", false, global) }), store(), { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW });
     assert.deepEqual([r.skipped, r.reason], ["paid_stop", "no_global_row"], why);
   }
-  // Beam's free_only mode is Beam's own: Claude runs while the row is on in any mode and the paid stop is clear.
+  // paid_capped with the paid stop clear: Claude runs.
   const f = stubFetch(answer());
-  assert.equal((await askModel(ENV({ AGENTS: command("on", "paid", 0) }), store(), { purpose: "t", messages: MSGS, fetcher: f, now: NOW })).ok, true);
+  assert.equal((await askModel(ENV({ AGENTS: command("on", "paid_capped", false) }), store(), { purpose: "t", messages: MSGS, fetcher: f, now: NOW })).ok, true);
   const day = store(); recordModelCall(day.sql, { purpose: "x", provider: "anthropic", model: MODEL, status: "ok", cost_usd: 9.95 }, { now: NOW - 60_000 * 5 });
   assert.equal((await askModel(ENV(), day, { purpose: "t", messages: MSGS, fetcher: noCall, now: NOW })).skipped, "budget");
   const all = store(); recordModelCall(all.sql, { purpose: "x", provider: "anthropic", model: MODEL, status: "ok", cost_usd: 189.95 }, { now: NOW - 3 * 86_400_000 });
@@ -192,7 +199,7 @@ test("Beam keeps its own effort: a caller's effort is Claude's only (askBeam's d
   const bodies = [];
   const f = async (url, init) => { bodies.push(JSON.parse(init.body)); return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }, { headers: { "reflection-data-retention": "none" } }); };
   const st = store({});
-  const r = await askModel({ REFLECTION_API_KEY: "rk", AGENTS: command() }, st, { purpose: "t", messages: MSGS, effort: "medium", schema: { type: "object" }, fetcher: f, now: NOW });
+  const r = await askModel({ REFLECTION_API_KEY: "rk", AGENTS: command("on", "free_only") }, st, { purpose: "t", messages: MSGS, effort: "medium", schema: { type: "object" }, fetcher: f, now: NOW });
   assert.equal(r.ok, true);
   assert.equal(bodies[0].reasoning_effort, "low");
   assert.ok(!("output_config" in bodies[0]));
@@ -209,8 +216,9 @@ test("the studio's Claude gate: Command's CTA row as last read and the verdict i
   assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "off", mode: "free_only", paid_off: false, clear: true, reason: "command_off" }) }), { ready: false, blocked: "command_off" });
   assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "on", mode: "free_only", paid_off: true, clear: false, reason: "paid_stop" }) }), { ready: false, blocked: "paid_stop" });
   assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "on", mode: "free_only", paid_off: false, clear: false, reason: "no_global_row" }) }), { ready: false, blocked: "no_global_row" });
-  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, agent_model: { enabled: false }, [KERNEL_KEY]: read({ state: "on", clear: true }) }), { ready: false, blocked: "off" });
-  // Beam's free_only mode is Beam's: Claude is ready with the row on in any mode and the paid stop clear.
-  const ok = await anthropicStatus(ENV(), store({ [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "on", mode: "paid", paid_off: false, clear: true, reason: "command_off" }) }), NOW);
-  assert.deepEqual([ok.gate, ok.command.state, ok.command.mode, ok.command.clear], [{ ready: true, blocked: null }, "on", "paid", true]);
+  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, agent_model: { enabled: false }, [KERNEL_KEY]: read({ state: "on", mode: "paid_capped", clear: true }) }), { ready: false, blocked: "off" });
+  // free_only blocks Claude (a paid call); paid_capped with the stop clear is ready, its cap shown.
+  assert.deepEqual(await verdict(ENV(), { [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: true, state: "on", mode: "free_only", paid_off: false, clear: true }) }), { ready: false, blocked: "mode_free_only" });
+  const ok = await anthropicStatus(ENV(), store({ [ANTHROPIC_SETTING]: SETTING, [KERNEL_KEY]: read({ on: false, state: "on", mode: "paid_capped", paid_cap_usd: 10, paid_off: false, clear: true, reason: "mode_not_free_only" }) }), NOW);
+  assert.deepEqual([ok.gate, ok.command.state, ok.command.mode, ok.command.clear, ok.command.paid_cap_usd], [{ ready: true, blocked: null }, "on", "paid_capped", true, 10]);
 });

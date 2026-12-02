@@ -642,7 +642,7 @@ test("AG18 free only, the token caps, the minute guard (owner 2026-11-25: \"teta
   const env = { REFLECTION_API_KEY: "rk-test", AGENTS: commandOn() }, msgs = [{ role: "user", content: "hi" }];
   const answer = (status, body) => async () => new Response(JSON.stringify(body), { status, headers: { "reflection-data-retention": "zero" } });
   const none = () => { throw new Error("no call"); };
-  assert.deepEqual(MODEL_STOPS, ["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired", "paid_stop"]);
+  assert.deepEqual(MODEL_STOPS, ["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired", "paid_stop", "mode_free_only"]);
   // 402, and an answer that reports a cost: reported to the platform (its signal), then Beam reads off; the caller falls back
   const k402 = commandOn(), p402 = store();
   assert.equal((await askModel({ ...env, AGENTS: k402 }, p402, { purpose: "write:threads", messages: msgs, fetcher: answer(402, { error: { message: "Payment required" } }) })).skipped, "paid");
@@ -734,13 +734,13 @@ test("AG20 Command's CTA Beam row is the switch: read at most once a minute, fai
   assert.equal(k.calls.filter((c) => c.capability === "model_router.status").length, 1, "one read in the minute");
   await askModel(env, st, { purpose: "t", messages: msgs, now: t0 + 61_000, fetcher: ok });
   assert.equal(k.calls.filter((c) => c.capability === "model_router.status").length, 2, "read again after a minute");
-  assert.deepEqual(st.s.settings[KERNEL_KEY], { at: new Date(t0 + 61_000).toISOString(), on: true, state: "on", mode: "free_only", paid_off: false, clear: true, reason: null });
+  assert.deepEqual(st.s.settings[KERNEL_KEY], { at: new Date(t0 + 61_000).toISOString(), on: true, state: "on", mode: "free_only", paid_cap_usd: null, paid_off: false, clear: true, reason: null });
   // Another isolate (a new binding object) on the same desk uses the stored read while it is fresh.
   const k2 = commandOn();
   assert.equal((await askModel({ ...env, AGENTS: k2 }, st, { purpose: "t", messages: msgs, now: t0 + 90_000, fetcher: ok })).ok, true);
   assert.equal(k2.calls.length, 0);
   // Off on Command, paid capped, or a global paid stop: no call.
-  for (const [kk, reason] of [[commandOn("off"), "command_off"], [commandOn("on", "paid_capped"), "command_off"], [commandOn("on", "free_only", true), "paid_stop"]])
+  for (const [kk, reason] of [[commandOn("off"), "command_off"], [commandOn("on", "paid_capped"), "mode_not_free_only"], [commandOn("on", "free_only", true), "paid_stop"]])
     assert.deepEqual(await askModel({ ...env, AGENTS: kk }, store(), { purpose: "t", messages: msgs, now: t0, fetcher: none }), { ok: false, skipped: "command_off", reason });
   // Fail closed: no binding, a refused read, a thrown read, another system's answer.
   assert.equal((await askModel({ REFLECTION_API_KEY: "rk" }, store(), { purpose: "t", messages: msgs, now: t0, fetcher: none })).reason, "not_connected");

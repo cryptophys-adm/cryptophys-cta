@@ -1350,8 +1350,9 @@
     // Claude's own gates (orchestrator 2026-12-02): Command's CTA row as last read, and whether the next call goes out.
     if (a.has_key) {
       const c = a.command;
-      const cmd = c ? `Command's CTA row: state ${c.state ?? "unknown"}, mode ${c.mode ?? "unknown"}, paid stop ${c.paid_off ? "on" : c.clear ? "clear (0)" : "not clear"}, read ${when(c.at)}` : "Command's CTA row: not read yet";
-      const why = { command_off: "Command's CTA row is not on", paid_stop: "the global paid stop is set", no_global_row: "Command has no global row (paid stop not 0)", command_not_read: "Command not read yet", off: "stopped in the studio", expired: "the credit has ended", no_model: "no model saved", no_key: "no key" };
+      const capText = c && c.paid_cap_usd != null ? " (cap " + usd(c.paid_cap_usd, 2) + ")" : "";
+      const cmd = c ? `Command's CTA row: state ${c.state ?? "unknown"}, mode ${c.mode ?? "unknown"}${capText}, paid stop ${c.paid_off ? "on" : c.clear ? "clear" : "not clear"}, read ${when(c.at)}` : "Command's CTA row: not read yet";
+      const why = { mode_free_only: `Command mode is ${c?.mode ?? "free_only"}. Set CTA to paid_capped (with a cap) in Cerebrum, Command`, command_off: "Command's CTA row is not on", paid_stop: "the global paid stop is set", no_global_row: "Command has no global row (paid stop not 0)", command_not_read: "Command not read yet", off: "stopped in the studio", expired: "the credit has ended", no_model: "no model saved", no_key: "no key" };
       box.appendChild(make("div", a.gate?.ready ? "meta" : "meta warn", `${a.gate?.ready ? "Claude will run on the next draft" : `Claude is blocked: ${why[a.gate?.blocked] ?? a.gate?.blocked}`} · ${cmd}`));
     }
     if (!a.has_key || !canEdit) return;
