@@ -26,15 +26,16 @@
 // ANTHROPIC_API_KEY is set, every call goes to the Anthropic Messages API instead (src/agent/anthropic.mjs): the model
 // and its prices from the studio setting `agent_model_anthropic`, the budget ($10 a WIB day, $190 in all, nothing after
 // 2026-12-20 23:59 WIB) checked before each call, and every skip or failure the caller's template, as with Beam.
-// Command's CTA row stays the switch: Claude is called only while its state is "on" and the global paid stop is not set
-// (orchestrator 2026-12-02: the owner's platform-wide kill switch for paid model spend); Beam's free_only mode is Beam's own.
+// Command's CTA row stays the switch: Claude is called only while its state is "on", the global paid stop is not set
+// (orchestrator 2026-12-02: the owner's platform-wide kill switch for paid model spend) and its mode is paid_capped
+// (free_only allows free models only; Claude is a paid call).
 import { anthropicConfig, ANTHROPIC_SETTING, ANTHROPIC_EFFORTS, ANTHROPIC_MIN_TOKENS, ANTHROPIC_BUDGET, toMessages, sendAnthropic, worstCase, budgetAllows, anthropicCost, daysLeft } from "./anthropic.mjs";
 /** The router's Worker secrets, set by the owner (organism.json `deploy.secrets_kept`). */
 export const AGENT_SECRETS = Object.freeze(["REFLECTION_API_KEY", "ANTHROPIC_API_KEY"]);
 export const MODEL_DEFAULTS = Object.freeze({ base: "https://api.reflection.ai/openai/v1", model: "Beam-1.0-501B-A23B", daily_usd: 1, price_in: 0.4, price_out: 1.2,
   free_only: true, tokens_in_day: 1_000_000, tokens_out_day: 200_000, rpm: 20 });
 /** The skips that end a run quietly: the caller falls back (the template, or no reply) and tries again later. */
-export const MODEL_STOPS = Object.freeze(["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired", "paid_stop"]);
+export const MODEL_STOPS = Object.freeze(["off", "no_key", "budget", "retention", "tokens", "rpm", "paid", "rate", "command_off", "no_model", "budget_total", "expired", "paid_stop", "mode_free_only"]);
 const BILLING = /billing|credit|payment|insufficient[_ ]?(funds|balance)|prepaid|paid[_ ]?plan|upgrade|subscription/i;
 /** A 429's wait when it names no daily limit and gives no Retry-After. */
 export const RATE_BACKOFF_MS = 60_000;
@@ -79,10 +80,16 @@ export async function kernelSwitch(env, store, now = Date.now()) {
     const s = r?.outcome === "succeeded" ? r.result : null;
     if (!s || s.schema !== "model_router.status.v1" || s.system !== "cta") next = { on: false, reason: String(r?.reason ?? (s ? "not_cta_status" : r?.outcome ?? "no_answer")).slice(0, 120) };
     else {
-      // global.paid_off is D1's 0 or 1 (platform engineer, 2026-11-27): on only with a global row that reads exactly 0.
-      const clear = s.global != null && s.global.paid_off === 0;
+      // The status's global.paid_off is a boolean (the platform's globalView: RouterGlobalRow.paid_off, false when clear;
+      // found 2026-12-02 when a clear row read as command_off); D1's own column is 0 or 1. Clear only on false or 0, set
+      // only on true or 1; anything else (a missing row, null, a string) is neither: fail closed.
+      const po = s.global?.paid_off;
+      const clear = s.global != null && (po === false || po === 0);
+      const paidOff = po === true || po === 1;
       const on = s.state?.state === "on" && s.state?.mode === "free_only" && clear;
-      next = { on, state: s.state?.state ?? null, mode: s.state?.mode ?? null, paid_off: s.global?.paid_off === 1, clear, reason: on ? null : s.global?.paid_off === 1 ? "paid_stop" : s.global == null ? "no_global_row" : "command_off" };
+      const cap = s.state?.paid_cap_usd;
+      next = { on, state: s.state?.state ?? null, mode: s.state?.mode ?? null, paid_cap_usd: typeof cap === "number" && Number.isFinite(cap) ? cap : null,
+        paid_off: paidOff, clear, reason: on ? null : paidOff ? "paid_stop" : s.global == null ? "no_global_row" : !clear ? "paid_off_unreadable" : s.state?.state !== "on" ? "command_off" : "mode_not_free_only" };
     }
   } catch { next = { on: false, reason: "read_failed" }; }
   next = { at: new Date(now).toISOString(), ...next };
@@ -164,6 +171,9 @@ async function askAnthropic(env, store, { purpose, messages, maxTokens = 2000, e
   // The global paid stop (Command's platform-wide kill switch for paid model spend, orchestrator 2026-12-02) stops Claude
   // too, and fails closed as Beam's does: only a global row whose paid_off reads exactly 0 lets the call through.
   if (command.clear !== true) return { ok: false, skipped: "paid_stop", reason: command.paid_off === true ? "paid_stop" : "no_global_row" };
+  // Command's mode is the owner's word on paid calls (orchestrator 2026-12-02): free_only allows free models only, and
+  // Claude through the Anthropic key is a paid call (prepaid credit), so it runs only while CTA's row is paid_capped.
+  if (command.mode !== "paid_capped") return { ok: false, skipped: "mode_free_only", reason: `Command's CTA row is ${command.mode ?? "unknown"}, not paid_capped` };
   const started = Date.now();
   const r = await sendAnthropic(env, { model: cfg.model, ...req, maxTokens: max_tokens, effort: level, schema, ...(fetcher ? { fetcher } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
   const u = r.usage ?? {};
@@ -299,7 +309,16 @@ export async function anthropicStatus(env, store, now = Date.now()) {
   const today = await store.spendSince(wibDayStartIso(now), "anthropic");
   const total = await store.spendSince(new Date(0).toISOString(), "anthropic");
   const r2 = (n) => Math.round(n * 100) / 100;
+  // Command as last read (KERNEL_KEY), and the verdict of Claude's own gates in askAnthropic's order: whether the next
+  // call would go out, or what blocks it (orchestrator 2026-12-02, after a silent command_off).
+  const cmd = (await store.setting(KERNEL_KEY).catch(() => null))?.value ?? null;
+  const sw = await store.setting("agent_model").catch(() => null);
+  const command = cmd ? { state: cmd.state ?? null, mode: cmd.mode ?? null, paid_cap_usd: cmd.paid_cap_usd ?? null, paid_off: cmd.paid_off === true, clear: cmd.clear === true, reason: cmd.reason ?? null, at: cmd.at ?? null } : null;
+  const blocked = !cfg.has_key ? "no_key" : !cfg.model ? "no_model" : now > Date.parse(ANTHROPIC_BUDGET.until) ? "expired"
+    : sw?.value?.enabled === false ? "off" : !command ? "command_not_read" : command.state !== "on" ? "command_off"
+    : command.clear !== true ? (command.paid_off ? "paid_stop" : "no_global_row") : command.mode !== "paid_capped" ? "mode_free_only" : null;
   return {
+    gate: blocked ? { ready: false, blocked } : { ready: true, blocked: null }, command,
     has_key: cfg.has_key, model: cfg.model, models: cfg.models ? Object.keys(cfg.models) : [], why: cfg.why,
     active: cfg.has_key, expired: now > Date.parse(ANTHROPIC_BUDGET.until), until: ANTHROPIC_BUDGET.until, days_left: daysLeft(now),
     today_usd: today.cost_usd, today_calls: today.calls, daily_cap_usd: ANTHROPIC_BUDGET.daily_usd, left_today_usd: r2(Math.max(0, ANTHROPIC_BUDGET.daily_usd - today.cost_usd)),

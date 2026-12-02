@@ -1551,7 +1551,8 @@ export async function agentWrite(env, { now = Date.now(), fetcher } = {}) {
   const d = desk(env);
   const ws = await d.studioSetting("agent_write");
   const mode = writeMode(env, ws?.value ?? null, (await d.studioSetting("agent_replies"))?.value ?? null, ws?.updated_at ?? null);
-  if (mode.mode === "off") return { status: "off", why: mode.why };
+  // One line a run when cta-write is off or the model skips it (orchestrator 2026-12-02): the reason, never a text.
+  if (mode.mode === "off") { console.log("cta_write_status", JSON.stringify({ status: "off", why: mode.why })); return { status: "off", why: mode.why }; }
   const out = { status: "ran", written: 0, kept: 0, channels: {} };
   const store = modelStore(env, now);
   for (const channel of WRITE_CHANNELS) {
@@ -1564,6 +1565,7 @@ export async function agentWrite(env, { now = Date.now(), fetcher } = {}) {
     out.channels[channel] = r; out.written += r.written; out.kept += r.kept;
     if (r.stopped) { out.stopped = r.stopped; break; }
   }
+  if (out.stopped) console.log("cta_write_status", JSON.stringify({ status: "skipped", why: out.stopped, written: out.written, kept: out.kept }));
   return out;
 }
 

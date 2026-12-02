@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-02 (Claude's gate in the studio; the paid stop read as the platform sends it; Claude only under paid_capped)
+- feat(agent): the orchestrator's follow-up after a silent `command_off`. Claude was configured and cta-write was on, but no call went out.
+  - `anthropicStatus` returns `command`, which is Command's CTA row as last read (state, mode, paid stop, read time). It also returns `gate`: whether Claude runs on the next draft, or what blocks it, checked in the same order as `askAnthropic` (no_key, no_model, expired, off, command_not_read, command_off, paid_stop, no_global_row).
+  - The studio's Claude line shows that verdict and Command's row, so a green "Claude" badge never hides a block.
+  - `cta_write_status` logs one line a run when cta-write is off, or when the model skipped it, with the reason only and never a text.
+  - **The cause of the silent `command_off`** (platform's read-only answer, 2026-12-02): the platform's `model_router.status` sends `global.paid_off` as a **boolean** (its `globalView`: `RouterGlobalRow.paid_off`, false when clear), while `kernelSwitch` required the number 0. So a clear row read as "not clear", and was mislabelled `command_off`.
+    - Clear is now `false` or D1's `0`; set is `true` or `1`; anything else fails closed, with its own reason `paid_off_unreadable`.
+    - The stored read also keeps `paid_cap_usd`.
+  - **Command's mode is the owner's word on paid calls** (orchestrator 2026-12-02). `free_only` allows free models only, and Claude through the Anthropic key is a paid call, so Claude runs only while CTA's row is `paid_capped`; otherwise the call is skipped as `mode_free_only`. The studio says: "Command mode is free_only. Set CTA to paid_capped (with a cap) in Cerebrum, Command". Beam keeps its own `free_only` rule.
+  - Tests: each verdict (including `mode_free_only` and paid_capped with its cap), the boolean and D1 forms of the paid stop, a string `paid_off` failing closed, and the log lines with no text.
+
 ## 2026-12-02 (TikTok and Telegram open to the agent)
 - feat(agent): the owner's "lanjutkan untuk tiktok dan telegram" (2026-12-02).
   - `AGENT_CHANNELS` is now Threads, Instagram, YouTube, Telegram and TikTok. X is the only channel left out.
