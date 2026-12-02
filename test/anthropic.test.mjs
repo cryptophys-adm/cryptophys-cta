@@ -187,3 +187,13 @@ test("the studio's view: the key, the model, the spend left today and in all, th
   const none = (await modelStatus({}, store({}), { now: NOW })).anthropic;
   assert.deepEqual([none.has_key, none.model], [false, null]);
 });
+
+test("Beam keeps its own effort: a caller's effort is Claude's only (askBeam's default when undefined is passed)", async () => {
+  const bodies = [];
+  const f = async (url, init) => { bodies.push(JSON.parse(init.body)); return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }, { headers: { "reflection-data-retention": "none" } }); };
+  const st = store({});
+  const r = await askModel({ REFLECTION_API_KEY: "rk", AGENTS: command() }, st, { purpose: "t", messages: MSGS, effort: "medium", schema: { type: "object" }, fetcher: f, now: NOW });
+  assert.equal(r.ok, true);
+  assert.equal(bodies[0].reasoning_effort, "low");
+  assert.ok(!("output_config" in bodies[0]));
+});

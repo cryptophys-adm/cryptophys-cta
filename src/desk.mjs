@@ -976,11 +976,12 @@ export function writeCandidates(sql, { channel, kinds = [], sinceIso } = {}) {
   ensureDesk(sql);
   const ks = (kinds || []).map(String).filter((k) => /^[a-z_]{1,30}$/.test(k));
   if (!ks.length || !/^[a-z]{1,20}$/.test(String(channel ?? ""))) return [];
-  return rows(sql, `SELECT d.id, d.kind, d.channel, d.text, d.image_url, d.decision_times, d.created_at FROM drafts d
+  return rows(sql, `SELECT d.id, d.kind, d.channel, d.text, d.image_url, d.decision_times, d.slides, d.created_at FROM drafts d
     WHERE d.status IN ('pending', 'needs_image') AND d.channel = ? AND d.kind IN (${ks.map(() => "?").join(", ")}) AND d.created_at >= ?
       AND NOT EXISTS (SELECT 1 FROM events e WHERE e.draft_id = d.id AND e.action IN ('edited', 'written', 'write_kept'))
     ORDER BY d.created_at ASC LIMIT 10`, String(channel), ...ks, String(sinceIso ?? ""))
-    .map((r) => ({ ...r, decision_times: JSON.parse(r.decision_times || "[]") }));
+    // A carousel's slides come along, so the guardian reads its caption with every slide's words (recheck).
+    .map((r) => { const { slides, ...d } = r; let sl = null; try { sl = slides ? JSON.parse(slides) : null; } catch { sl = null; } return { ...d, decision_times: JSON.parse(r.decision_times || "[]"), ...(Array.isArray(sl) ? { slides: sl } : {}) }; });
 }
 /**
  * cta-write's outcome for one draft: the written text (with the guardian's result) replacing the template, event

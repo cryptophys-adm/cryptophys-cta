@@ -32,7 +32,7 @@ import { STORY_KIND, STORY_CHANNELS, storyDraft } from "./agent/story.mjs";
 import { TRENDS_CHANNELS, TREND_QUERIES, trendsKey, keywordSearchMode, searchThreads, trendsOf } from "./agent/trends.mjs";
 import { COMMENT_CHANNELS, COMMENTS_KEY, COMMENT_CAPS, COMMENT_HOURS_WIB, commentMode, runComments } from "./agent/comment.mjs";
 import { REVIEW_CHANNELS, RECAP_DAYS_KEY, reviewPartDue, reviewWeek, reviewFacts, reviewDraft, recapDay, keepRecapDays } from "./agent/repurpose.mjs";
-import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE } from "./agent/write.mjs";
+import { runWrite, writeMode, WRITE_CHANNELS, WRITE_KINDS, WRITE_WINDOW_MINUTES, WRITE_ACTOR, ABOUT_LEDE, WRITE_SCHEMA, WRITE_EFFORT } from "./agent/write.mjs";
 import { linkHosts, normalizeLink, randomSlug, shortUrl, redirectTarget, GO_PATH, normalizeHashtagSet, MAX_SETS, normalizeMix, DEFAULT_MIX, MIX_KINDS, wibWeek, mixReport } from "./marketing.mjs";
 import { templateTexts, checkPost, composeDrafts, overlayFor, recapWindow, COMPOSE_KINDS, COMPOSE_KIND_NAMES } from "./compose.mjs";
 import { sourceOf } from "./warroom-drafts.mjs";
@@ -1006,7 +1006,7 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
           const replies = REPLY_CHANNELS.includes(channel) ? { ...replyMode(env, rs?.value ?? null, at), caps: REPLY_CAPS, dry_run_hours: DRY_RUN_HOURS, switched_by: rs?.updated_by ?? null, switched_at: rs?.updated_at ?? null,
             sent_today: await d.repliesSentSince(new Date(at - 86_400_000).toISOString()), recent: (await d.recentReplies(30)).filter((x) => x.channel === channel) } : null;
           const ws = (await d.studioSetting("agent_write")) ?? null;
-          const write = WRITE_CHANNELS.includes(channel) ? { ...writeMode(env, ws?.value ?? null, rs?.value ?? null), enabled: ws?.value?.enabled === true, kinds_all: WRITE_KINDS, lede_ok: rs?.value?.about_lede_ok === true,
+          const write = WRITE_CHANNELS.includes(channel) ? { ...writeMode(env, ws?.value ?? null, rs?.value ?? null, ws?.updated_at ?? null), enabled: ws?.value?.enabled === true, kinds_all: WRITE_KINDS, lede_ok: rs?.value?.about_lede_ok === true,
             switched_by: ws?.updated_by ?? null, switched_at: ws?.updated_at ?? null, recent: (await d.recentWrites(20)).filter((x) => x.channel === channel) } : null;
           return { ...base, ...agentChecks(await d.list({ channel, limit: 30 }), { channel }), write, audit: { ...audit, summary: summary?.week === audit.week.from ? summary.text : null },
             plan: planChannel(audit, posts, { now: at, schedule }), replies };
@@ -1423,14 +1423,15 @@ export const modelStore = (env, now = Date.now()) => {
  */
 export async function agentWrite(env, { now = Date.now(), fetcher } = {}) {
   const d = desk(env);
-  const mode = writeMode(env, (await d.studioSetting("agent_write"))?.value ?? null, (await d.studioSetting("agent_replies"))?.value ?? null);
+  const ws = await d.studioSetting("agent_write");
+  const mode = writeMode(env, ws?.value ?? null, (await d.studioSetting("agent_replies"))?.value ?? null, ws?.updated_at ?? null);
   if (mode.mode === "off") return { status: "off", why: mode.why };
   const out = { status: "ran", written: 0, kept: 0, channels: {} };
   const store = modelStore(env, now);
   for (const channel of WRITE_CHANNELS) {
     const r = await runWrite(channel, {
       candidates: () => d.writeCandidates({ channel, kinds: mode.kinds, sinceIso: new Date(now - WRITE_WINDOW_MINUTES * 60_000).toISOString() }),
-      ask: (messages) => askModel(env, store, { purpose: `write:${channel}`, messages, maxTokens: 1200, now, ...(fetcher ? { fetcher } : {}) }),
+      ask: (messages) => askModel(env, store, { purpose: `write:${channel}`, messages, maxTokens: 1200, effort: WRITE_EFFORT, schema: WRITE_SCHEMA, now, ...(fetcher ? { fetcher } : {}) }),
       check: (x) => recheck(x, { delayHours: delayOf(env), now }),
       record: ({ draft, ...x }) => d.recordWrite({ ...x, ...(x.text && draft ? { guardian: recheck({ ...draft, text: x.text }, { delayHours: delayOf(env), now }) } : {}), actor: WRITE_ACTOR }, now)
     });
