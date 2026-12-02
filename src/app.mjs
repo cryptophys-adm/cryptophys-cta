@@ -744,7 +744,7 @@ export async function renderImages(env, { now = Date.now(), launch, limit = 3, r
       const bytes = video ? video.bytes : await render(draft, brand, { launch, disclaimers });
       const mediaId = randomHex(16);
       const r = await d.attachImage({ id: draft.id, mediaId, data: toBase64(bytes), bytes: bytes.length, contentType: video ? video.mime : "image/jpeg",
-        imageUrl: `${originOf(env)}/media/${mediaId}.${video ? "webm" : "jpg"}`, delayHours: delayOf(env) }, now);
+        imageUrl: `${originOf(env)}/media/${mediaId}.${video ? "webm" : "jpg"}`, delayHours: delayOf(env), ...(video && words ? { reelWords: words } : {}) }, now);
       out.push({ id: draft.id, status: r.ok ? r.status : "error", ...(r.ok ? {} : { error: r.error }) });
     } catch (error) {
       const reason = String(error?.message ?? error).slice(0, 200);
@@ -1464,8 +1464,12 @@ export async function reelWords(env, draft, brand, { now = Date.now(), disclaime
   const m = await askModel(env, modelStore(env, now), { purpose: `reel:${draft.channel}`, messages: reelPrompt(script), maxTokens: 2000, effort: REEL_EFFORT, schema: REEL_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
   if (!m.ok) return null;
   const r = rewordReel(script, m.json, { layout: videoLayout(script.chart.height) });
-  console.log("cta_reel_written", JSON.stringify({ id: draft.id, written: r.written, kept: r.kept, ...(r.reverted ? { reverted: r.reverted } : {}) }));
-  return r.written.length ? { title: r.title, lines: r.lines } : null;
+  // The guardian on the caption with the reel's title and every line (orchestrator 2026-12-02, #131): Claude's words are
+  // rendered into the public video, so they pass the same check as every public word; else the template's, whole.
+  let reverted = r.reverted ?? null;
+  if (r.written.length && !reverted && !recheck({ ...draft, reel_words: { title: r.title, lines: r.lines } }, { delayHours: delayOf(env), now }).pass) reverted = "guardian";
+  console.log("cta_reel_written", JSON.stringify({ id: draft.id, written: reverted ? [] : r.written, kept: r.kept, ...(reverted ? { reverted } : {}) }));
+  return r.written.length && !reverted ? { title: r.title, lines: r.lines } : null;
 }
 
 /** The router's store on the Desk (src/agent/router.mjs): the switch, the call log and the spend. */

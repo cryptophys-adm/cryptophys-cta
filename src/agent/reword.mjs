@@ -131,7 +131,7 @@ export function rewordReel(script, answer, { layout = null } = {}) {
   let title = script?.title ?? "";
   const t = clean(answer?.title);
   const tf = !t ? ["empty"] : [...factFailures(title, t), ...(words(t) > CARD_MAX_WORDS ? ["title_words"] : [])];
-  if (tf.length) kept.title = tf.join(","); else { title = t; written.push("title"); }
+  if (tf.length) kept.title = tf.join(","); else if (t !== clean(title)) { title = t; written.push("title"); }
   const got = Array.isArray(answer?.lines) ? answer.lines : [];
   if (got.length !== lines.length) kept.lines = "count";
   const out = lines.map((l, i) => {
@@ -139,6 +139,8 @@ export function rewordReel(script, answer, { layout = null } = {}) {
     const g = clean(got[i]);
     const f = !g ? ["empty"] : factFailures(l, g);
     if (f.length) { kept[i] = f.join(","); return l; }
+    // The template's words after the humanizer: the template line, not a "written" one.
+    if (g === clean(l)) return l;
     written.push(i);
     return g;
   });

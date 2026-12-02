@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-02 (E2b fix: the reel's words through the guardian)
+- fix(agent): the orchestrator's must-fix on #131, which arrived after the owner's merge.
+  - `reelWords`: the guardian now checks the caption together with the reel's title and every line Claude wrote. If it fails, the reel uses the template's words, whole, and `cta_reel_written` logs `reverted: "guardian"`.
+  - `drafts.reel_words`: a new column (migrated in `ensureDesk`). It holds the hook and lines as rendered; `attachImage` stores it for videos, and `recheck` reads it, so the guardian sees every public word at attach and again at publish.
+  - A reel line or title whose words equal the template's after the humanizer no longer counts as written, the same rule as for slides.
+  - Tests: a hook the fact guards allow but the guardian blocks ("Risk-free") reverts to the template; `attachImage` stores the words; `recheck` fails a draft whose stored reel words fail.
+
 ## 2026-12-02 (E2b: Claude on slides, story frames and the reel)
 - feat(agent): `src/agent/reword.mjs` (owner 2026-12-02: "semua content production dialihkan ke claude API router ... gunakan model yang proper untuk menghasilkan video").
   - **Slides and frames, at drafting, before the cards are rendered** (`rewordCards` in `src/app.mjs`):

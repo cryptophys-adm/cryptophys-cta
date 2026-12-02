@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fresh, freshValue } from "./fresh.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, desk } from "../src/app.mjs";
+import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, reelWords, desk } from "../src/app.mjs";
 import { PATTERN_SEEN_KEY } from "../src/analysis-drafts.mjs";
 import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
 import { CONNECT_SECRETS } from "../src/oauth.mjs";
 import { AGENT_SECRETS, KERNEL_AGENT, KERNEL_CAPABILITIES } from "../src/agent/router.mjs";
-import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
+import { recheck, expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
 import { editCheck } from "../src/compose.mjs";
 import { publishX, publishTelegram, publishTo } from "../src/publishers.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "../src/channels.mjs";
@@ -1761,4 +1761,33 @@ test("E2b end to end: a carousel's slides reworded by Claude at drafting while c
   assert.deepEqual(r[0].written, [1]);
   assert.equal(on[0].slides[0].title, "Gold after the daily close");
   assert.equal(on[0].status, "needs_image");
+});
+
+test("E2b fix (orchestrator, #131): the reel's words pass the guardian with the caption, else the template's whole; stored and read again at publish", async () => {
+  const { BRANDS } = await import("../src/brands.mjs");
+  const brand = BRANDS.cryptophys ?? Object.values(BRANDS)[0];
+  const at = Date.parse("2026-12-01T22:09:00Z");
+  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "free_only" }, global: { paid_off: 0 } } } : { outcome: "succeeded", result: {} }) };
+  const { env: e, d } = env({ ANTHROPIC_API_KEY: "sk-test", AGENTS: kernel, PUBLIC_DELAY_HOURS: "0" });
+  saveStudioSetting(d.sql, { key: "agent_model_anthropic", value: { model: "test-model", models: { "test-model": { in: 4, out: 20, cache_write: 5, cache_read: 0.2 } } }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true, kinds: ["key_levels"] }, actor: "owner" }, { now: at });
+  const text = "Education · XAUUSD key-level map · Tuesday, 1 December 2026\nPrice when read: 4118.40\n\nSupply zones (sell area):\n• 4124.00–4125.00 (1H)\n\nDemand zones (buy area):\n• 4101.00–4104.50 (1H)\n\nChart by TradingView.\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
+  const draft = { id: "levels:H1:test:youtube", kind: "key_levels", channel: "youtube", text, decision_times: "[]", status: "needs_video" };
+  const claude = (title) => async (u, init) => {
+    const lines = JSON.parse(JSON.parse(init.body).messages[0].content).lines;
+    return Response.json({ id: "m", type: "message", role: "assistant", model: "test-model", content: [{ type: "text", text: JSON.stringify({ title, lines }) }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 } });
+  };
+  // A hook the fact guards allow but the guardian blocks (a promised return): the template's words, whole.
+  assert.equal(await reelWords(e, draft, brand, { now: at, fetcher: claude("Risk-free map, 1 December 2026") }), null);
+  const ok = await reelWords(e, draft, brand, { now: at, fetcher: claude("Gold map, 1 December 2026") });
+  assert.equal(ok.title, "Gold map, 1 December 2026");
+  // Stored as rendered, and read again by the guardian (the publish gate's recheck).
+  addDrafts(d.sql, [{ ...draft, decision_times: [], status: "needs_video" }], { now: at });
+  const mid = "a".repeat(32);
+  attachImage(d.sql, { id: draft.id, mediaId: mid, data: "GkXf", bytes: 4, imageUrl: `https://cta.cryptophys.work/media/${mid}.webm`, contentType: "video/webm", delayHours: 0, reelWords: ok }, { now: at });
+  const stored = getDraft(d.sql, draft.id);
+  assert.deepEqual(stored.reel_words, { title: "Gold map, 1 December 2026", lines: ok.lines });
+  assert.equal(recheck(stored, { delayHours: 0, now: at }).pass, true);
+  assert.equal(recheck({ ...stored, reel_words: { title: "Risk-free map, 1 December 2026", lines: ok.lines } }, { delayHours: 0, now: at }).pass, false, "a stored reel word that fails, fails the draft");
 });
