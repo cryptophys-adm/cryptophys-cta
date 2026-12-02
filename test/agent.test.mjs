@@ -239,8 +239,8 @@ test("AG7 the weekly summary: once a week, only the audit's facts, no added numb
 });
 
 test("AG8 one agent for every channel (owner 2026-11-25): each channel's own rules, phase 1 manages Threads only", () => {
-  assert.deepEqual(AGENT_CHANNELS, ["threads"], "phase 1: Threads; a channel joins in its own owner PR");
-  assert.deepEqual(agentChannels().map((c) => [c.id, c.active]), CHANNELS.map((c) => [c, c === "threads"]));
+  assert.deepEqual(AGENT_CHANNELS, ["threads", "instagram", "youtube"], "phase 1: Threads; Instagram and YouTube from E3 (owner 2026-12-02)");
+  assert.deepEqual(agentChannels().map((c) => [c.id, c.active]), CHANNELS.map((c) => [c, ["threads", "instagram", "youtube"].includes(c)]));
   for (const c of CHANNELS) assert.ok(rulesOf(c)?.limit > 0, `${c} has rules`);
   assert.equal(rulesOf("nope"), null);
   assert.deepEqual(TOPIC_TAGS, { threads: "XAUUSD" });

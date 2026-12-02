@@ -279,6 +279,45 @@ export async function publishInstagram({ account, caption, imageUrl, fetcher = (
   return { remote_id: String(post.id), container_id: String(container.id) };
 }
 
+/**
+ * An Instagram carousel (E3, owner 2026-12-02: "Channel IG dan Youtube akan dibuka"): one image container a card
+ * (is_carousel_item), then the CAROUSEL container with the caption, then media_publish. Instagram takes 2 to 10 items.
+ * A carousel goes out whole or not at all: any failing step throws, naming it. Returns { remote_id, container_id, items }.
+ */
+export const INSTAGRAM_CAROUSEL_LIMITS = Object.freeze({ min: 2, max: 10 });
+export async function publishInstagramCarousel({ account, caption, imageUrls = [], fetcher = (...a) => fetch(...a), dryRun = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  const uid = String(account?.user_id ?? "");
+  const base = instagramBase(account?.access_token);
+  const urls = Array.isArray(imageUrls) ? imageUrls.map(String) : [];
+  if (urls.length < INSTAGRAM_CAROUSEL_LIMITS.min || urls.length > INSTAGRAM_CAROUSEL_LIMITS.max) throw new Error(`instagram carousel needs ${INSTAGRAM_CAROUSEL_LIMITS.min} to ${INSTAGRAM_CAROUSEL_LIMITS.max} cards, not ${urls.length}`);
+  if (urls.some((u) => !/^https:\/\//.test(u) || !CARD_JPG.test(u))) throw new Error("instagram carousel needs this site's public https card URLs");
+  const item = (u) => ({ image_url: u, is_carousel_item: "true", access_token: account?.access_token });
+  const carousel = (children) => ({ media_type: "CAROUSEL", children: children.join(","), caption, access_token: account?.access_token });
+  if (dryRun) {
+    return { dry_run: true, requests: [
+      ...urls.map((u) => ({ method: "POST", url: `${base}/${uid}/media`, params: redact(item(u)) })),
+      { method: "POST", url: `${base}/${uid}/media`, params: redact(carousel(urls.map((_, i) => `<item ${i + 1}>`))) },
+      { method: "POST", url: `${base}/${uid}/media_publish`, params: redact({ creation_id: "<carousel>", access_token: account?.access_token }) }
+    ] };
+  }
+  if (!uid || !account?.access_token) throw new Error("instagram account not configured");
+  const id = await liveUserId("instagram", account, fetcher);
+  const step = (name, e) => { const x = new Error(`instagram carousel ${name}: ${String(e?.message ?? e)}`); x.status = e?.status ?? null; x.code = e?.code ?? null; x.step = name; return x; };
+  const items = [];
+  for (const [i, u] of urls.entries()) {
+    let c;
+    try { c = await call(fetcher, "POST", `${base}/${id}/media`, item(u)); } catch (e) { throw step(`item ${i + 1}`, e); }
+    try { await waitReady(fetcher, `${base}/${c.id}`, account.access_token, "status_code", { sleep }); } catch (e) { throw step(`item ${i + 1} status`, e); }
+    items.push(String(c.id));
+  }
+  let container;
+  try { container = await call(fetcher, "POST", `${base}/${id}/media`, carousel(items)); } catch (e) { throw step("create", e); }
+  try { await waitReady(fetcher, `${base}/${container.id}`, account.access_token, "status_code", { sleep }); } catch (e) { throw step("status", e); }
+  let post;
+  try { post = await call(fetcher, "POST", `${base}/${id}/media_publish`, { creation_id: container.id, access_token: account.access_token }); } catch (e) { throw step("publish", e); }
+  return { remote_id: String(post.id), container_id: String(container.id), items };
+}
+
 /** Today's publishing quota as Meta reports it: { used, total } or null when it cannot be read. */
 export async function publishingQuota({ channel, account, fetcher = (...a) => fetch(...a) }) {
   const uid = String(account?.user_id ?? "");
@@ -505,9 +544,12 @@ export async function publishTo(channel, { account, draft, fetcher, dryRun = fal
       ? publishThreadsCarousel({ account, text: draft.text, imageUrls: (draft.slides ?? []).map((x) => x?.image_url), fetcher, dryRun, ...(sleep ? { sleep } : {}) })
       : publishThreads({ account, text: draft.text, imageUrl: CARD_JPG.test(String(draft.image_url ?? "")) ? draft.image_url : null, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
     // A story goes out as its frames or not at all: never as a feed post (cta-story).
+    // A story goes out as its frames, a carousel as a carousel (E3), never as a single feed image.
     case "instagram": return draft.kind === "story"
       ? storyFrom(draft, (urls, already) => publishInstagramStories({ account, imageUrls: urls, already, fetcher, dryRun, ...(sleep ? { sleep } : {}) }))
-      : publishInstagram({ account, caption: draft.text, imageUrl: draft.image_url, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
+      : draft.kind === "carousel"
+        ? publishInstagramCarousel({ account, caption: draft.text, imageUrls: (draft.slides ?? []).map((x) => x?.image_url), fetcher, dryRun, ...(sleep ? { sleep } : {}) })
+        : publishInstagram({ account, caption: draft.text, imageUrl: draft.image_url, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
     case "x": return publishX({ account, text: draft.text, image: CARD_JPG.test(String(draft.image_url ?? "")) ? media : null, fetcher, dryRun });
     case "telegram": return publishTelegram({ account, text: draft.text, image: CARD_JPG.test(String(draft.image_url ?? "")) ? media : null, fetcher, dryRun });
     case "youtube": return publishYouTube({ account, text: draft.text, video: dryRun ? await media().catch(() => null) : await media(), fetcher, dryRun });

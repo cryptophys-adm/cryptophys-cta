@@ -881,7 +881,7 @@ test("the Agent page's API (owner 2026-11-25, the CTA agent's Checks): a person 
   assert.equal((await handle(req("/api/studio/agent"), e, opts)).status, 403, "behind Access");
   const a = await (await handle(req("/api/studio/agent", { token: await jwt({ email: "owner@example.com" }) }), e, opts)).json();
   assert.deepEqual(a.checks.map((c) => c.id), ["th1"], "Threads only");
-  assert.deepEqual([a.channel, a.active, a.channels.filter((c) => c.active).map((c) => c.id)], ["threads", true, ["threads"]]);
+  assert.deepEqual([a.channel, a.active, a.channels.filter((c) => c.active).map((c) => c.id)], ["threads", true, ["threads", "instagram", "youtube"]]);
   const tg = await (await handle(req("/api/studio/agent?channel=telegram", { token: await jwt({ email: "owner@example.com" }) }), e, opts)).json();
   assert.deepEqual([tg.channel, tg.active, "checks" in tg, "audit" in tg], ["telegram", false, false, false], "a channel the agent does not manage yet: no data");
   assert.equal(a.checks[0].text.endsWith("Not financial advice."), true, "what Threads gets: no hashtag line");
@@ -1129,7 +1129,7 @@ test("cta-story end to end (owner 2026-12-02: \"Instagram stories, daily\", \"Au
   assert.deepEqual(r.drafts.filter((x) => x.id.startsWith("story:")), [{ id: "story:D1:20261201T220000Z:instagram", status: "needs_image" }], "Instagram only");
   assert.deepEqual((await draftAnalysis(e, { now: at + 60_000 })).drafts.filter((x) => x.id.startsWith("story:")), [], "once per close");
   const jpeg = (n) => { const b = new Uint8Array(30_000 + n); b[0] = 0xff; b[1] = 0xd8; return b; };
-  const rendered = await renderImages(e, { launch: () => ({}), now: at + 120_000, render: async () => jpeg(0), renderMovie: async () => { throw new Error("no video"); }, renderSlides: async (draft) => draft.slides.map((x, i) => ({ bytes: jpeg(i), alt: x.alt })) });
+  const rendered = await renderImages(e, { launch: () => ({}), now: at + 120_000, limit: 10, render: async () => jpeg(0), renderMovie: async () => { throw new Error("no video"); }, renderSlides: async (draft) => draft.slides.map((x, i) => ({ bytes: jpeg(i), alt: x.alt })) });
   assert.deepEqual(rendered.rendered.find((x) => x.id.startsWith("story:")), { id: "story:D1:20261201T220000Z:instagram", status: "pending", cards: 5 });
   const log = [];
   let n = 800;
@@ -1146,6 +1146,7 @@ test("cta-story end to end (owner 2026-12-02: \"Instagram stories, daily\", \"Au
   const mine = run.auto.find((x) => x.id.startsWith("story:"));
   assert.deepEqual([mine.status, mine.publish], ["approved", "published"], "Instagram's default: the story rule");
   assert.ok(!run.auto.some((x) => x.id.startsWith("levels:") && x.id.endsWith(":instagram")), "Instagram's map is not auto-approved by the story rule");
+  assert.ok(!run.auto.some((x) => x.id.startsWith("carousel:") && x.id.endsWith(":instagram")), "Instagram's carousel (E3) waits for a person");
   const stories = log.filter((x) => x.m === "POST" && x.u.endsWith("/9/media"));
   assert.deepEqual(stories.map((x) => x.body.media_type), ["STORIES", "STORIES", "STORIES", "STORIES", "STORIES"]);
   assert.equal(log.filter((x) => x.u.endsWith("/media_publish")).length, 5);

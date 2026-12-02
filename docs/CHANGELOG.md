@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-02 (E3: Instagram and YouTube open to the agent)
+- feat(agent): the owner's "Channel IG dan Youtube akan dibuka" (2026-12-02, through the orchestrator).
+  - **The agent's channels.** `AGENT_CHANNELS` is now Threads, Instagram and YouTube.
+    - cta-write writes on these channels, and the weekly summary covers them.
+    - The Agent page shows them as active.
+    - Replies and comments stay on Threads.
+    - Each channel's own rules (`src/agent/rules.mjs`) were already in place.
+  - **Approval.** New posts on Instagram and YouTube wait for a person. Only Instagram's story keeps its auto-approve (`AUTO_DEFAULTS`); auto-approve is not widened.
+  - **Instagram carousel.** `CAROUSEL_CHANNELS` gains `instagram`, so the daily-close carousel is made there too, with the same slides.
+    - Its caption carries TradingView's credit once (`finish()` adds it on Instagram) and Instagram's hashtags.
+    - `publishInstagramCarousel` takes 2 to 10 of this site's cards. It makes one item a card (`is_carousel_item`), then the `CAROUSEL` with the caption, then `media_publish`.
+    - It goes out whole or not at all, and any failing step throws with its name. `publishTo` sends an Instagram carousel as a carousel.
+  - **YouTube.** The connect (Google OAuth, `YOUTUBE_CLIENT_ID`/`YOUTUBE_CLIENT_SECRET`) and the resumable Shorts upload were already built. Its video is made from the reel plan, with Claude's checked words when cta-write is on for the kind (E2b).
+  - **Out of scope: Instagram Reels.** They need MP4 (H.264), and Browser Run records WebM. A transcode is the owner's call.
+  - Tests: the opened channels, the Instagram carousel draft and caption, the publisher's limits, its steps and its stop on a failing item, `publishTo`'s routing, and a check that Instagram's carousel is not auto-approved.
+
 ## 2026-12-02 (E2b fix: the reel's words through the guardian)
 - fix(agent): the orchestrator's must-fix on #131, which arrived after the owner's merge.
   - `reelWords`: the guardian now checks the caption together with the reel's title and every line Claude wrote. If it fails, the reel uses the template's words, whole, and `cta_reel_written` logs `reverted: "guardian"`.
