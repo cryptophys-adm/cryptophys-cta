@@ -146,6 +146,34 @@ export async function refreshX({ app, refresh_token, fetcher = (...a) => fetch(.
 }
 
 /** The account behind a token: { id, name }. Read-only calls; throws a short reason. */
+/** E3 follow-up: the most Facebook Pages read to find an EAA token's Instagram account (100 a page). */
+export const IG_DISCOVERY_PAGES = 5;
+/**
+ * The one Instagram professional account an EAA... token reaches through its Facebook Pages (GET me/accounts with
+ * instagram_business_account): { id, name }. None, or more than one: an error saying what to enter. `get(url)` reads JSON.
+ */
+export async function instagramAccountOf(get, token) {
+  const found = new Map();
+  let url = `https://graph.facebook.com/v21.0/me/accounts?${new URLSearchParams({ fields: "name,instagram_business_account{id,username}", limit: "100", access_token: token })}`;
+  try {
+    for (let i = 0; url && i < IG_DISCOVERY_PAGES; i++) {
+      const b = await get(url);
+      for (const page of Array.isArray(b?.data) ? b.data : []) {
+        const ig = page?.instagram_business_account;
+        if (ig?.id && /^\d+$/.test(String(ig.id))) found.set(String(ig.id), { id: String(ig.id), name: ig.username ? `@${ig.username}` : null });
+      }
+      const next = String(b?.paging?.next ?? "");
+      url = /^https:\/\/graph\.facebook\.com\//.test(next) ? next : null;
+    }
+  } catch (e) {
+    throw new Error(`could not find the Instagram account from this EAA... token (${String(e?.message ?? e).slice(0, 80)}): enter the Instagram account id (Business settings, Accounts, Instagram accounts)`);
+  }
+  const list = [...found.values()];
+  if (list.length === 1) return list[0];
+  if (!list.length) throw new Error("this EAA... token reaches no Instagram account through its Facebook Pages: enter the Instagram account id (Business settings, Accounts, Instagram accounts)");
+  throw new Error(`this EAA... token reaches ${list.length} Instagram accounts (${list.map((x) => x.name ?? x.id).join(", ")}): enter the id of the one to use`);
+}
+
 export async function identify(channel, account, { fetcher = (...a) => fetch(...a) } = {}) {
   const get = async (url, headers = {}) => {
     const res = await fetcher(url, { method: "GET", headers });
@@ -155,9 +183,12 @@ export async function identify(channel, account, { fetcher = (...a) => fetch(...
   };
   if (channel === "threads") { const b = await get(`https://graph.threads.net/v1.0/me?${new URLSearchParams({ fields: "id,username", access_token: account.access_token })}`); return { id: String(b.id ?? ""), name: b.username ? `@${b.username}` : null }; }
   if (channel === "instagram" && /^EAA/.test(String(account.access_token ?? ""))) {
-    // A Meta business token (EAA...): /me is the system user, so the Instagram account id comes with the token.
+    // A Meta business token (EAA...): /me is the person or system user, not the Instagram account. Entered, the account
+    // id is checked; left empty (owner 2026-12-02: "buatkan PR auto-detect ID Instagram"), it is found through the
+    // token's Facebook Pages (me/accounts, instagram_business_account) when exactly one Instagram account is linked.
     const id = String(account.user_id ?? "").trim();
-    if (!/^\d+$/.test(id)) throw new Error("an EAA... token needs the Instagram account id: enter it (Meta shows it under the account in Generate access tokens)");
+    if (!id) return instagramAccountOf(get, account.access_token);
+    if (!/^\d+$/.test(id)) throw new Error("the Instagram account id is a number (it usually starts with 1784)");
     const b = await get(`https://graph.facebook.com/${id}?${new URLSearchParams({ fields: "id,username", access_token: account.access_token })}`);
     return { id: String(b.id ?? id), name: b.username ? `@${b.username}` : null };
   }
