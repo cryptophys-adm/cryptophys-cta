@@ -12,7 +12,7 @@ import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
 import { CONNECT_SECRETS } from "../src/oauth.mjs";
 import { AGENT_SECRETS, KERNEL_AGENT, KERNEL_CAPABILITIES } from "../src/agent/router.mjs";
-import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
+import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
 import { editCheck } from "../src/compose.mjs";
 import { publishX, publishTelegram, publishTo } from "../src/publishers.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "../src/channels.mjs";
@@ -44,7 +44,7 @@ function deskStub() {
     decide: async (i, now) => decideDraft(sql, i, { now }), published: async (i, now) => recordPublish(sql, i, { now }), expire: async (i, now) => expireDraft(sql, i, { now }), claimPublish: async (i, now) => claimPublish(sql, i, { now }), requeue: async (i, now) => requeueFailed(sql, i, { now }),
     counts: async () => deskCounts(sql), channelCountsByStatus: async () => channelStatusCounts(sql), token: async (c) => storedToken(sql, c), saveToken: async (c, t, now) => { storeToken(sql, c, t, { now }); return true; },
     idsWithPrefix: async (p) => draftIdsWithPrefix(sql, p), draftsSince: async (p, s) => draftsWithPrefixSince(sql, p, s), kindCounts: async (k, s) => kindCountsSince(sql, k, s), archive: async (n) => publishedPosts(sql, { limit: n }),
-    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }),
+    needingImage: async (n, retry) => draftsNeedingImage(sql, { limit: n, retry }), attachImage: async (i, now) => attachImage(sql, i, { now }), attachSlides: async (i, now) => attachSlides(sql, i, { now }), framesPublished: async (i, now) => framesPublished(sql, i, { now }),
     media: async (id) => mediaOf(sql, id), note: async (i, now) => noteDraft(sql, i, { now }),
     publishedSince: async (s, n) => publishedSince(sql, s, { limit: n }), saveMetrics: async (i, now) => saveMetrics(sql, i, { now }),
     settings: async () => storedSettings(sql), saveSettings: async (i, now) => saveChannelSettings(sql, i, { now }), channelCounts: async (s) => channelCountsSince(sql, s),
@@ -1152,6 +1152,37 @@ test("cta-story end to end (owner 2026-12-02: \"Instagram stories, daily\", \"Au
   assert.deepEqual([pub.status, pub.remote_id], ["published", "story-800"]);
   const archive = await (await handle(req("/api/public/archive"), e, opts)).json();
   assert.ok(!archive.posts.some((p) => p.id.startsWith("story:")), "a story is not in the Archive (24 hours on Instagram)");
+});
+
+test("a story that fails at frame 3 keeps frames 1 and 2 as live; a person's retry sends frames 3 to 5 only (orchestrator review of #127)", async () => {
+  resetKeyCacheForTests();
+  const { env: e, d } = env({ CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "instagram", INSTAGRAM_ACCESS_TOKEN: "IGAAtoken", INSTAGRAM_USER_ID: "9" });
+  const T0 = Date.parse("2026-12-01T22:10:00Z");
+  const frame = (i) => ({ title: `Frame ${i}`, body: ["Education. Not financial advice."], image_url: `https://cta.cryptophys.work/media/${i.toString(16).padStart(32, "0")}.jpg` });
+  addDrafts(d.sql, [{ id: "story:D1:x:instagram", kind: "story", channel: "instagram", text: "Education · XAUUSD story\n\nChart by TradingView.\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.", image_url: frame(1).image_url, slides: [1, 2, 3, 4, 5].map(frame), status: "approved" }], { now: T0 });
+  let failOn = "c3";
+  const sent = [];
+  let n = 1;
+  const fetcher = async (url, init) => {
+    const u = String(url), m = init?.method ?? "GET";
+    const body = init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null;
+    if (u.includes("/me?")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.endsWith("/9/media")) { sent.push(body.image_url); return Response.json({ id: `c${n++}` }); }
+    if (u.endsWith("/media_publish")) return body.creation_id === failOn ? Response.json({ error: { message: "temporarily blocked", code: 4 } }, { status: 400 }) : Response.json({ id: `s-${body.creation_id}` });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  const r1 = await publishDraft(e, getDraft(d.sql, "story:D1:x:instagram"), { now: T0 + 60_000, fetcher, slot: true });
+  assert.equal(r1.status, "failed");
+  const failed = getDraft(d.sql, "story:D1:x:instagram");
+  assert.deepEqual(failed.slides.map((x) => x.published_id ?? null), ["s-c1", "s-c2", null, null, null]);
+  assert.match(failed.error, /instagram story 3 of 5 publish \(2 published before\)/);
+  // a person's Publish now: back to approved, then published from frame 3
+  assert.equal(requeueFailed(d.sql, { id: "story:D1:x:instagram", actor: "owner@example.com" }, { now: T0 + 120_000 }), true);
+  failOn = null; sent.length = 0;
+  const r2 = await publishDraft(e, getDraft(d.sql, "story:D1:x:instagram"), { now: T0 + 180_000, fetcher, slot: true });
+  assert.equal(r2.status, "published");
+  assert.deepEqual(sent, [3, 4, 5].map((i) => frame(i).image_url), "frames 1 and 2 are not sent again");
+  assert.equal(getDraft(d.sql, "story:D1:x:instagram").remote_id, "s-c1", "the story's id is its first frame's");
 });
 
 test("cta-repurpose end to end (owner 2026-12-02: \"Weekly review series\", \"Auto-approve both\"): Tuesday 12:00 WIB, last week's patterns on Threads from our own record, once, approved by Threads' Daily recap rule", async () => {

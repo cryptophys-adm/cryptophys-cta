@@ -191,11 +191,13 @@ export async function publishThreadsCarousel({ account, text: draftText, imageUr
  * one after another, each a STORIES container from the frame's public JPEG, waited for until FINISHED, then published.
  * Instagram's API takes no sticker; a story shows for 24 hours. Refused before any call unless every frame is this site's
  * public https /media/<id>.jpg and there are 1 to 10. A frame that fails stops the run, naming how many went out before
- * it; those stay up, and the draft is never published again by itself (a person checks Instagram before Publish now).
+ * it (`published` on the error: the ids of this run's frames that went out); those stay up and are kept on the draft, so a
+ * person's retry resumes after them (`already`); the draft is never published again by itself. An ambiguous publish
+ * (Meta took it but did not answer) is not recovered: that frame may be live without its id (SSOT).
  * Returns { remote_id: the first story's id, story_ids }.
  */
 export const INSTAGRAM_STORY_LIMITS = Object.freeze({ min: 1, max: 10 });
-export async function publishInstagramStories({ account, imageUrls = [], fetcher = (...a) => fetch(...a), dryRun = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function publishInstagramStories({ account, imageUrls = [], already = [], fetcher = (...a) => fetch(...a), dryRun = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const uid = String(account?.user_id ?? "");
   const urls = Array.isArray(imageUrls) ? imageUrls.map(String) : [];
   if (urls.length < INSTAGRAM_STORY_LIMITS.min || urls.length > INSTAGRAM_STORY_LIMITS.max) throw new Error(`instagram story needs ${INSTAGRAM_STORY_LIMITS.min} to ${INSTAGRAM_STORY_LIMITS.max} frames, not ${urls.length}`);
@@ -210,9 +212,11 @@ export async function publishInstagramStories({ account, imageUrls = [], fetcher
   }
   if (!uid || !account?.access_token) throw new Error("instagram account not configured");
   const id = await liveUserId("instagram", account, fetcher);
-  const ids = [];
+  // A retry resumes after the frames already live (`already`, in order); their ids lead the result.
+  const ids = (Array.isArray(already) ? already : []).map(String), before = ids.length;
   for (const [i, u] of urls.entries()) {
-    const at = (step, e) => { const x = new Error(`instagram story ${i + 1} of ${urls.length} ${step} (${ids.length} published before): ${String(e?.message ?? e)}`); x.status = e?.status ?? null; x.code = e?.code ?? null; x.subcode = e?.subcode ?? null; x.step = `story ${i + 1} ${step}`; x.published = [...ids]; return x; };
+    const k = ids.length + 1, total = before + urls.length;
+    const at = (step, e) => { const x = new Error(`instagram story ${k} of ${total} ${step} (${ids.length} published before): ${String(e?.message ?? e)}`); x.status = e?.status ?? null; x.code = e?.code ?? null; x.subcode = e?.subcode ?? null; x.step = `story ${k} ${step}`; x.published = ids.slice(before); return x; };
     let c;
     try { c = await call(fetcher, "POST", `${base}/${id}/media`, frame(u)); } catch (e) { throw at("create", e); }
     try { await waitReady(fetcher, `${base}/${c.id}`, account.access_token, "status_code", { sleep }); } catch (e) { throw at("status", e); }
@@ -486,6 +490,14 @@ export async function publishTikTok({ account, text, video, fetcher = (...a) => 
  */
 /** A draft's chart card (a JPEG this Worker serves), as opposed to a video or no media. */
 const CARD_JPG = /\/media\/[0-9a-f]{32}\.jpg$/;
+/** A story's frames still to go (no published_id) after those already live; every frame live: nothing is called. */
+async function storyFrom(draft, publish) {
+  const frames = draft.slides ?? [];
+  const already = frames.map((x) => x?.published_id).filter(Boolean).map(String);
+  const left = frames.filter((x) => !x?.published_id).map((x) => x?.image_url);
+  if (already.length && !left.length) return { remote_id: already[0], story_ids: already, resumed: true };
+  return publish(left, already);
+}
 export async function publishTo(channel, { account, draft, fetcher, dryRun = false, sleep, media = async () => null, saveToken = async () => {}, tiktokAudited = false } = {}) {
   switch (channel) {
     // A carousel goes out as a carousel or not at all: never as its cover alone (cta-carousel).
@@ -494,7 +506,7 @@ export async function publishTo(channel, { account, draft, fetcher, dryRun = fal
       : publishThreads({ account, text: draft.text, imageUrl: CARD_JPG.test(String(draft.image_url ?? "")) ? draft.image_url : null, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
     // A story goes out as its frames or not at all: never as a feed post (cta-story).
     case "instagram": return draft.kind === "story"
-      ? publishInstagramStories({ account, imageUrls: (draft.slides ?? []).map((x) => x?.image_url), fetcher, dryRun, ...(sleep ? { sleep } : {}) })
+      ? storyFrom(draft, (urls, already) => publishInstagramStories({ account, imageUrls: urls, already, fetcher, dryRun, ...(sleep ? { sleep } : {}) }))
       : publishInstagram({ account, caption: draft.text, imageUrl: draft.image_url, fetcher, dryRun, ...(sleep ? { sleep } : {}) });
     case "x": return publishX({ account, text: draft.text, image: CARD_JPG.test(String(draft.image_url ?? "")) ? media : null, fetcher, dryRun });
     case "telegram": return publishTelegram({ account, text: draft.text, image: CARD_JPG.test(String(draft.image_url ?? "")) ? media : null, fetcher, dryRun });

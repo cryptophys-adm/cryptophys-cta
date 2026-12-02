@@ -10,7 +10,8 @@ import { checkContentDraft } from "../src/guardian.mjs";
 import { publishInstagramStories, publishTo, INSTAGRAM_STORY_LIMITS } from "../src/publishers.mjs";
 import { effectiveSettings, AUTO_KINDS, AUTO_ADDED, defaultSettings, applySettings } from "../src/settings.mjs";
 import { kindFamily } from "../src/analysis-drafts.mjs";
-import { MULTI_CARD, LEVEL_KINDS } from "../src/desk.mjs";
+import { MULTI_CARD, LEVEL_KINDS, addDrafts, getDraft, framesPublished } from "../src/desk.mjs";
+import { DatabaseSync } from "node:sqlite";
 import { BRANDS } from "../src/brands.mjs";
 
 const TUE = Date.parse("2026-12-08T05:09:00Z"); // Tuesday 12:09 WIB
@@ -191,12 +192,55 @@ test("the settings: the review follows the Daily recap, the story the Key-level 
   const row = { instagram: { auto_approve: [] } };
   assert.deepEqual(effectiveSettings(row, { instagram: { updated_at: "2026-11-20T00:00:00.000Z" } }).instagram.auto_approve, ["story"], "saved before the story existed: its default");
   assert.deepEqual(effectiveSettings(row, { instagram: { updated_at: "2026-12-03T00:00:00.000Z" } }).instagram.auto_approve, [], "a person's choice after it: kept");
+  // orchestrator review of #127: the cutoff is before this change shipped, so a person who turns the story off right
+  // after the deploy (here 03:40 UTC on 2 December) keeps it off.
+  assert.deepEqual(effectiveSettings(row, { instagram: { updated_at: "2026-12-02T03:40:00.000Z" } }).instagram.auto_approve, [], "saved after the cutoff with the story unticked: stays off");
+  assert.ok(Date.parse(AUTO_ADDED.story.since) <= Date.parse("2026-12-02T03:34:00.000Z"), "the cutoff is not in the future of the change");
   assert.deepEqual(effectiveSettings({ threads: { auto_approve: [] } }, { threads: { updated_at: "2026-11-20T00:00:00.000Z" } }).threads.auto_approve, [], "never on another channel");
-  assert.equal(AUTO_ADDED.story.since, "2026-12-02T12:00:00.000Z");
+  assert.equal(AUTO_ADDED.story.since, "2026-12-02T03:34:00.000Z");
   // Instagram's Key-level map kind off: no story either.
   const s = effectiveSettings({ instagram: { kinds: ["pattern", "daily_recap"] } }, {});
   assert.deepEqual(applySettings([{ id: "story:x", kind: "story", channel: "instagram", text: "t", status: "needs_image" }], s), []);
   assert.deepEqual([MULTI_CARD.story, MULTI_CARD.carousel], [[1, 10], [2, 20]]);
   assert.ok(LEVEL_KINDS.includes("story"), "a story names levels and expires like the map");
   assert.ok(!LEVEL_KINDS.includes("weekly_review"), "the review names no price");
+});
+
+test("a story that failed part way resumes after the frames already live: they are kept on the draft, the retry sends only the rest, never the live ones again (orchestrator review of #127)", async () => {
+  const db = new DatabaseSync(":memory:");
+  const sql = { exec(q, ...b) { const st = db.prepare(q); const out = /^\s*SELECT|\bRETURNING\b/i.test(q) ? st.all(...b) : (st.run(...b), []); return { toArray: () => out.map((r) => ({ ...r })) }; } };
+  const slides = [1, 2, 3, 4].map((i) => ({ title: `f${i}`, body: [], image_url: frameUrl(i) }));
+  addDrafts(sql, [{ id: "story:x:instagram", kind: "story", channel: "instagram", text: "t", slides, status: "approved" }]);
+  assert.deepEqual(framesPublished(sql, { id: "story:x:instagram", ids: ["s1", "s2"] }), { ok: true, live: 2 });
+  assert.deepEqual(getDraft(sql, "story:x:instagram").slides.map((x) => x.published_id ?? null), ["s1", "s2", null, null]);
+  assert.deepEqual(framesPublished(sql, { id: "story:x:instagram", ids: ["s3"] }), { ok: true, live: 3 }, "the next frames in order");
+  assert.equal(framesPublished(sql, { id: "nope", ids: ["a"] }).ok, false);
+  // the retry: only frame 4 is sent; the live ids lead the result
+  const log = [];
+  const fetcher = async (url, init) => {
+    const u = new URL(url), m = init?.method ?? "GET", body = init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null;
+    log.push({ m, path: u.pathname, body });
+    if (u.pathname.endsWith("/me")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.pathname.endsWith("/9/media")) return Response.json({ id: "c4" });
+    if (u.pathname.endsWith("/media_publish")) return Response.json({ id: "s4" });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  const account = { user_id: "9", access_token: "IGAAsecret" };
+  const r = await publishTo("instagram", { account, draft: getDraft(sql, "story:x:instagram"), fetcher, sleep: async () => {} });
+  assert.deepEqual(r, { remote_id: "s1", story_ids: ["s1", "s2", "s3", "s4"] });
+  assert.deepEqual(log.filter((x) => x.m === "POST" && x.path.endsWith("/9/media")).map((x) => x.body.image_url), [frameUrl(4)], "only the frame not live yet");
+  // every frame live already: nothing is called
+  const calls = log.length;
+  const all = await publishTo("instagram", { account, draft: { kind: "story", slides: slides.map((x, i) => ({ ...x, published_id: `s${i + 1}` })) }, fetcher });
+  assert.deepEqual([all.remote_id, all.resumed, log.length], ["s1", true, calls]);
+  // a failure on the resumed run names the frame by its place in the whole story and gives only this run's new ids
+  const fail = async (url, init) => {
+    const u = new URL(url), m = init?.method ?? "GET";
+    if (u.pathname.endsWith("/me")) return Response.json({ user_id: "9" });
+    if (m === "POST" && u.pathname.endsWith("/9/media")) return Response.json({ id: "c" });
+    if (u.pathname.endsWith("/media_publish")) return Response.json({ error: { message: "rate", code: 4 } }, { status: 400 });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  await assert.rejects(publishInstagramStories({ account, imageUrls: [frameUrl(3), frameUrl(4)], already: ["s1", "s2"], fetcher: fail, sleep: async () => {} }),
+    (e) => /instagram story 3 of 4 publish \(2 published before\)/.test(e.message) && e.published.length === 0);
 });

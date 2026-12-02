@@ -455,6 +455,21 @@ export function attachSlides(sql, { id, cards, delayHours = 24 }, { now = Date.n
   return { ok: true, id: d.id, status, guardian };
 }
 
+/**
+ * A story's frames that went out before a failure (cta-story; orchestrator review of #127): the ids Instagram gave them,
+ * kept on the frames in order (`published_id`), so a person's retry resumes after them instead of posting them again.
+ */
+export function framesPublished(sql, { id, ids }, { now = Date.now() } = {}) {
+  ensureDesk(sql);
+  const d = getDraft(sql, id);
+  if (!d || d.kind !== "story" || !Array.isArray(d.slides) || !Array.isArray(ids) || !ids.length) return { ok: false };
+  const queue = ids.map(String).filter((x) => /^[\w-]{1,64}$/.test(x));
+  const slides = d.slides.map((x) => (x.published_id || !queue.length ? x : { ...x, published_id: queue.shift() }));
+  sql.exec("UPDATE drafts SET slides = ? WHERE id = ?", JSON.stringify(slides), d.id);
+  event(sql, { at: iso(now), id: d.id, action: "frames_published", actor: "content-engine", detail: `${slides.filter((x) => x.published_id).length} of ${slides.length} live` });
+  return { ok: true, live: slides.filter((x) => x.published_id).length };
+}
+
 /** A card with its draft's status (the public route serves it only once the draft is approved or published). */
 export function mediaOf(sql, mediaId) {
   ensureDesk(sql);

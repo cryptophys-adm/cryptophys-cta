@@ -230,6 +230,8 @@ export async function publishDraft(env, draft, { now = Date.now(), fetcher, slot
     // One telemetry line per failure (orchestrator review, 2026-11-25, after a Threads post failed with its error only
     // in the studio): the id, channel, kind and the error, at most 200 characters, never a token or a URL's query.
     console.log("cta_publish_failed", JSON.stringify({ id: draft.id, channel: draft.channel, kind: draft.kind, error: safeError(error), step: error?.step ?? null, code: error?.code ?? null, subcode: error?.subcode ?? null }));
+    // A story's frames that went out before the failure are kept, so a retry resumes after them (cta-story).
+    if (draft.kind === STORY_KIND && Array.isArray(error?.published) && error.published.length) await desk(env).framesPublished({ id: draft.id, ids: error.published }, now).catch(() => {});
     return desk(env).published({ id: draft.id, error: String(error?.message ?? error) }, now);
   }
 }

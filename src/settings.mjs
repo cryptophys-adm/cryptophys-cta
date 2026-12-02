@@ -33,7 +33,9 @@ export const AUTO_DEFAULTS = Object.freeze({ threads: Object.freeze(["key_levels
  * An auto kind added after a channel's settings were saved: a stored row saved before `since` gets it as its default did
  * (the owner chose it for those channels); a row a person saved since keeps that person's choice.
  */
-export const AUTO_ADDED = Object.freeze({ story: Object.freeze({ since: "2026-12-02T12:00:00.000Z", channels: Object.freeze(["instagram"]) }) });
+// `since` is before the change that brings the kind (PR #127, opened 2026-12-02 03:34 UTC): only a row saved under the
+// old Channels page, which never showed the kind, gets it; any later save is a person's choice (orchestrator review of #127).
+export const AUTO_ADDED = Object.freeze({ story: Object.freeze({ since: "2026-12-02T03:34:00.000Z", channels: Object.freeze(["instagram"]) }) });
 export const DAYS = Object.freeze(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
 export const TIMEZONE = "Asia/Jakarta";
 const MEDIA_FORMAT = { none: "text", image: "image", video: "video" };
