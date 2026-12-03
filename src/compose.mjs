@@ -14,7 +14,8 @@ import { LEVEL_KINDS } from "./desk.mjs";
 import { initialStatus } from "./channels.mjs";
 import { WARROOM_SOURCES, WARROOM_CHART, sourceOf, warroomText } from "./warroom-drafts.mjs";
 
-export const COMPOSE_KINDS = Object.freeze(["custom", ...KINDS, "warroom"]);
+// The harmonic pattern alert is the engine's only (owner 2026-12-03: a fixed template from harmonics(); not in Create).
+export const COMPOSE_KINDS = Object.freeze(["custom", ...KINDS.filter((k) => k !== "harmonic"), "warroom"]);
 export const COMPOSE_KIND_NAMES = Object.freeze({ custom: "Custom post", key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap", warroom: "War Room" });
 export const MAX_COMPOSE_CHANNELS = CHANNELS.length;
 

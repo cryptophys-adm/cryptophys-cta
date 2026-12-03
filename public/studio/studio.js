@@ -381,6 +381,22 @@
     kf.appendChild(checks);
     bd.appendChild(kf);
 
+    // Harmonic charts (owner 2026-12-03): the charts of this channel's harmonic pattern alerts, once it takes the kind.
+    if ((cfg.harmonic_channels ?? []).includes(c)) {
+      const hf = field("Harmonic charts", "The charts whose harmonic patterns this channel gets once Harmonic pattern is ticked above. 1m is off by default: its patterns age within minutes.");
+      const hc = make("div", "checks");
+      if (!Array.isArray(s.harmonic_charts)) s.harmonic_charts = [];
+      for (const k of cfg.harmonic_charts ?? []) {
+        const l = make("label");
+        const i = make("input"); i.type = "checkbox"; i.checked = s.harmonic_charts.includes(k); i.disabled = !edit;
+        i.addEventListener("change", () => { s.harmonic_charts = (cfg.harmonic_charts ?? []).filter((x) => (x === k ? i.checked : s.harmonic_charts.includes(x))); });
+        l.append(i, make("span", null, ({ M1: "1m", M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k));
+        hc.appendChild(l);
+      }
+      hf.appendChild(hc);
+      bd.appendChild(hf);
+    }
+
     // Auto-approve (owner 2026-11-25): the kinds this channel approves by itself, as soon as a draft is ready and checked.
     const af = field("Auto-approve", "A draft of a kind ticked here is approved by itself as soon as it is ready and checked (its card made, the model's wording done), on a channel that publishes, and goes out at once or at the next slot. An edited draft waits for you. The guardian runs again. Never a custom post.");
     const autos = make("div", "checks");

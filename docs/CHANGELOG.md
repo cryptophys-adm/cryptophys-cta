@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-03 (Harmonic pattern alerts, off until an approver turns them on)
+- feat(harmonic): the owner's "buatkan signal harmonic pattern untuk CTA dan akan mengirimkan signal otomatis tidak terbatas waktu untuk semua timeframe, untuk setiap pattern yang terbentuk fit, lengkap dengan informasi PRZ & Risk Boundaries." A new kind, `harmonic`, reads xauusd's `PublicProjection.harmonics()` (PR-H3, provisional shape) every 5 minutes while gold trades. It posts once per pattern when D forms in the PRZ, and once more if the pattern is invalidated.
+  - The template is fixed and analysis-only: the PRZ as information, the invalidation as the risk boundary, T1/T2 as the pattern's levels.
+  - No daily cap and no posting window. Each chart has its own expiry. The pattern is checked again at publish. The read fails closed.
+  - It ships off in every channel, with no read while off. Charts are chosen per channel (1m off by default). Telegram and Threads only, text only, until the card is built.
+  - Tests HA1 to HA9. The existing tests that pin the kind lists now include the new kind; every old assertion still holds.
+
 ## 2026-12-03 (E2b fix: Claude rewords only the slides and frames the settings keep)
 - fix(agent): in the first real night (2026-12-02 23:09Z), `rewordCards` ran before `settled()`. Three Claude calls (slides on Threads, slides on Instagram, frames on Instagram) were paid for a carousel and a story that the channels' settings then dropped as `kind_off`: the owner keeps key-level maps off. Claude now rewords only the carousels and stories `settled` keeps.
   - Test: with key-level maps off on both channels, no carousel or story is drafted and no request reaches api.anthropic.com. It fails on the old order.

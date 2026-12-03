@@ -228,9 +228,11 @@ export const UNCAPPED_PATTERN_CHARTS = Object.freeze(["M15"]);
  * chart (owner 2026-12-01, "sesuai rekomendasimu", option (a): the M15 pattern posts are truly "Tanpa batas khusus").
  * Its invalidated post, the recap, the maps and the other charts' patterns still count against the 32.
  */
-export const outsideDailyMax = (d) => d?.kind === "pattern" && UNCAPPED_PATTERN_CHARTS.some((c) => String(d?.id ?? "").startsWith(`pattern:${c}:`));
+// The harmonic pattern alert and its follow-up too (owner 2026-12-03: "tidak terbatas waktu"; no daily cap).
+export const outsideDailyMax = (d) => (d?.kind === "pattern" && UNCAPPED_PATTERN_CHARTS.some((c) => String(d?.id ?? "").startsWith(`pattern:${c}:`)))
+  || ((d?.kind === "harmonic" || d?.kind === "harmonic_invalidated") && /^(harmonic|hinvalid):/.test(String(d?.id ?? "")));
 /** The id prefixes `outsideDailyMax` leaves out of the channel's daily count (the Desk's `channelCountsSince`). */
-export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze(UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`));
+export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze([...UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`), "harmonic:", "hinvalid:"]);
 export const patternKey = (p) => `${p.chart}:${p.pattern}:${p.status}:${Math.round(p.upper)}:${Math.round(p.lower)}`;
 
 /**
@@ -419,14 +421,15 @@ export function analysisDrafts(analysis, { now = Date.now(), channels = CHANNELS
 /** The text-only kinds of the pattern family: never a card, whatever the channel's format. */
 export const PATTERN_INVALIDATED = "pattern_invalidated";
 export const PATTERN_RECAP = "pattern_recap";
-export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP]);
+// The harmonic pattern alert and its follow-up (src/harmonic-drafts.mjs) are text until their card is built.
+export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP, "harmonic", "harmonic_invalidated"]);
 /** The kind a channel's settings (kinds, auto-approve) read for a draft's kind. */
 // cta-carousel's daily carousel (owner 2026-12-02: "Daily, from the D1 close", "Auto-approve") is made from the daily
 // close's key-level map: it follows the channel's Key-level map kind and its auto-approve.
 // cta-story's daily story (owner 2026-12-02: "Instagram stories, daily") is made from the same map: it follows the channel's
 // Key-level map kind (its auto-approve is its own kind, "story": AUTO_KINDS). cta-repurpose's weekly review (owner
 // 2026-12-02: "Weekly review series", "Auto-approve both") is a review of the record: it follows the Daily recap kind.
-export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", carousel: "key_levels", story: "key_levels", weekly_review: "daily_recap", reel: "key_levels" });
+export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", carousel: "key_levels", story: "key_levels", weekly_review: "daily_recap", reel: "key_levels", harmonic_invalidated: "harmonic" });
 /** Kinds a person always approves, whatever their family's auto-approve says (E4: Instagram's reel). */
 export const MANUAL_KINDS = Object.freeze(["reel"]);
 export const kindFamily = (kind) => KIND_FAMILY[kind] ?? kind;

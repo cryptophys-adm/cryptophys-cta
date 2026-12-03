@@ -10,6 +10,7 @@
 import { checkContentDraft, levelFailures } from "./guardian.mjs";
 import { initialStatus, mediaStatusOf } from "./channels.mjs";
 import { chartsOfId, patternOfId, patternLookbackMs, DAILY_MAX_EXEMPT_PREFIXES } from "./analysis-drafts.mjs";
+import { harmonicTtlMinutes } from "./harmonic-drafts.mjs";
 
 export const DESK_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS drafts (
@@ -116,7 +117,7 @@ export function ensureDesk(sql) {
 }
 
 /** Kinds whose text is the analysis itself, price levels included (the guardian's allowLevels). */
-export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel", "story", "reel"]);
+export const LEVEL_KINDS = Object.freeze(["key_levels", "pattern", "pattern_invalidated", "pattern_recap", "carousel", "story", "reel", "harmonic", "harmonic_invalidated"]);
 /**
  * The guardian's check of a stored draft, the same way it was drafted: levels for analysis kinds, attribution with an
  * image. A carousel's slides are public words too: the guardian reads the caption and every slide's together.
@@ -139,9 +140,11 @@ export const ANALYSIS_TTL_HOURS = 2;
 const EXPIRABLE = Object.freeze(["pending", "needs_image", "needs_video", "blocked", "approved", "failed"]);
 export const EXPIRED_NOTE = `older than ${ANALYSIS_TTL_HOURS} hours: the price has moved since it was read; make a fresh one from Create`;
 /** Pure: whether a draft is an analysis whose levels have aged past the limit. */
+// A harmonic alert lives its chart's HARMONIC_TTL_MINUTES (at most ANALYSIS_TTL_HOURS; src/harmonic-drafts.mjs).
 export function isStale(d, { now = Date.now(), ttlHours = ANALYSIS_TTL_HOURS } = {}) {
   const made = Date.parse(d?.created_at ?? "");
-  return LEVEL_KINDS.includes(d?.kind) && Number.isFinite(made) && now - made > ttlHours * 3_600_000;
+  const minutes = Math.min(harmonicTtlMinutes(d) ?? Infinity, ttlHours * 60);
+  return LEVEL_KINDS.includes(d?.kind) && Number.isFinite(made) && now - made > minutes * 60_000;
 }
 
 function event(sql, { at, id, action, actor, detail = null }) {
@@ -155,9 +158,13 @@ export function expireStale(sql, { now = Date.now(), ttlHours = ANALYSIS_TTL_HOU
   const cutoff = iso(now - ttlHours * 3_600_000);
   const marks = EXPIRABLE.map(() => "?").join(", ");
   const ids = rows(sql, `SELECT id FROM drafts WHERE kind IN (${LEVEL_KINDS.map(() => "?").join(", ")}) AND status IN (${marks}) AND created_at < ?`, ...LEVEL_KINDS, ...EXPIRABLE, cutoff).map((r) => r.id);
+  // The harmonic alerts by their chart's shorter life (read from the id; the cutoff above already took the older ones).
+  const young = rows(sql, `SELECT id, kind, created_at FROM drafts WHERE kind IN ('harmonic', 'harmonic_invalidated') AND status IN (${marks}) AND created_at >= ?`, ...EXPIRABLE, cutoff);
+  const notes = new Map();
+  for (const r of young) if (isStale(r, { now, ttlHours })) { ids.push(r.id); notes.set(r.id, `older than ${harmonicTtlMinutes(r)} minutes, its chart's limit: the price has moved since it was read`); }
   for (const id of ids) {
     sql.exec("UPDATE drafts SET status = 'expired' WHERE id = ?", id);
-    event(sql, { at: iso(now), id, action: "expired", actor: "content-engine", detail: EXPIRED_NOTE });
+    event(sql, { at: iso(now), id, action: "expired", actor: "content-engine", detail: notes.get(id) ?? EXPIRED_NOTE });
   }
   return ids;
 }

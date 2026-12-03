@@ -46,6 +46,17 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    draft is ready and checked (owner 2026-11-25: "Jendela 0 menit + opsi 3"; it was 15 minutes), unless a person edited
    it; the approval is a person's in every other way (the guardian again, an aged analysis draft expires) and is logged
    as "auto-approve" (`src/agent/auto-approve.mjs`). The scheduled run drafts confirmed chart patterns only ("Only confirmed").
+   **Harmonic pattern alerts** (owner 2026-12-03: "buatkan signal harmonic pattern untuk CTA dan akan mengirimkan signal
+   otomatis tidak terbatas waktu untuk semua timeframe, untuk setiap pattern yang terbentuk fit, lengkap dengan informasi
+   PRZ & Risk Boundaries."; `src/harmonic-drafts.mjs`): from xauusd's `PublicProjection.harmonics()`, once per pattern
+   when D has formed in the PRZ (never while XABC forms or the PRZ is only projected), one follow-up when it is
+   invalidated; a fixed template, analysis and education under rule 3 (the PRZ as information, the risk boundary as the
+   pattern's own invalidation, T1/T2 as its measured levels; never an entry, stop, take profit or BUY/SELL); no model
+   text; no daily cap and no posting window; each draft expires after its chart's limit (1m 15 min, 5m 30 min, 15m 1 h,
+   H1, H4 and D1 2 h). For this kind only, "terbentuk fit" stands in for "Only confirmed". The kind ships off: no channel
+   drafts it, auto-approves it or makes the read until an approver ticks it in the studio (its charts per channel, 1m off
+   by default); text channels only (Telegram, Threads) until its card is built. A missing method or an answer it cannot
+   read drafts nothing.
    An analysis draft (the key-level map, a pattern post) expires 2 hours after it was made from the analysis (owner
    2026-11-17: "kadaluwarsa otomatis"): it is never approved, sent again, copied or published after that; a fresh one is
    made from Create with the latest analysis. A recap is about the past and does not expire.
