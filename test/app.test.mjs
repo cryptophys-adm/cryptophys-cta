@@ -1879,3 +1879,33 @@ test("cta-write logs why it did not run (cta_write_status, the reason only): off
   assert.deepEqual([lines[1].status, lines[1].why], ["skipped", "no_key"], "no model key: the skip and its reason");
   assert.ok(!logs.join("\n").includes("Gold held its range"), "never the text");
 });
+
+test("E2b: a carousel or story the channel's settings drop (kind_off) is never sent to Claude (2026-12-03: three calls were paid for dropped drafts)", async () => {
+  resetKeyCacheForTests();
+  const { defaultSettings } = await import("../src/settings.mjs");
+  const CLOSE = "2026-12-02T22:00:00.000Z";
+  const zones = { D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }] };
+  const reading = { at: "2026-12-02T23:09:00.000Z", price: 4118.4, zones: [], patterns: [], structure: {}, zones_by_chart: zones, closed: { D1: CLOSE, H4: CLOSE, H1: CLOSE } };
+  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "paid_capped", paid_cap_usd: 10 }, global: { paid_off: false } } } : { outcome: "succeeded", result: {} }) };
+  const base = env({ CONTENT_CHANNELS: "threads,instagram", ANTHROPIC_API_KEY: "sk-test", AGENTS: kernel });
+  const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, analysis: async () => reading } };
+  const d = base.d;
+  const at = Date.parse("2026-12-02T23:09:30Z");
+  saveStudioSetting(d.sql, { key: "agent_model_anthropic", value: { model: "test-model", models: { "test-model": { in: 4, out: 20, cache_write: 5, cache_read: 0.2 } } }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true }, actor: "owner" }, { now: at });
+  // The owner's choice: key-level maps (and with them the carousel and the story) off on both channels.
+  for (const channel of ["threads", "instagram"]) {
+    const s = JSON.parse(JSON.stringify(defaultSettings(channel)));
+    s.kinds = s.kinds.filter((k) => k !== "key_levels");
+    saveChannelSettings(d.sql, { channel, settings: s, actor: "owner" });
+  }
+  const calls = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (u, init) => { calls.push(String(u)); return orig(u, init); };
+  let r;
+  try { r = await draftAnalysis(e, { now: at }); } finally { globalThis.fetch = orig; }
+  assert.ok(!r.drafts.some((x) => /^(carousel|story):/.test(x.id)), "dropped by the settings");
+  assert.ok(!calls.some((u) => u.includes("api.anthropic.com")), "never sent to the model");
+  assert.ok(!r.cards_written, "nothing reworded");
+});

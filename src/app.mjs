@@ -433,13 +433,15 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
   const reels = !reelOk ? [] : maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && m.channel === "instagram" && analysis?.closed?.D1)
     .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id));
   stories.push(...reels);
-  // E2b: Claude rewords the slides' and frames' words before their cards are rendered (src/agent/reword.mjs), while
-  // cta-write is on for the kind; each slide that fails a guard keeps its template words.
-  const cardsWritten = await rewordCards(env, d, [...carousels, ...stories], { now, closed: analysis?.closed?.D1 }).catch((e) => ({ error: String(e?.message ?? e).slice(0, 160) }));
   // cta-repurpose (src/agent/repurpose.mjs; owner 2026-12-02: "Weekly review series", "Auto-approve both"): Tuesday,
   // Wednesday and Friday at 12:00 WIB, one part of last week's review on REVIEW_CHANNELS (Threads), from our own record.
   const review = await reviewPart(env, d, { now, channels }).catch((e) => ({ drafts: [], error: String(e?.message ?? e).slice(0, 160) }));
   const rest = await settled(env, [...maps, ...carousels, ...stories, ...review.drafts, ...recap.drafts], settings, now, dropped);
+  // E2b: Claude rewords the slides' and frames' words before their cards are rendered (src/agent/reword.mjs), while
+  // cta-write is on for the kind; each slide that fails a guard keeps its template words. Only the drafts the channels'
+  // settings keep (after `settled`): a carousel or story dropped there (kind_off, the day's cap) is never sent to the
+  // model (2026-12-03: three calls were paid for slides and frames of drafts then dropped as kind_off).
+  const cardsWritten = await rewordCards(env, d, rest.filter((x) => x.kind === CAROUSEL_KIND || x.kind === STORY_KIND), { now, closed: analysis?.closed?.D1 }).catch((e) => ({ error: String(e?.message ?? e).slice(0, 160) }));
   const added = rest.length ? await d.add(rest, now) : [];
   if (recap.drafts.length) await d.saveStudioSetting({ key: PATTERN_RECAP_KEY, value: { at: new Date(now).toISOString(), signature: recap.signature }, actor: "cta-agent" }, now);
   const drafts = [...pat.drafts, ...rest];
