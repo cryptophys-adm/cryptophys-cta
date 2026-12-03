@@ -361,7 +361,7 @@ test("AG9 Replies: the triage, the fixed market answer, the reply checks, the dr
 
 test("AG10 auto-approve: as soon as a draft is ready (owner 2026-11-25: \"Jendela 0 menit + opsi 3\"; it was 15 minutes), never an edited one; the owner's four kinds on Threads by default", () => {
   assert.equal(AUTO_WINDOW_MINUTES, 0);
-  assert.deepEqual(AUTO_KINDS, ["key_levels", "pattern", "daily_recap", "warroom", "story"], "owner 2026-11-25: Chart pattern (confirmed), Key-level map, Daily recap, War Room; 2026-12-02: the story (\"Auto-approve both\")");
+  assert.deepEqual(AUTO_KINDS, ["key_levels", "pattern", "daily_recap", "warroom", "story", "harmonic"], "owner 2026-11-25: Chart pattern (confirmed), Key-level map, Daily recap, War Room; 2026-12-02: the story (\"Auto-approve both\"); 2026-12-03: the harmonic alert, a choice only (in no channel's defaults)");
   assert.deepEqual(AUTO_DEFAULTS, { threads: ["key_levels", "pattern", "daily_recap", "warroom"], instagram: ["story"] });
   assert.equal(autoAt({ ready_at: "2026-11-25T06:00:00.000Z" }), "2026-11-25T06:00:00.000Z");
   assert.equal(autoAt({ ready_at: "2026-11-25T06:00:00.000Z", edited: true }), null, "an edited draft waits for a person");

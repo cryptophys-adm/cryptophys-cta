@@ -6,7 +6,8 @@
 //   enabled      the channel gets drafts (and, once publishing is on, posts); CONTENT_CHANNELS still bounds it
 //   format       text | image | video: only the formats the channel's publisher can post today (FORMATS); the others
 //                are listed as planned (PLANNED_FORMATS) and refused until their publisher is built
-//   kinds        which drafts the channel gets: key-level map, chart pattern, daily recap
+//   kinds        which drafts the channel gets: key-level map, chart pattern, daily recap, harmonic pattern (off until ticked)
+//   harmonic_charts  the charts of the channel's harmonic pattern alerts (5m, 15m, H1, H4, D1 by default; 1m by choice)
 //   max_per_day  at most this many drafts a day for the channel (all kinds but the M15 pattern posts: outsideDailyMax)
 //   schedule     posting slots: days of the week and times in WIB (UTC+7). The per-channel scheduler
 //                (src/scheduler.mjs) publishes the channel's oldest approved post at each slot; no slots: at approval
@@ -15,14 +16,21 @@
 import { CHANNELS, CHANNEL_SPECS, HASHTAGS, initialStatus } from "./channels.mjs";
 import { CHART_CREDIT } from "./drafts.mjs";
 import { kindFamily, TEXT_ONLY_KINDS, outsideDailyMax } from "./analysis-drafts.mjs";
+import { HARMONIC, HARMONIC_CHARTS, HARMONIC_DEFAULT_CHARTS } from "./harmonic-drafts.mjs";
 
-export const KINDS = Object.freeze(["key_levels", "pattern", "daily_recap"]);
-export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap" });
+export const KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", HARMONIC]);
+export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap", [HARMONIC]: "Harmonic pattern" });
+/**
+ * Kinds a channel does not take until a person ticks them (owner 2026-12-03, the harmonic pattern alert: automatic
+ * publishing is the owner's click, not the merge). A stored row keeps its own kinds list, so it is off there too.
+ */
+export const OFF_BY_DEFAULT_KINDS = Object.freeze([HARMONIC]);
+export { HARMONIC_CHARTS, HARMONIC_DEFAULT_CHARTS };
 /**
  * The kinds a channel may approve automatically, 15 minutes after a draft is ready (owner 2026-11-25: "Chart pattern
  * (confirmed), Key-level map, Daily recap, War Room"; src/agent/auto-approve.mjs). Never a custom post.
  */
-export const AUTO_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "story"]);
+export const AUTO_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "story", HARMONIC]);
 export const AUTO_KIND_NAMES = Object.freeze({ ...KIND_NAMES, warroom: "War Room", story: "Story" });
 /**
  * The channels that approve automatically by default: the agent's phase 1, Threads, with the four kinds the owner chose;
@@ -63,11 +71,13 @@ export function defaultSettings(channel) {
   return {
     enabled: true,
     format: FORMATS[channel]?.[0] ?? "text",
-    kinds: [...KINDS],
+    kinds: KINDS.filter((k) => !OFF_BY_DEFAULT_KINDS.includes(k)),
     max_per_day: 6,
     schedule: [],
     hashtags: HASHTAGS[channel] ?? "",
-    auto_approve: [...(AUTO_DEFAULTS[channel] ?? [])]
+    auto_approve: [...(AUTO_DEFAULTS[channel] ?? [])],
+    // The charts whose harmonic patterns the channel gets, once it takes the kind (1m only by a person's choice).
+    harmonic_charts: [...HARMONIC_DEFAULT_CHARTS]
   };
 }
 
@@ -113,6 +123,10 @@ export function normalizeSettings(channel, input) {
   if ("auto_approve" in input) {
     if (!Array.isArray(input.auto_approve) || input.auto_approve.some((k) => !AUTO_KINDS.includes(k))) return { ok: false, error: `auto_approve: kinds among ${AUTO_KINDS.join(", ")}` };
     out.auto_approve = AUTO_KINDS.filter((k) => input.auto_approve.includes(k));
+  }
+  if ("harmonic_charts" in input) {
+    if (!Array.isArray(input.harmonic_charts) || input.harmonic_charts.some((c) => !HARMONIC_CHARTS.includes(c))) return { ok: false, error: `harmonic_charts: charts among ${HARMONIC_CHARTS.join(", ")}` };
+    out.harmonic_charts = HARMONIC_CHARTS.filter((c) => input.harmonic_charts.includes(c));
   }
   // Threads takes one topic tag instead (owner 2026-11-25): its hashtag line stays empty, whatever was stored.
   if ("hashtags" in input && channel !== "threads") {

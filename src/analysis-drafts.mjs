@@ -33,11 +33,19 @@ export const zoneRange = (low, high) => (f2(low) === f2(high) ? f2(low) : `${f2(
 /** "an H4", "a D1". */
 const an = (chart) => `${/^[HM]/.test(String(chart)) ? "an" : "a"} ${chart}`;
 
+/**
+ * The closing block of an analysis post, one for every kind: a blank line, TradingView's credit where the post is the
+ * card (`chart`; Instagram, YouTube and TikTok always), the disclaimer (X: the short one) and the hashtag line.
+ */
+export function closingLines(channel, { chart = false } = {}) {
+  return ["", ...(chart || ["instagram", "youtube", "tiktok"].includes(channel) ? [CHART_CREDIT] : []), channel === "x" ? SHORT_DISCLAIMER : ANALYSIS_DISCLAIMER, ...[ANALYSIS_HASHTAGS[channel] ?? ""].filter(Boolean)];
+}
+
 export function finish(lines, channel) {
   // X: the short disclaimer, so the analysis keeps its lines within 280 characters.
   // Instagram, YouTube, TikTok: the post is the card (or its video) with TradingView's chart, so the caption names it
   // (the guardian's attribution).
-  const tail = ["", ...(["instagram", "youtube", "tiktok"].includes(channel) ? [CHART_CREDIT] : []), channel === "x" ? SHORT_DISCLAIMER : ANALYSIS_DISCLAIMER, ...[ANALYSIS_HASHTAGS[channel] ?? ""].filter(Boolean)];
+  const tail = closingLines(channel);
   const max = TEXT_LIMITS[channel] ?? 500;
   // Too long: drop body lines from the end (never the title or the disclaimer).
   let body = [...lines];
@@ -228,9 +236,11 @@ export const UNCAPPED_PATTERN_CHARTS = Object.freeze(["M15"]);
  * chart (owner 2026-12-01, "sesuai rekomendasimu", option (a): the M15 pattern posts are truly "Tanpa batas khusus").
  * Its invalidated post, the recap, the maps and the other charts' patterns still count against the 32.
  */
-export const outsideDailyMax = (d) => d?.kind === "pattern" && UNCAPPED_PATTERN_CHARTS.some((c) => String(d?.id ?? "").startsWith(`pattern:${c}:`));
+// The harmonic pattern alert and its follow-up too (owner 2026-12-03: "tidak terbatas waktu"; no daily cap).
+export const outsideDailyMax = (d) => (d?.kind === "pattern" && UNCAPPED_PATTERN_CHARTS.some((c) => String(d?.id ?? "").startsWith(`pattern:${c}:`)))
+  || ((d?.kind === "harmonic" || d?.kind === "harmonic_invalidated") && /^(harmonic|hinvalid):/.test(String(d?.id ?? "")));
 /** The id prefixes `outsideDailyMax` leaves out of the channel's daily count (the Desk's `channelCountsSince`). */
-export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze(UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`));
+export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze([...UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`), "harmonic:", "hinvalid:"]);
 export const patternKey = (p) => `${p.chart}:${p.pattern}:${p.status}:${Math.round(p.upper)}:${Math.round(p.lower)}`;
 
 /**
@@ -426,7 +436,7 @@ export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP]);
 // cta-story's daily story (owner 2026-12-02: "Instagram stories, daily") is made from the same map: it follows the channel's
 // Key-level map kind (its auto-approve is its own kind, "story": AUTO_KINDS). cta-repurpose's weekly review (owner
 // 2026-12-02: "Weekly review series", "Auto-approve both") is a review of the record: it follows the Daily recap kind.
-export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", carousel: "key_levels", story: "key_levels", weekly_review: "daily_recap", reel: "key_levels" });
+export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", carousel: "key_levels", story: "key_levels", weekly_review: "daily_recap", reel: "key_levels", harmonic_invalidated: "harmonic" });
 /** Kinds a person always approves, whatever their family's auto-approve says (E4: Instagram's reel). */
 export const MANUAL_KINDS = Object.freeze(["reel"]);
 export const kindFamily = (kind) => KIND_FAMILY[kind] ?? kind;

@@ -18,7 +18,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import puppeteer from "@cloudflare/puppeteer";
 import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, draftsWithPrefixSince, putReelCheck, endReelCheck } from "./desk.mjs";
 import { editCheck } from "./compose.mjs";
-import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, agentTrends, agentComments, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn } from "./app.mjs";
+import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, agentTrends, agentComments, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn, draftHarmonics } from "./app.mjs";
 import { SCHEDULE_CRON } from "./scheduler.mjs";
 import ORGANISM from "../organism.json" with { type: "json" };
 import { versionOf, organismDna } from "./version.mjs";
@@ -149,6 +149,7 @@ export default {
     // drafted, its card made when it takes one, and, under the auto-approve rule, published in this run.
     if (event?.cron === PATTERN_CRON) {
       const at = event.scheduledTime || Date.now();
+      await harmonicRun(env, at, fail); // the harmonic pattern alerts (owner 2026-12-03), whatever the switch
       if (!fastPassOn(env) || !analysisRunDue(at)) return;
       const live = await draftAnalysis(env, { now: at, fast: true }).catch(fail);
       if (live?.added?.length || live?.dropped?.length || live?.status === "error") console.log("cta_pattern_drafts", JSON.stringify(live));
@@ -189,6 +190,18 @@ export default {
  * Right after a run's drafts have their cards (owner 2026-11-25: "Jendela 0 menit + opsi 3"): cta-write, auto-approve
  * and publishing at once, the scheduler's own steps (runSchedule), instead of waiting for its next 5-minute tick.
  */
+/**
+ * The harmonic pattern alerts (owner 2026-12-03: "tidak terbatas waktu"), every 5 minutes whenever gold trades,
+ * independent of PATTERN_FAST_PASS: no read while no channel takes the kind; the cards, then auto-approve and publishing.
+ */
+async function harmonicRun(env, at, fail) {
+  if (!analysisRunDue(at)) return;
+  const h = await draftHarmonics(env, { now: at }).catch(fail);
+  if (h?.added?.length || h?.dropped?.length || ["error", "unreadable", "no_method"].includes(h?.status)) console.log("cta_harmonic_drafts", JSON.stringify(h));
+  // Every harmonic draft waits for its card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya text").
+  if (h?.added?.length) { await cards(env, fail); await publishNow(env, fail); }
+}
+
 async function publishNow(env, fail) {
   const r = await runSchedule(env, { now: Date.now() }).catch(fail);
   if (r?.slots?.length || r?.auto?.length || r?.status === "error" || r?.written) console.log("cta_schedule", JSON.stringify(r));

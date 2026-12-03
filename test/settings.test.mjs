@@ -27,7 +27,9 @@ test("formats: only what each channel's publisher posts today; the rest is plann
 test("the defaults are what the engine did before settings existed", () => {
   for (const c of CHANNELS) {
     const d = defaultSettings(c);
-    assert.deepEqual([d.enabled, d.kinds, d.max_per_day, d.schedule, d.hashtags], [true, KINDS, 6, [], HASHTAGS[c]]);
+    // The harmonic pattern alert (2026-12-03) is a kind no channel takes until a person ticks it.
+    assert.deepEqual([d.enabled, d.kinds, d.max_per_day, d.schedule, d.hashtags], [true, KINDS.filter((k) => k !== "harmonic"), 6, [], HASHTAGS[c]]);
+    assert.deepEqual(d.kinds, ["key_levels", "pattern", "daily_recap"]);
   }
   assert.deepEqual(effectiveSettings({}), Object.fromEntries(CHANNELS.map((c) => [c, defaultSettings(c)])));
   // A stored row that no longer validates falls back to the defaults, never to a broken shape.
@@ -39,7 +41,7 @@ test("validation: kinds, the daily maximum, schedule slots in WIB, hashtags; any
     schedule: [{ days: ["fri", "mon"], time: "19:30" }, { days: ["mon", "fri"], time: "19:30" }, { days: ["sat"], time: "08:05" }], hashtags: "  #XAUUSD   #gold_edu " });
   assert.ok(ok.ok, ok.error);
   assert.deepEqual(ok.settings, { enabled: false, format: "text", kinds: ["key_levels", "pattern"], max_per_day: 3,
-    schedule: [{ days: ["sat"], time: "08:05" }, { days: ["mon", "fri"], time: "19:30" }], hashtags: "", auto_approve: ["key_levels", "pattern", "daily_recap", "warroom"] }, "Threads takes no hashtag line: one topic tag through the API; it approves the owner's four kinds automatically (owner 2026-11-25)");
+    schedule: [{ days: ["sat"], time: "08:05" }, { days: ["mon", "fri"], time: "19:30" }], hashtags: "", auto_approve: ["key_levels", "pattern", "daily_recap", "warroom"], harmonic_charts: ["M5", "M15", "H1", "H4", "D1"] }, "Threads takes no hashtag line: one topic tag through the API; it approves the owner's four kinds automatically (owner 2026-11-25)");
   assert.equal(normalizeSettings("telegram", { hashtags: "  #XAUUSD   #gold_edu " }).settings.hashtags, "#XAUUSD #gold_edu", "the other channels keep theirs");
   const bad = [
     ["unknown", {}], ["x", null], ["x", []], ["x", { enabled: "yes" }], ["x", { kinds: ["meme"] }], ["x", { max_per_day: 0 }], ["x", { max_per_day: 33 }],

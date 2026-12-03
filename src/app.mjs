@@ -2,6 +2,7 @@
 // run it under Node). src/index.mjs holds the Durable Object and the RPC entrypoints.
 import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
+import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, HARMONIC_VOLUME, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
 import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, KIND_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
@@ -210,6 +211,19 @@ export async function publishDraft(env, draft, { now = Date.now(), fetcher, slot
       return { status: "expired", held: "projection_reached_at_publish" };
     }
   }
+  // A harmonic alert goes out only while its pattern still stands (owner 2026-12-03): read again from harmonics(); the
+  // pattern gone, invalidated or expired, or its T2 reached, and it expires instead. An answer that cannot be read holds
+  // it (never published unchecked); its chart's short life ends it.
+  if (draft.kind === HARMONIC) {
+    const res = typeof env.PROJECTION?.harmonics === "function" ? await env.PROJECTION.harmonics({}).catch(() => null) : null;
+    const why = harmonicPublishGate(draft, res);
+    if (why === "unchecked") return { status: "approved", held: "harmonic_unchecked" };
+    if (why) {
+      await desk(env).expire({ id: draft.id, reason: why }, now);
+      console.log("cta_publish_skipped", JSON.stringify({ id: draft.id, channel: draft.channel, reason: why }));
+      return { status: "expired", held: why };
+    }
+  }
   // One claim before the platform is called (orchestrator review of #93): only the run that moves the draft from approved
   // to publishing posts it; a second run at the same moment gets "already_publishing" and calls nothing.
   const claim = await desk(env).claimPublish({ id: draft.id }, now);
@@ -384,6 +398,37 @@ async function fastPatternPass(env, { now = Date.now() } = {}) {
   const p = await patternPass(env, d, reading, { now, channels, settings, dropped });
   await d.saveStudioSetting({ key: FAST_CLOSED_KEY, value: { at: new Date(now).toISOString(), at_close_ms: res.at_close_ms ?? null, closed: res.closed }, actor: "cta-agent" }, now);
   return { status: "read", charts: PATTERN_CHARTS, closed: res.closed, patterns: res.patterns.length, price_from: priceFrom, drafts: p.drafts.map((x) => ({ id: x.id, status: x.status })), added: p.added, ...(dropped.length ? { dropped } : {}) };
+}
+
+/**
+ * The harmonic pattern alerts (owner 2026-12-03: "buatkan signal harmonic pattern untuk CTA dan akan mengirimkan signal
+ * otomatis tidak terbatas waktu untuk semua timeframe, untuk setiap pattern yang terbentuk fit, lengkap dengan informasi
+ * PRZ & Risk Boundaries."; src/harmonic-drafts.mjs), every 5 minutes while gold trades. Nothing at all, not even the
+ * read, while no channel takes the kind (off in every channel until an approver ticks it). Fail closed: no method, an
+ * answer that cannot be read or an empty one drafts nothing.
+ */
+export const HARMONIC_CLOSE_KEY = "harmonic_last_close";
+export async function draftHarmonics(env, { now = Date.now() } = {}) {
+  const { settings } = await channelSettings(env);
+  const channelCharts = Object.fromEntries(draftingChannels(channelsOf(env), settings)
+    .filter((c) => HARMONIC_CHANNELS.includes(c) && settings[c]?.kinds?.includes(HARMONIC) && settings[c]?.harmonic_charts?.length)
+    .map((c) => [c, settings[c].harmonic_charts.filter((x) => HARMONIC_CHARTS.includes(x))]));
+  if (!Object.keys(channelCharts).length) return { status: "off" };
+  if (typeof env.PROJECTION?.harmonics !== "function") return { status: "no_method" };
+  const d = desk(env);
+  // An unchanged close is skipped by xauusd itself (sinceCloseMs, PR 848): no draft work until a chart closes again.
+  const last = (await d.studioSetting(HARMONIC_CLOSE_KEY))?.value?.at_close_ms ?? null;
+  const read = readHarmonics(await env.PROJECTION.harmonics(Number.isFinite(last) ? { sinceCloseMs: last } : {}));
+  if (!read.ok && read.reason === "unchanged") return { status: "unchanged" };
+  if (!read.ok) return { status: "unreadable", reason: read.reason };
+  const known = new Set([...(await d.idsWithPrefix("harmonic:")), ...(await d.idsWithPrefix("hinvalid:"))]);
+  const history = await d.draftsSince("harmonic:", new Date(now - HARMONIC_LOOKBACK_MS).toISOString());
+  const dropped = [...read.skipped.map((x) => ({ ...x, reason: `unreadable_${x.reason}` }))];
+  const made = harmonicDrafts(read, { channelCharts, known, history, now, skipped: dropped });
+  const drafts = await settled(env, made, settings, now, dropped);
+  const added = drafts.length ? await d.add(drafts, now) : [];
+  if (read.at_close_ms != null) await d.saveStudioSetting({ key: HARMONIC_CLOSE_KEY, value: { at_close_ms: read.at_close_ms }, actor: "cta-agent" }, now);
+  return { status: "read", patterns: read.patterns.length, drafts: drafts.map((x) => ({ id: x.id, status: x.status })), added, ...(dropped.length ? { dropped } : {}) };
 }
 
 /**
@@ -713,7 +758,7 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/harmonic-card", "/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
 const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm|mp4)$/;
@@ -1126,6 +1171,27 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
         if (typeof launch !== "function") return json({ error: "no_browser" }, 503);
         return rpc(() => reelCheck(env, { launch, now: now ? now * 1000 : Date.now(), actor: identity.subject }), "reel_check_failed");
       }
+      // The harmonic card's look check (owner 2026-12-03, before the kind is turned on; approver): the newest harmonic
+      // pattern of one chart from harmonics() now, rendered as its card in Browser Run and shown here. No draft is made,
+      // nothing is stored or published. `invalidated=1`: the follow-up's card, from an invalidated pattern.
+      if (route === "GET /api/studio/harmonic-card") {
+        const denied = approverOnly(role);
+        if (denied) return denied;
+        if (typeof launch !== "function") return json({ error: "no_browser" }, 503);
+        const chart = String(url.searchParams.get("chart") || "");
+        if (!HARMONIC_CHARTS.includes(chart)) return json({ error: "chart", hint: `one of ${HARMONIC_CHARTS.join(", ")}` }, 400);
+        if (typeof env.PROJECTION?.harmonics !== "function") return json({ error: "no_method", hint: "the AI Worker has no harmonics() yet" }, 503);
+        try {
+          const read = readHarmonics(await env.PROJECTION.harmonics({}));
+          if (!read.ok) return json({ error: "unreadable", reason: read.reason }, 502);
+          const d = harmonicPreviewDraft(read, chart, { invalidated: url.searchParams.get("invalidated") === "1", now: now ? now * 1000 : Date.now() });
+          if (!d) return json({ error: "no_pattern", hint: `no harmonic pattern with D formed on ${chart} right now` }, 404);
+          const bytes = await renderCard(d, brandOf(DEFAULT_BRAND), { launch, disclaimers: [DISCLAIMER, ANALYSIS_DISCLAIMER] });
+          return new Response(bytes, { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+        } catch (e) {
+          return json({ error: "render_failed", reason: String(e?.message ?? e).slice(0, 200) }, 502);
+        }
+      }
       // Growth (src/growth.mjs): A/B results, best posting times per channel, evergreen suggestions.
       if (route === "GET /api/studio/growth") {
         return rpc(async () => {
@@ -1254,7 +1320,7 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
       }
       // The Channels page: each channel's settings, what it can take, and who changed them last. Never a token.
       if (route === "GET /api/studio/settings") {
-        return rpc(async () => ({ ...(await channelSettings(env, { strict: true })), formats: FORMATS, planned: PLANNED_FORMATS, kinds: KINDS, kind_names: KIND_NAMES, auto_kinds: AUTO_KINDS, auto_kind_names: AUTO_KIND_NAMES, days: DAYS,
+        return rpc(async () => ({ ...(await channelSettings(env, { strict: true })), formats: FORMATS, planned: PLANNED_FORMATS, kinds: KINDS, kind_names: KIND_NAMES, auto_kinds: AUTO_KINDS, auto_kind_names: AUTO_KIND_NAMES, harmonic_charts: HARMONIC_CHARTS, harmonic_channels: HARMONIC_CHANNELS, harmonic_volume: HARMONIC_VOLUME, days: DAYS,
           timezone: TIMEZONE, max_per_day: MAX_PER_DAY, max_slots: MAX_SLOTS, can_edit: role === "approver" }), "settings_failed");
       }
       if (route === "POST /api/studio/settings") {
