@@ -383,26 +383,34 @@
 
     // Harmonic charts (owner 2026-12-03): the charts of this channel's harmonic pattern alerts, once it takes the kind.
     if ((cfg.harmonic_channels ?? []).includes(c)) {
-      const hf = field("Harmonic charts", "The charts whose harmonic patterns this channel gets once Harmonic pattern is ticked above, each post with its card (TradingView's chart with the XABCD legs, the PRZ and the invalidation). 1m is off by default: its patterns age within minutes. Threads, Telegram and Instagram only: X's length cannot hold the post, and YouTube and TikTok do not take this kind.");
+      const hf = field("Harmonic charts", "The charts whose harmonic patterns this channel gets once Harmonic pattern is ticked above, each post with its card (TradingView's chart with the XABCD legs, the PRZ and the invalidation). Only patterns the higher-timeframe trend supports are posted, from 5m up. Threads, Telegram and Instagram only: X's length cannot hold the post, and YouTube and TikTok do not take this kind.");
       const hc = make("div", "checks");
       if (!Array.isArray(s.harmonic_charts)) s.harmonic_charts = [];
       for (const k of cfg.harmonic_charts ?? []) {
         const l = make("label");
         const i = make("input"); i.type = "checkbox"; i.checked = s.harmonic_charts.includes(k); i.disabled = !edit;
         i.addEventListener("change", () => { s.harmonic_charts = (cfg.harmonic_charts ?? []).filter((x) => (x === k ? i.checked : s.harmonic_charts.includes(x))); });
-        // xauusd's study (13 trading days): posts and invalidated follow-ups a day, so an approver sees the volume first.
+        // xauusd's study (13 trading days): posts and invalidated follow-ups a day, before the trend filter, so an approver
+        // sees the volume first.
         const v = cfg.harmonic_volume?.[k];
         const per = (n) => (n >= 1 ? `about ${Math.round(n)} a day` : n > 0 ? `about ${Math.round(n * 7)} a week` : "none in 13 days");
-        const vol = v ? ` (${per(v.mean)}${v.max ? `, up to ${v.max} a day` : ""}${v.invalidated ? `; invalidated: ${per(v.invalidated)}` : ""})` : "";
-        l.append(i, make("span", null, `${({ M1: "1m", M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k}${vol}`));
+        const before = `before the trend filter: ${per(v?.mean ?? 0)}${v?.max ? `, up to ${v.max} a day` : ""}${v?.invalidated ? `; invalidated: ${per(v.invalidated)}` : ""}`;
+        const vol = !v ? "" : v.with_trend ? ` (with the trend: ${per(v.with_trend.mean)}, up to ${v.with_trend.max} a day; ${before})` : ` (${before}; expect fewer)`;
+        l.append(i, make("span", null, `${({ M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k}${vol}`));
         hc.appendChild(l);
       }
       hf.appendChild(hc);
+      // The invalidated follow-up, off until an approver ticks it (owner 2026-12-03).
+      const fu = make("label", "switch");
+      const fi = make("input"); fi.type = "checkbox"; fi.checked = s.harmonic_invalidated === true; fi.disabled = !edit;
+      fi.addEventListener("change", () => { s.harmonic_invalidated = fi.checked; });
+      fu.append(fi, make("span", null, "Post when a harmonic pattern is invalidated"));
+      hf.appendChild(fu);
       // The card's look check (approver): the newest pattern of a chart rendered as its card now; nothing is drafted.
       if (edit) {
         const pv = make("div", "hint", "Preview a card (nothing is drafted or posted): ");
         for (const k of cfg.harmonic_charts ?? []) {
-          const a = make("a", null, ({ M1: "1m", M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k);
+          const a = make("a", null, ({ M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k);
           a.href = `/api/studio/harmonic-card?chart=${encodeURIComponent(k)}`; a.target = "_blank"; a.rel = "noopener";
           pv.append(a, " ");
         }

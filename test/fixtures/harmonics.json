@@ -1,5 +1,5 @@
 {
-  "_note": "The shape of xauusd PublicProjection.harmonics() as fixed in xauusd PR 848 (field list 2026-12-03). Placeholder numbers; times are bar-close ms. The test strips this _note key before use.",
+  "_note": "The shape of xauusd PublicProjection.harmonics() as fixed in xauusd PR 848 (field list 2026-12-03), with the per-pattern trend of PR-H4 on the two posted patterns. Placeholder numbers; times are bar-close ms. The test strips this _note key before use.",
   "version": "cryptophys.public-harmonics.v1",
   "mode": "on",
   "at_close_ms": 1764770400000,
@@ -17,14 +17,16 @@
       "points": { "X": { "price": 2668.2, "time_ms": 1764745200000 }, "A": { "price": 2640.1, "time_ms": 1764750600000 }, "B": { "price": 2655.3, "time_ms": 1764755100000 }, "C": { "price": 2631.0, "time_ms": 1764761100000 }, "D": { "price": 2661.7, "time_ms": 1764769500000 } },
       "prz": { "low": 2659.4, "high": 2664.0 }, "invalidation": { "level": 2670.5, "basis": "x" },
       "targets": { "leg": "CD", "t1": 2650.0, "t2": 2642.8, "t1_reached": false, "t2_reached": false, "t1_reached_ms": null, "t2_reached_ms": null },
-      "progress": "none", "geometry_score": 0.79, "geometry_provisional": false, "d_formed_ms": 1764769500000, "reversal_confirmed_ms": 1764770400000, "ended": null
+      "progress": "none", "geometry_score": 0.79, "geometry_provisional": false, "d_formed_ms": 1764769500000, "reversal_confirmed_ms": 1764770400000, "ended": null,
+      "trend": { "charts": { "1H": "down", "4H": "down" }, "bias": "down", "with": true }
     },
     {
       "id": "hp-0a1b2c3d", "chart": "1H", "pattern": "gartley", "name": "Gartley", "direction": "bullish", "state": "D_IN_PRZ", "live": true, "scale_k": 1,
       "points": { "X": { "price": 2610.4, "time_ms": 1764723600000 }, "A": { "price": 2655.8, "time_ms": 1764734400000 }, "B": { "price": 2627.7, "time_ms": 1764745200000 }, "C": { "price": 2643.1, "time_ms": 1764756000000 }, "D": { "price": 2620.5, "time_ms": 1764766800000 } },
       "prz": { "low": 2618.2, "high": 2623.9 }, "invalidation": { "level": 2612.0, "basis": "x" },
       "targets": { "leg": "AD", "t1": 2634.9, "t2": 2643.8, "t1_reached": false, "t2_reached": false, "t1_reached_ms": null, "t2_reached_ms": null },
-      "progress": "none", "geometry_score": 0.87, "geometry_provisional": false, "d_formed_ms": 1764766800000, "reversal_confirmed_ms": null, "ended": null
+      "progress": "none", "geometry_score": 0.87, "geometry_provisional": false, "d_formed_ms": 1764766800000, "reversal_confirmed_ms": null, "ended": null,
+      "trend": { "charts": { "4H": "up", "daily": "up" }, "bias": "up", "with": true }
     },
     {
       "id": "hp-3c4d5e6f", "chart": "5m", "pattern": "crab", "name": "Crab", "direction": "bullish", "state": "D_IN_PRZ", "live": true, "scale_k": 1,

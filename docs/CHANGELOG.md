@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-03 (Harmonic alerts: only with the trend, from 5m up, no invalidated noise by default)
+- feat(harmonic): the owner's correction: "koreksi untuk menghindari noise content harmonic invalidated, hanya posting yang didukung trend dan TF mulai 5m saja". The kind stays off in every channel.
+  - Only patterns the higher-timeframe trend supports are drafted. That means xauusd PR-H4's `trend.with` is true and its bias matches the pattern. A missing field, null or false drafts nothing, logged as `trend_missing` or `not_with_trend`. The field is optional in the parser, so today's answers still parse.
+  - The post says which higher timeframes carry the trend ("With the higher-timeframe trend (H4 and daily structure up)."). On Threads this line is dropped after the time line, before anything else.
+  - 1m is gone: it is not offered, posted or previewed. A stored setting that names 1m keeps the rest of its charts.
+  - The invalidated follow-up is a per-channel switch ("Post when a harmonic pattern is invalidated"), off by default.
+  - The trend line is descriptive only. xauusd's HMTF-TREND study found no better outcome with the trend, so the filter only reduces volume. A test checks that no draft or card says probability, confirmed, strong or high-confidence, apart from the fit line's "not a probability".
+  - The studio's volume hints show the with-trend figures where measured (5m about 7 a day, up to 22; 15m about 1, up to 5). The other charts' hints are marked "before the trend filter".
+  - Tests HA1 to HA14.
+
 ## 2026-12-03 (Harmonic pattern alerts, off until an approver turns them on)
 - feat(harmonic): the owner's "buatkan signal harmonic pattern untuk CTA dan akan mengirimkan signal otomatis tidak terbatas waktu untuk semua timeframe, untuk setiap pattern yang terbentuk fit, lengkap dengan informasi PRZ & Risk Boundaries." A new kind, `harmonic`, reads xauusd's `PublicProjection.harmonics()` (PR-H3, provisional shape) every 5 minutes while gold trades. It posts once per pattern when D forms in the PRZ, and once more if the pattern is invalidated.
   - The template is fixed and analysis-only: the PRZ as information, the invalidation as the risk boundary, T1/T2 as the pattern's levels.

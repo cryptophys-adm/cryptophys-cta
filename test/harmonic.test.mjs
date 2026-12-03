@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { readHarmonics, readPattern, harmonicText, harmonicInvalidatedText, harmonicDrafts, harmonicPublishGate, harmonicOfId, formedState, harmonicPreviewDraft, HARMONIC_TTL_MINUTES, HARMONIC_CHANNELS, CHART_TABLE } from "../src/harmonic-drafts.mjs";
+import { HARMONIC_CHARTS, TREND_WORDS_NEVER, HARMONIC_VOLUME, readTrend, readHarmonics, readPattern, harmonicText, harmonicInvalidatedText, harmonicDrafts, harmonicPublishGate, harmonicOfId, formedState, harmonicPreviewDraft, HARMONIC_TTL_MINUTES, HARMONIC_CHANNELS, CHART_TABLE } from "../src/harmonic-drafts.mjs";
 import { checkContentDraft } from "../src/guardian.mjs";
 import { defaultSettings, normalizeSettings, effectiveSettings, applySettings, KINDS, AUTO_DEFAULTS } from "../src/settings.mjs";
 import { outsideDailyMax, kindFamily, closingLines } from "../src/analysis-drafts.mjs";
@@ -70,6 +70,7 @@ test("HA2 the template, bullish and bearish: the PRZ as information, the risk bo
     "",
     "X 2610.40 · A 2655.80 · B 2627.70 · C 2643.10 · D 2620.50",
     "PRZ (potential reversal zone, information only): 2618.20–2623.90",
+    "With the higher-timeframe trend (H4 and daily structure up).",
     "The pattern is invalid if an H1 candle closes below 2612.00.",
     "Pattern levels (0.382 / 0.618 of the A–D leg): 2634.90 · 2643.80 (analysis, not trade objectives).",
     "D and the pattern levels can still shift while price stays inside the PRZ.",
@@ -84,10 +85,11 @@ test("HA2 the template, bullish and bearish: the PRZ as information, the risk bo
   assert.match(bear, /The pattern is invalid if a 15m candle closes above 2670\.50\./);
   assert.match(bear, /Pattern levels \(0\.382 \/ 0\.618 of the C–D leg\): 2650\.00 · 2642\.80/, "the leg from targets.leg (CD), not from the name");
   assert.doesNotMatch(bear, /can still shift/, "fixed once the reversal is confirmed: no shift line");
+  assert.match(bear, /PRZ \(potential reversal zone, information only\): 2659\.40–2664\.00\nWith the higher-timeframe trend \(H1 and H4 structure down\)\.\n/, "the trend line after the PRZ, words only");
   // the longest case still fits Threads whole: a bearish Deep Crab on the daily chart, D in the PRZ, prices over 4000
   const long = { ...gartley, chart: "D1", pattern: "deep_crab", name: "Deep Crab", direction: "bearish", prz: { low: 4123.45, high: 4156.78 }, invalidation: 4189.01,
     points: { X: { price: 4234.56, time: 1 }, A: { price: 4012.34, time: 2 }, B: { price: 4099.99, time: 3 }, C: { price: 4045.67, time: 4 }, D: { price: 4150.12, time: 5 } },
-    targets: { leg: "A–D", t1: { price: 4098.76, reached: false }, t2: { price: 4066.54, reached: false } } };
+    targets: { leg: "A–D", t1: { price: 4098.76, reached: false }, t2: { price: 4066.54, reached: false } }, trend: { charts: ["D1"], bias: "down", with: true } };
   const lt = harmonicText(long, { closed: { D1: FIXTURE.charts.daily.closed_ms } }, { channel: "threads" });
   assert.ok(lt && lt.length <= 500, String(lt?.length));
   for (const must of ["PRZ (potential reversal zone, information only): 4123.45–4156.78", "The pattern is invalid if a daily candle closes above 4189.01.", "Pattern levels (0.382 / 0.618 of the A–D leg): 4098.76 · 4066.54 (analysis, not trade objectives).", "D and the pattern levels can still shift while price stays inside the PRZ.", "Bearish Deep Crab"]) assert.ok(lt.includes(must), must);
@@ -165,7 +167,9 @@ test("HA4 the follow-up: once when the pattern is invalidated, only where its po
   const first = `harmonic:H1:${G}`;
   const at = new Date(NOW - 3_600_000).toISOString();
   const history = [{ id: `${first}:telegram`, created_at: at, status: "published" }, { id: `${first}:threads`, created_at: at, status: "expired" }];
-  const made = harmonicDrafts(r, { channelCharts: { telegram: ["H1"], threads: ["H1"] }, history, now: NOW });
+  // off by default: no follow-up where nobody ticked it (owner 2026-12-03: "menghindari noise content harmonic invalidated")
+  assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"], threads: ["H1"] }, history, now: NOW }), []);
+  const made = harmonicDrafts(r, { channelCharts: { telegram: ["H1"], threads: ["H1"] }, followUps: new Set(["telegram", "threads"]), history, now: NOW });
   assert.deepEqual(made.map((d) => [d.id, d.kind, d.status, d.overlay.harmonic.status]), [[`hinvalid:H1:${G}:telegram`, "harmonic_invalidated", "needs_image", "invalidated"]]);
   assert.equal(made[0].text, [
     "Education · Harmonic pattern invalidated · XAUUSD H1",
@@ -179,23 +183,29 @@ test("HA4 the follow-up: once when the pattern is invalidated, only where its po
     "Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.",
     "#XAUUSD #gold"].join("\n"));
   assert.deepEqual(withCard(made[0].text).failures, []);
-  assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, history, known: new Set([made[0].id]), now: NOW }), [], "once");
-  assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, history: [], now: NOW }), [], "no post went out: no follow-up");
+  assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, followUps: new Set(["telegram"]), history, known: new Set([made[0].id]), now: NOW }), [], "once");
+  assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, followUps: new Set(["telegram"]), history: [], now: NOW }), [], "no post went out: no follow-up");
 });
 
-test("HA5 off by default in every channel (drafts, auto-approve); 1m only by choice; no daily cap; follows its own kind for auto-approve; not in Create", () => {
+test("HA5 off by default in every channel (drafts, auto-approve, the invalidated follow-up); never 1m; no daily cap; follows its own kind for auto-approve; not in Create", () => {
   for (const c of CHANNELS) {
     const d = defaultSettings(c);
     assert.equal(d.kinds.includes("harmonic"), false, `${c}: not drafted by default`);
     assert.equal(d.auto_approve.includes("harmonic"), false, `${c}: not auto-approved by default`);
-    assert.deepEqual(d.harmonic_charts, ["M5", "M15", "H1", "H4", "D1"], `${c}: 1m off by default`);
+    assert.deepEqual(d.harmonic_charts, ["M5", "M15", "H1", "H4", "D1"], `${c}: from 5m up`);
+    assert.equal(d.harmonic_invalidated, false, `${c}: no invalidated follow-up by default`);
   }
   assert.ok(Object.values(AUTO_DEFAULTS).every((k) => !k.includes("harmonic")));
   // a stored row (saved before the kind existed) keeps its own kinds: off there too
   const stored = effectiveSettings({ telegram: { kinds: ["key_levels", "pattern", "daily_recap"], auto_approve: ["pattern"] } }, { telegram: { updated_at: "2026-12-01T00:00:00Z" } });
   assert.deepEqual([stored.telegram.kinds.includes("harmonic"), stored.telegram.auto_approve.includes("harmonic")], [false, false]);
-  const on = normalizeSettings("telegram", { kinds: ["harmonic"], auto_approve: ["harmonic"], harmonic_charts: ["H1", "M1", "H1"] });
-  assert.deepEqual([on.ok, on.settings.kinds, on.settings.auto_approve, on.settings.harmonic_charts], [true, ["harmonic"], ["harmonic"], ["M1", "H1"]]);
+  const on = normalizeSettings("telegram", { kinds: ["harmonic"], auto_approve: ["harmonic"], harmonic_charts: ["H1", "M5", "H1"], harmonic_invalidated: true });
+  assert.deepEqual([on.ok, on.settings.kinds, on.settings.auto_approve, on.settings.harmonic_charts, on.settings.harmonic_invalidated], [true, ["harmonic"], ["harmonic"], ["M5", "H1"], true]);
+  // 1m (owner 2026-12-03: "TF mulai 5m saja"): never offered; a stored setting that names it keeps the rest without it
+  assert.equal(HARMONIC_CHARTS.includes("M1"), false);
+  const old = effectiveSettings({ telegram: { kinds: ["harmonic"], harmonic_charts: ["M1", "M5", "H1"], max_per_day: 7 } });
+  assert.deepEqual([old.telegram.harmonic_charts, old.telegram.max_per_day, old.telegram.kinds], [["M5", "H1"], 7, ["harmonic"]]);
+  assert.equal(normalizeSettings("telegram", { harmonic_invalidated: "yes" }).ok, false);
   assert.equal(normalizeSettings("telegram", { harmonic_charts: ["2H"] }).ok, false);
   assert.equal(normalizeSettings("telegram", { harmonic_charts: "H1" }).ok, false);
   assert.ok(KINDS.includes("harmonic"));
@@ -217,7 +227,7 @@ function sqlite() {
 }
 
 test("HA6 expiry: each chart's own life, never longer than the analysis limit; the daily count leaves them out", () => {
-  assert.deepEqual(HARMONIC_TTL_MINUTES, { M1: 15, M5: 30, M15: 60, H1: 120, H4: 120, D1: 120 });
+  assert.deepEqual(HARMONIC_TTL_MINUTES, { M5: 30, M15: 60, H1: 120, H4: 120, D1: 120 });
   assert.ok(Object.values(HARMONIC_TTL_MINUTES).every((m) => m <= ANALYSIS_TTL_HOURS * 60));
   const made = (chart, minutesAgo) => ({ id: `harmonic:${chart}:hp-00000001:telegram`, kind: "harmonic", created_at: new Date(NOW - minutesAgo * 60_000).toISOString() });
   assert.deepEqual([isStale(made("M5", 29), { now: NOW }), isStale(made("M5", 31), { now: NOW }), isStale(made("M15", 59), { now: NOW }), isStale(made("M15", 61), { now: NOW }), isStale(made("D1", 119), { now: NOW }), isStale(made("D1", 121), { now: NOW })],
@@ -274,7 +284,7 @@ test("HA8 the run: nothing, not even the read, while no channel takes the kind; 
   saveChannelSettings(sql, { channel: "youtube", settings: { kinds: ["harmonic"] }, actor: "approver@x" }, { now: NOW });
   assert.deepEqual(await draftHarmonics({ ...env, CONTENT_CHANNELS: "threads,telegram,youtube" }, { now: NOW }), { status: "off" });
   assert.equal(asked.length, 0);
-  saveChannelSettings(sql, { channel: "telegram", settings: { kinds: ["harmonic"], harmonic_charts: ["H1", "M15", "M5"] }, actor: "approver@x" }, { now: NOW });
+  saveChannelSettings(sql, { channel: "telegram", settings: { kinds: ["harmonic"], harmonic_charts: ["H1", "M15", "M5"], harmonic_invalidated: true }, actor: "approver@x" }, { now: NOW });
   const one = await draftHarmonics(env, { now: NOW });
   assert.deepEqual(asked, [{}], "the first read asks for everything");
   assert.deepEqual(one.added.sort(), [`harmonic:H1:${G}:telegram`, `harmonic:M15:${CY}:telegram`]);
@@ -318,7 +328,7 @@ test("HA9 the cron runs it whatever the pattern switch, only while gold trades, 
 const cardDraft = (invalidated = false, channel = "instagram") => {
   if (invalidated) {
     const at = new Date(NOW - 600_000).toISOString();
-    return harmonicDrafts(readHarmonics(invalidatedFixture()), { channelCharts: { [channel]: ["H1"] }, history: [{ id: `harmonic:H1:${G}:${channel}`, created_at: at, status: "published" }], now: NOW })[0];
+    return harmonicDrafts(readHarmonics(invalidatedFixture()), { channelCharts: { [channel]: ["H1"] }, followUps: new Set([channel]), history: [{ id: `harmonic:H1:${G}:${channel}`, created_at: at, status: "published" }], now: NOW })[0];
   }
   return harmonicDrafts(readHarmonics(fixture()), { channelCharts: { [channel]: ["H1"] }, now: NOW })[0];
 };
@@ -330,7 +340,7 @@ test("HA10 the card's data and charts: the draft's own numbers only; every chart
   assert.equal(chartOf(d), "H1");
   assert.deepEqual(overlayPrices(d.overlay), [2610.4, 2655.8, 2627.7, 2643.1, 2620.5, 2618.2, 2623.9, 2612, 2634.9, 2643.8]);
   assert.deepEqual(overlayTimes(d.overlay), ["2025-12-03T01:00:00.000Z", "2025-12-03T04:00:00.000Z", "2025-12-03T07:00:00.000Z", "2025-12-03T10:00:00.000Z", "2025-12-03T13:00:00.000Z"]);
-  for (const [chart, interval] of [["M1", "1"], ["M5", "5"], ["M15", "15"], ["H1", "60"], ["H4", "240"], ["D1", "D"]]) {
+  for (const [chart, interval] of [["M5", "5"], ["M15", "15"], ["H1", "60"], ["H4", "240"], ["D1", "D"]]) {
     assert.equal(chartOf({ kind: "harmonic", overlay: { harmonic: { chart } } }), chart);
     assert.equal(widgetConfig({ symbol: "OANDA:XAUUSD", chart }).interval, interval);
     assert.ok(CARD_BARS[chart] > 0);
@@ -430,4 +440,51 @@ test("HA13 the studio's card preview: the newest pattern of a chart, never store
   const route = src.slice(src.indexOf('route === "GET /api/studio/harmonic-card"'), src.indexOf('route === "GET /api/studio/growth"'));
   assert.match(route, /approverOnly\(role\)/);
   assert.doesNotMatch(route, /\.add\(|attachImage|publishDraft|saveStudioSetting/, "nothing drafted, stored or published");
+});
+
+test("HA14 only patterns the higher-timeframe trend supports (owner 2026-12-03: \"hanya posting yang didukung trend\"); fail closed without the field", () => {
+  const ids = (f, skipped) => harmonicDrafts(readHarmonics(f), { channelCharts: { telegram: ["H1", "M15"] }, now: NOW, skipped }).map((d) => d.id);
+  assert.deepEqual(ids(fixture()), [`harmonic:M15:${CY}:telegram`, `harmonic:H1:${G}:telegram`]);
+  for (const [label, change, why] of [
+    ["no trend field (today's v1, before PR-H4)", (t) => { delete t.trend; }, "trend_missing"],
+    ["trend null", (t) => { t.trend = null; }, "trend_missing"],
+    ["with false", (t) => { t.trend.with = false; }, "not_with_trend"],
+    ["with null", (t) => { t.trend.with = null; }, "not_with_trend"],
+    ["bias mixed", (t) => { t.trend.bias = "mixed"; }, "not_with_trend"],
+    ["with true but the bias the other way", (t) => { t.trend.bias = "down"; }, "not_with_trend"],
+    ["no charts named", (t) => { t.trend.charts = {}; }, "not_with_trend"]]) {
+    const f = fixture(); change(raw(f, G));
+    const skipped = [];
+    assert.deepEqual(ids(f, skipped), [`harmonic:M15:${CY}:telegram`], label);
+    assert.deepEqual(skipped.map((x) => x.reason), [why], label);
+  }
+  // a trend of another shape: that pattern is left out as unreadable
+  for (const bad of [{ charts: { "2H": "up" }, bias: "up", with: true }, { charts: {}, bias: "sideways", with: true }, { charts: {}, bias: "up", with: "yes" }, { charts: [], bias: "up", with: true }, { charts: {}, bias: "up", with: true, score: 1 }]) {
+    const f = fixture(); raw(f, G).trend = bad;
+    assert.deepEqual(readHarmonics(f).skipped, [{ id: G, reason: "bad_trend" }], JSON.stringify(bad));
+  }
+  assert.deepEqual(readTrend({ charts: { "15m": "up", "1H": "up" }, bias: "up", with: true }), { charts: ["M15", "H1"], bias: "up", with: true });
+  // the studio's volume: the with-trend study where there is one, else the counts before the filter
+  assert.deepEqual([HARMONIC_VOLUME.M5.with_trend, HARMONIC_VOLUME.M15.with_trend, HARMONIC_VOLUME.H1.with_trend], [{ mean: 7.3, max: 22 }, { mean: 1.2, max: 5 }, undefined]);
+  assert.equal(HARMONIC_VOLUME.M1, undefined);
+  // the invalidated follow-up needs no trend (it says the pattern no longer holds)
+  const inv = invalidatedFixture(); delete raw(inv, G).trend;
+  const at = new Date(NOW - 600_000).toISOString();
+  assert.equal(harmonicDrafts(readHarmonics(inv), { channelCharts: { telegram: ["H1"] }, followUps: new Set(["telegram"]), history: [{ id: `harmonic:H1:${G}:telegram`, created_at: at, status: "published" }], now: NOW }).length, 1);
+  // descriptive only (orchestrator, HMTF-TREND: no better outcome with the trend, volume only): no draft says probability,
+  // confirmed, strong or high-confidence, beyond the fit line's own "not a probability"
+  assert.deepEqual(TREND_WORDS_NEVER, ["probability", "confirmed", "strong", "high-confidence"]);
+  const texts = [];
+  for (const channel of HARMONIC_CHANNELS) {
+    texts.push(...harmonicDrafts(readHarmonics(fixture()), { channelCharts: { [channel]: ["M5", "M15", "H1", "H4", "D1"] }, now: NOW }).flatMap((d) => [d.text, ...overlayLabels(d.overlay)]));
+    texts.push(...harmonicDrafts(readHarmonics(invalidatedFixture()), { channelCharts: { [channel]: ["H1"] }, followUps: new Set([channel]), history: [{ id: `harmonic:H1:${G}:${channel}`, created_at: at, status: "published" }], now: NOW }).flatMap((d) => [d.text, ...overlayLabels(d.overlay)]));
+  }
+  assert.ok(texts.length >= 8 && texts.some((t) => /With the higher-timeframe trend/.test(t)));
+  for (const t of texts) {
+    const said = t.replace(/not a probability/g, "");
+    for (const w of TREND_WORDS_NEVER) assert.ok(!said.toLowerCase().includes(w), `"${w}" in: ${t}`);
+  }
+  // the trend line goes before the title, PRZ, invalidation and levels when Threads runs short, after the time line
+  const src = readFileSync(new URL("../src/harmonic-drafts.mjs", import.meta.url), "utf8");
+  assert.match(src, /fit\(lines, \[points, fitLine, when, trendLine, \[named,/);
 });
