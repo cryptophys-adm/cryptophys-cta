@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { HARMONIC_CHARTS, TREND_WORDS_NEVER, HARMONIC_VOLUME, readTrend, readHarmonics, readPattern, harmonicText, harmonicInvalidatedText, harmonicDrafts, harmonicPublishGate, harmonicOfId, formedState, harmonicPreviewDraft, HARMONIC_TTL_MINUTES, HARMONIC_CHANNELS, CHART_TABLE } from "../src/harmonic-drafts.mjs";
+import { harmonicCheck, HARMONIC_CHARTS, TREND_WORDS_NEVER, HARMONIC_VOLUME, readTrend, readHarmonics, readPattern, harmonicText, harmonicInvalidatedText, harmonicDrafts, harmonicPublishGate, harmonicOfId, formedState, harmonicPreviewDraft, HARMONIC_TTL_MINUTES, HARMONIC_CHANNELS, CHART_TABLE } from "../src/harmonic-drafts.mjs";
 import { checkContentDraft } from "../src/guardian.mjs";
 import { defaultSettings, normalizeSettings, effectiveSettings, applySettings, KINDS, AUTO_DEFAULTS } from "../src/settings.mjs";
 import { outsideDailyMax, kindFamily, closingLines } from "../src/analysis-drafts.mjs";
@@ -465,7 +465,10 @@ test("HA14 only patterns the higher-timeframe trend supports (owner 2026-12-03: 
   }
   assert.deepEqual(readTrend({ charts: { "15m": "up", "1H": "up" }, bias: "up", with: true }), { charts: ["M15", "H1"], bias: "up", with: true });
   // the studio's volume: the with-trend study where there is one, else the counts before the filter
-  assert.deepEqual([HARMONIC_VOLUME.M5.with_trend, HARMONIC_VOLUME.M15.with_trend, HARMONIC_VOLUME.H1.with_trend], [{ mean: 7.3, max: 22 }, { mean: 1.2, max: 5 }, undefined]);
+  // H1, H4, daily: none with the trend in the 13 days studied ("rare" in the studio)
+  assert.deepEqual([HARMONIC_VOLUME.M5.with_trend, HARMONIC_VOLUME.M15.with_trend, HARMONIC_VOLUME.H1.with_trend, HARMONIC_VOLUME.H4.with_trend, HARMONIC_VOLUME.D1.with_trend],
+    [{ mean: 7.3, max: 22 }, { mean: 1.2, max: 5 }, { mean: 0, max: 0 }, { mean: 0, max: 0 }, { mean: 0, max: 0 }]);
+  assert.match(readFileSync(new URL("../public/studio/studio.js", import.meta.url), "utf8"), /with the trend: rare \(none in the 13 days studied\)/);
   assert.equal(HARMONIC_VOLUME.M1, undefined);
   // the invalidated follow-up needs no trend (it says the pattern no longer holds)
   const inv = invalidatedFixture(); delete raw(inv, G).trend;
@@ -487,4 +490,34 @@ test("HA14 only patterns the higher-timeframe trend supports (owner 2026-12-03: 
   // the trend line goes before the title, PRZ, invalidation and levels when Threads runs short, after the time line
   const src = readFileSync(new URL("../src/harmonic-drafts.mjs", import.meta.url), "utf8");
   assert.match(src, /fit\(lines, \[points, fitLine, when, trendLine, \[named,/);
+});
+
+test("HA15 the read-only check: does harmonics() parse, its charts and patterns, what the pass would draft and skip (and why); nothing drafted, written or posted", () => {
+  // today's v1 answer (before PR-H4): parses, and every posted-state pattern with levels skips as trend_missing
+  const v1 = fixture(); for (const p of v1.patterns) delete p.trend;
+  const c = harmonicCheck(v1, { now: NOW });
+  assert.deepEqual([c.parses, c.version, c.mode, c.at_close, c.patterns], [true, "cryptophys.public-harmonics.v1", "on", "2025-12-03T14:00:00.000Z", 4]);
+  assert.deepEqual(c.charts["1m"], { status: "unread", reason: "stale", closed: "2025-12-03T13:50:00.000Z" });
+  assert.deepEqual(c.patterns_by_chart_and_state, { "15m": { REVERSAL_CONFIRMED: 1 }, H1: { D_IN_PRZ: 1 }, "5m": { D_IN_PRZ: 1 }, H4: { PRZ_PROJECTED: 1 } });
+  assert.deepEqual(c.unreadable_patterns, []);
+  assert.deepEqual(c.would_draft, []);
+  assert.deepEqual(c.would_skip, { trend_missing: 2, levels_missing: 1 });
+  assert.deepEqual(c.would_skip_patterns, [{ pattern: `15m ${CY}`, reason: "trend_missing" }, { pattern: `H1 ${G}`, reason: "trend_missing" }, { pattern: `5m ${CRAB}`, reason: "levels_missing" }]);
+  // with PR-H4's trend: those two would be drafted
+  assert.deepEqual(harmonicCheck(fixture(), { now: NOW }).would_draft, [`15m ${CY}`, `H1 ${G}`]);
+  // a pattern of another shape is listed, the rest still checked
+  const odd = fixture(); raw(odd, G).rating = 1;
+  assert.deepEqual(harmonicCheck(odd, { now: NOW }).unreadable_patterns, [{ id: G, reason: "unknown_field" }]);
+  // an answer that does not parse says why
+  for (const [res, reason] of [[null, "no_answer"], [{ ...fixture(), mode: "record" }, "mode_record"], [{ ...fixture(), extra: 1 }, "unknown_field"], [{ ...fixture(), patterns: [] }, "empty"]]) {
+    const x = harmonicCheck(res, { now: NOW });
+    assert.deepEqual([x.parses, x.reason, x.would_draft], [false, reason, undefined]);
+  }
+  // the route: approver or service token, read only
+  const src = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
+  const route = src.slice(src.indexOf('route === "GET /api/studio/harmonic-check"'), src.indexOf('route === "GET /api/studio/harmonic-card"'));
+  assert.match(route, /if \(role === "editor"\) return approverOnly\(role\);/);
+  assert.match(route, /harmonics\(\{\}\)/);
+  assert.doesNotMatch(route, /desk\(|\.add\(|attachImage|publish|saveStudioSetting|sinceCloseMs/, "no desk, no write, no post; it never moves the pass's stored close");
+  assert.match(src, /"\/api\/studio\/harmonic-check"/);
 });

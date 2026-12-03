@@ -2,7 +2,7 @@
 // run it under Node). src/index.mjs holds the Durable Object and the RPC entrypoints.
 import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
-import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, HARMONIC_VOLUME, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
+import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, harmonicCheck, HARMONIC_VOLUME, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
 import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, KIND_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
@@ -760,7 +760,7 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/harmonic-card", "/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/harmonic-check", "/api/studio/harmonic-card", "/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
 const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm|mp4)$/;
@@ -1176,6 +1176,21 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
       // The harmonic card's look check (owner 2026-12-03, before the kind is turned on; approver): the newest harmonic
       // pattern of one chart from harmonics() now, rendered as its card in Browser Run and shown here. No draft is made,
       // nothing is stored or published. `invalidated=1`: the follow-up's card, from an invalidated pattern.
+      // The harmonic feed's read-only check (orchestrator 2026-12-03, after xauusd PR 848): whether harmonics() parses,
+      // its charts, the patterns per chart and state, and what the 5-minute pass would draft and skip (and why) for a
+      // channel taking every chart. An approver opens it in the browser (or a service token reads it); no draft, no
+      // write, no post, whether the kind is on or off.
+      if (route === "GET /api/studio/harmonic-check") {
+        if (role === "editor") return approverOnly(role);
+        const at = now ? now * 1000 : Date.now();
+        if (typeof env.PROJECTION?.harmonics !== "function") return json({ checked_at: new Date(at).toISOString(), method: false, note: "The AI Worker has no harmonics() yet. Nothing was drafted, stored or posted." });
+        try {
+          const res = await env.PROJECTION.harmonics({});
+          return json({ checked_at: new Date(at).toISOString(), method: true, ...harmonicCheck(res, { now: at }), note: "Read only: nothing was drafted, stored or posted. would_draft and would_skip are for a channel taking every chart, as if nothing was drafted yet." });
+        } catch (e) {
+          return json({ checked_at: new Date(at).toISOString(), method: true, parses: false, reason: "call_failed", error: String(e?.message ?? e).slice(0, 200) }, 502);
+        }
+      }
       if (route === "GET /api/studio/harmonic-card") {
         const denied = approverOnly(role);
         if (denied) return denied;

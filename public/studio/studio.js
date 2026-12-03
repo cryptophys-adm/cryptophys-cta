@@ -395,7 +395,9 @@
         const v = cfg.harmonic_volume?.[k];
         const per = (n) => (n >= 1 ? `about ${Math.round(n)} a day` : n > 0 ? `about ${Math.round(n * 7)} a week` : "none in 13 days");
         const before = `before the trend filter: ${per(v?.mean ?? 0)}${v?.max ? `, up to ${v.max} a day` : ""}${v?.invalidated ? `; invalidated: ${per(v.invalidated)}` : ""}`;
-        const vol = !v ? "" : v.with_trend ? ` (with the trend: ${per(v.with_trend.mean)}, up to ${v.with_trend.max} a day; ${before})` : ` (${before}; expect fewer)`;
+        // With the trend: the study's figure; on H1, H4 and daily none in the 13 days studied ("rare").
+        const trend = v?.with_trend?.mean > 0 ? `with the trend: ${per(v.with_trend.mean)}, up to ${v.with_trend.max} a day` : "with the trend: rare (none in the 13 days studied)";
+        const vol = !v ? "" : ` (${trend}; ${before})`;
         l.append(i, make("span", null, `${({ M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k}${vol}`));
         hc.appendChild(l);
       }
@@ -408,6 +410,10 @@
       hf.appendChild(fu);
       // The card's look check (approver): the newest pattern of a chart rendered as its card now; nothing is drafted.
       if (edit) {
+        const ck = make("div", "hint", "Check the harmonic feed (read only): ");
+        const ca = make("a", null, "Open the check"); ca.href = "/api/studio/harmonic-check"; ca.target = "_blank"; ca.rel = "noopener";
+        ck.appendChild(ca);
+        hf.appendChild(ck);
         const pv = make("div", "hint", "Preview a card (nothing is drafted or posted): ");
         for (const k of cfg.harmonic_charts ?? []) {
           const a = make("a", null, ({ M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k);

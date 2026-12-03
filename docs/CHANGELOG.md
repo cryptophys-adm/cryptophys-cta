@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-03 (Harmonic feed check in the studio; "rare" on H1, H4, daily)
+- feat(harmonic): a read-only check, GET /api/studio/harmonic-check, for an approver (or a service token). It makes one `harmonics()` call and shows, as readable JSON:
+  - whether the answer parses, and if not, why;
+  - the mode and each chart's status and close;
+  - the patterns per chart and state, and any left out as unreadable;
+  - what the 5-minute pass would draft and skip, and why (until xauusd PR-H4, `trend_missing`).
+  It makes no draft, reads or writes nothing in the Desk, and posts nothing, whether the kind is on or off. The Channels page links it.
+- The studio's volume hint on H1, H4 and daily reads "with the trend: rare (none in the 13 days studied)" (xauusd's HMTF-TREND study).
+- Tests: HA15, and HA14's volume table.
+
 ## 2026-12-03 (Harmonic alerts: only with the trend, from 5m up, no invalidated noise by default)
 - feat(harmonic): the owner's correction: "koreksi untuk menghindari noise content harmonic invalidated, hanya posting yang didukung trend dan TF mulai 5m saja". The kind stays off in every channel.
   - Only patterns the higher-timeframe trend supports are drafted. That means xauusd PR-H4's `trend.with` is true and its bias matches the pattern. A missing field, null or false drafts nothing, logged as `trend_missing` or `not_with_trend`. The field is optional in the parser, so today's answers still parse.
