@@ -407,6 +407,7 @@ async function fastPatternPass(env, { now = Date.now() } = {}) {
  * read, while no channel takes the kind (off in every channel until an approver ticks it). Fail closed: no method, an
  * answer that cannot be read or an empty one drafts nothing.
  */
+export const HARMONIC_CLOSE_KEY = "harmonic_last_close";
 export async function draftHarmonics(env, { now = Date.now() } = {}) {
   const { settings } = await channelSettings(env);
   const channelCharts = Object.fromEntries(draftingChannels(channelsOf(env), settings)
@@ -414,15 +415,19 @@ export async function draftHarmonics(env, { now = Date.now() } = {}) {
     .map((c) => [c, settings[c].harmonic_charts.filter((x) => HARMONIC_CHARTS.includes(x))]));
   if (!Object.keys(channelCharts).length) return { status: "off" };
   if (typeof env.PROJECTION?.harmonics !== "function") return { status: "no_method" };
-  const read = readHarmonics(await env.PROJECTION.harmonics({}));
-  if (!read.ok) return { status: "unreadable", reason: read.reason };
   const d = desk(env);
+  // An unchanged close is skipped by xauusd itself (sinceCloseMs, PR 848): no draft work until a chart closes again.
+  const last = (await d.studioSetting(HARMONIC_CLOSE_KEY))?.value?.at_close_ms ?? null;
+  const read = readHarmonics(await env.PROJECTION.harmonics(Number.isFinite(last) ? { sinceCloseMs: last } : {}));
+  if (!read.ok && read.reason === "unchanged") return { status: "unchanged" };
+  if (!read.ok) return { status: "unreadable", reason: read.reason };
   const known = new Set([...(await d.idsWithPrefix("harmonic:")), ...(await d.idsWithPrefix("hinvalid:"))]);
   const history = await d.draftsSince("harmonic:", new Date(now - HARMONIC_LOOKBACK_MS).toISOString());
   const dropped = [...read.skipped.map((x) => ({ ...x, reason: `unreadable_${x.reason}` }))];
   const made = harmonicDrafts(read, { channelCharts, known, history, now, skipped: dropped });
   const drafts = await settled(env, made, settings, now, dropped);
   const added = drafts.length ? await d.add(drafts, now) : [];
+  if (read.at_close_ms != null) await d.saveStudioSetting({ key: HARMONIC_CLOSE_KEY, value: { at_close_ms: read.at_close_ms }, actor: "cta-agent" }, now);
   return { status: "read", patterns: read.patterns.length, drafts: drafts.map((x) => ({ id: x.id, status: x.status })), added, ...(dropped.length ? { dropped } : {}) };
 }
 

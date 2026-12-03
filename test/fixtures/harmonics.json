@@ -1,34 +1,44 @@
 {
-  "_note": "Provisional shape of xauusd PublicProjection.harmonics() (PR-H3, not merged): replaced by the fixed field list. Placeholder numbers. The test strips this _note key before use.",
+  "_note": "The shape of xauusd PublicProjection.harmonics() as fixed in xauusd PR 848 (field list 2026-12-03). Placeholder numbers; times are bar-close ms. The test strips this _note key before use.",
   "version": "cryptophys.public-harmonics.v1",
+  "mode": "on",
   "at_close_ms": 1764770400000,
-  "price": 2621.3,
-  "price_at": 1764770700000,
-  "closed": { "1m": 1764770640000, "5m": 1764770400000, "15m": 1764770400000, "1H": 1764770400000, "4H": 1764763200000, "daily": 1764712800000 },
+  "charts": {
+    "1m": { "status": "unread", "reason": "stale", "closed_ms": 1764769800000 },
+    "5m": { "status": "ok", "reason": null, "closed_ms": 1764770400000 },
+    "15m": { "status": "ok", "reason": null, "closed_ms": 1764770400000 },
+    "1H": { "status": "ok", "reason": null, "closed_ms": 1764770400000 },
+    "4H": { "status": "ok", "reason": null, "closed_ms": 1764763200000 },
+    "daily": { "status": "ok", "reason": null, "closed_ms": 1764712800000 }
+  },
   "patterns": [
     {
-      "id": "h1-gartley-20261203T1300", "chart": "1H", "pattern": "gartley", "name": "Gartley", "direction": "bullish", "state": "D_IN_PRZ",
-      "points": { "X": { "price": 2610.4, "time": 1764720000000 }, "A": { "price": 2655.8, "time": 1764730800000 }, "B": { "price": 2627.7, "time": 1764741600000 }, "C": { "price": 2643.1, "time": 1764752400000 }, "D": { "price": 2620.5, "time": 1764766800000 } },
-      "prz": { "low": 2618.2, "high": 2623.9 }, "invalidation": 2612.0,
-      "t1": { "price": 2634.9, "reached": false }, "t2": { "price": 2643.8, "reached": false },
-      "geometry_score": 0.87, "geometry_provisional": false, "formed_at_ms": 1764766800000, "confirmed_at_ms": null
+      "id": "hp-1e2f3a4b", "chart": "15m", "pattern": "cypher", "name": "Cypher", "direction": "bearish", "state": "REVERSAL_CONFIRMED", "live": true, "scale_k": 1,
+      "points": { "X": { "price": 2668.2, "time_ms": 1764745200000 }, "A": { "price": 2640.1, "time_ms": 1764750600000 }, "B": { "price": 2655.3, "time_ms": 1764755100000 }, "C": { "price": 2631.0, "time_ms": 1764761100000 }, "D": { "price": 2661.7, "time_ms": 1764769500000 } },
+      "prz": { "low": 2659.4, "high": 2664.0 }, "invalidation": { "level": 2670.5, "basis": "x" },
+      "targets": { "leg": "CD", "t1": 2650.0, "t2": 2642.8, "t1_reached": false, "t2_reached": false, "t1_reached_ms": null, "t2_reached_ms": null },
+      "progress": "none", "geometry_score": 0.79, "geometry_provisional": false, "d_formed_ms": 1764769500000, "reversal_confirmed_ms": 1764770400000, "ended": null
     },
     {
-      "id": "m15-cypher-20261203T1345", "chart": "15m", "pattern": "cypher", "name": "Cypher", "direction": "bearish", "state": "REVERSAL_CONFIRMED",
-      "points": { "X": { "price": 2668.2, "time": 1764745200000 }, "A": { "price": 2640.1, "time": 1764750600000 }, "B": { "price": 2655.3, "time": 1764755100000 }, "C": { "price": 2631.0, "time": 1764761100000 }, "D": { "price": 2661.7, "time": 1764769500000 } },
-      "prz": { "low": 2659.4, "high": 2664.0 }, "invalidation": 2670.5,
-      "t1": { "price": 2650.0, "reached": false }, "t2": { "price": 2642.8, "reached": false },
-      "geometry_score": 0.79, "geometry_provisional": false, "formed_at_ms": 1764769500000, "confirmed_at_ms": 1764770400000
+      "id": "hp-0a1b2c3d", "chart": "1H", "pattern": "gartley", "name": "Gartley", "direction": "bullish", "state": "D_IN_PRZ", "live": true, "scale_k": 1,
+      "points": { "X": { "price": 2610.4, "time_ms": 1764723600000 }, "A": { "price": 2655.8, "time_ms": 1764734400000 }, "B": { "price": 2627.7, "time_ms": 1764745200000 }, "C": { "price": 2643.1, "time_ms": 1764756000000 }, "D": { "price": 2620.5, "time_ms": 1764766800000 } },
+      "prz": { "low": 2618.2, "high": 2623.9 }, "invalidation": { "level": 2612.0, "basis": "x" },
+      "targets": { "leg": "AD", "t1": 2634.9, "t2": 2643.8, "t1_reached": false, "t2_reached": false, "t1_reached_ms": null, "t2_reached_ms": null },
+      "progress": "none", "geometry_score": 0.87, "geometry_provisional": false, "d_formed_ms": 1764766800000, "reversal_confirmed_ms": null, "ended": null
     },
     {
-      "id": "h4-bat-forming", "chart": "4H", "pattern": "bat", "name": "Bat", "direction": "bearish", "state": "PRZ_PROJECTED"
+      "id": "hp-3c4d5e6f", "chart": "5m", "pattern": "crab", "name": "Crab", "direction": "bullish", "state": "D_IN_PRZ", "live": true, "scale_k": 1,
+      "points": { "X": { "price": 2612.0, "time_ms": 1764765000000 }, "A": { "price": 2626.0, "time_ms": 1764766200000 }, "B": { "price": 2617.0, "time_ms": 1764767400000 }, "C": { "price": 2623.0, "time_ms": 1764768600000 }, "D": { "price": 2620.0, "time_ms": 1764770400000 } },
+      "prz": { "low": 2619.0, "high": 2621.0 }, "invalidation": { "level": 2610.0, "basis": "outer_prz" },
+      "targets": { "leg": null, "t1": null, "t2": null, "t1_reached": false, "t2_reached": false, "t1_reached_ms": null, "t2_reached_ms": null },
+      "progress": "none", "geometry_score": 0.66, "geometry_provisional": false, "d_formed_ms": 1764770400000, "reversal_confirmed_ms": null, "ended": null
     },
     {
-      "id": "m5-crab-provisional", "chart": "5m", "pattern": "crab", "name": "Crab", "direction": "bullish", "state": "D_IN_PRZ",
-      "points": { "X": { "price": 2612.0, "time": 1764765000000 }, "A": { "price": 2626.0, "time": 1764766200000 }, "B": { "price": 2617.0, "time": 1764767400000 }, "C": { "price": 2623.0, "time": 1764768600000 }, "D": { "price": 2620.0, "time": 1764770400000 } },
-      "prz": { "low": 2619.0, "high": 2621.0 }, "invalidation": 2610.0,
-      "t1": { "price": 2622.3, "reached": false }, "t2": { "price": 2623.8, "reached": false },
-      "geometry_score": 0.66, "geometry_provisional": true, "formed_at_ms": 1764770400000, "confirmed_at_ms": null
+      "id": "hp-2b3c4d5e", "chart": "4H", "pattern": "bat", "name": "Bat", "direction": "bearish", "state": "PRZ_PROJECTED", "live": true, "scale_k": 1,
+      "points": { "X": { "price": 2600.0, "time_ms": 1764590400000 }, "A": { "price": 2660.0, "time_ms": 1764648000000 }, "B": { "price": 2630.0, "time_ms": 1764705600000 }, "C": { "price": 2650.0, "time_ms": 1764748800000 }, "D": null },
+      "prz": { "low": 2652.0, "high": 2657.0 }, "invalidation": { "level": 2660.0, "basis": "x" },
+      "targets": { "leg": null, "t1": null, "t2": null, "t1_reached": false, "t2_reached": false, "t1_reached_ms": null, "t2_reached_ms": null },
+      "progress": "none", "geometry_score": 0.71, "geometry_provisional": true, "d_formed_ms": null, "reversal_confirmed_ms": null, "ended": null
     }
   ]
 }

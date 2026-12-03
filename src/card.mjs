@@ -119,7 +119,7 @@ footer b{color:#d4af37;font-weight:600}
 
 /** How many candles the card shows per timeframe (enough context, levels still readable). */
 export const CARD_BARS = Object.freeze({ M1: 90, M5: 96, M15: 96, H1: 90, H4: 70, D1: 40 });
-/** A harmonic card's points as TradingView's candles: the time of X … D is its candle's open (the provisional field list). */
+/** A harmonic card's points, anchored on their candles by each point's bar-close time (xauusd PR 848's `time_ms`). */
 export const HARMONIC_POINTS = Object.freeze(["X", "A", "B", "C", "D"]);
 
 /** The prices an overlay draws (for the chart's price range and its pixel mapping). */
@@ -135,10 +135,9 @@ export function overlayPrices(overlay) {
 }
 /** The times an overlay anchors on (a pattern's lines: its start bar and its last bar, ISO close times). */
 export function overlayTimes(overlay) {
-  // A harmonic point's time is its candle's open; measureInChart anchors on the candle that opened before a time, so
-  // one millisecond later names that candle itself.
+  // A harmonic point's time is its candle's close, which measureInChart anchors on as it does a pattern line's.
   const h = overlay?.harmonic;
-  if (h) return HARMONIC_POINTS.map((k) => Date.parse(h.points?.[k]?.time ?? "")).map((t) => (Number.isFinite(t) ? new Date(t + 1).toISOString() : null));
+  if (h) return HARMONIC_POINTS.map((k) => (Number.isFinite(Date.parse(h.points?.[k]?.time ?? "")) ? h.points[k].time : null));
   const l = overlay?.pattern?.lines;
   return l && Number.isFinite(Date.parse(l.from)) && Number.isFinite(Date.parse(l.to)) ? [l.from, l.to] : [];
 }
@@ -263,7 +262,7 @@ const prz = (h) => `PRZ ${f2(h.prz.low) === f2(h.prz.high) ? f2(h.prz.low) : `${
 const invalidLabel = (h) => `${h.status === "invalidated" ? "Closed" : "Invalid on a close"} ${h.direction === "bullish" ? "below" : "above"} ${f2(h.invalidation)}`;
 /** The words a harmonic card writes on the chart. */
 export function harmonicLabels(h) {
-  return [harmonicTitle(h), ...HARMONIC_POINTS, prz(h), invalidLabel(h), `T1 ${f2(h.t1)} (0.382 ${h.leg})`, `T2 ${f2(h.t2)} (0.618 ${h.leg})`];
+  return [harmonicTitle(h), ...HARMONIC_POINTS, prz(h), invalidLabel(h), ...(h.t1 != null && h.t2 != null && h.leg ? [`T1 ${f2(h.t1)} (0.382 ${h.leg})`, `T2 ${f2(h.t2)} (0.618 ${h.leg})`] : [])];
 }
 export function overlayLabels(overlay) {
   const out = [];
@@ -382,7 +381,7 @@ export function harmonicSvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
   parts.push(tag(right - 10, yi + (bull ? 22 : -22), invalidLabel(h), { color: BEAR, anchor: "end", size: 18 }));
   // T1 and T2: short ticks right of D
   const tx = pD.x + Math.min(120, (right - pD.x) * 0.35);
-  for (const [name, price, share] of [["T1", h.t1, "0.382"], ["T2", h.t2, "0.618"]]) {
+  for (const [name, price, share] of h.t1 != null && h.t2 != null && h.leg ? [["T1", h.t1, "0.382"], ["T2", h.t2, "0.618"]] : []) {
     const y = Y(price);
     parts.push(`<line x1="${(pD.x + 10).toFixed(1)}" y1="${y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${GOLD}" stroke-width="2" stroke-dasharray="4 4"${dead ? ' stroke-opacity="0.5"' : ""}/>`);
     parts.push(tag(tx + 6, y, `${name} ${f2(price)} (${share} ${h.leg})`, { color: GOLD, size: 17 }));
