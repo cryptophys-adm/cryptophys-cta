@@ -7,7 +7,8 @@
 //   format       text | image | video: only the formats the channel's publisher can post today (FORMATS); the others
 //                are listed as planned (PLANNED_FORMATS) and refused until their publisher is built
 //   kinds        which drafts the channel gets: key-level map, chart pattern, daily recap, harmonic pattern (off until ticked)
-//   harmonic_charts  the charts of the channel's harmonic pattern alerts (5m, 15m, H1, H4, D1 by default; 1m by choice)
+//   harmonic_charts  the charts of the channel's harmonic pattern alerts (5m, 15m, H1, H4, D1; 1m never, owner 2026-12-03)
+//   harmonic_invalidated  post a follow-up when a harmonic pattern is invalidated (off until an approver ticks it)
 //   max_per_day  at most this many drafts a day for the channel (all kinds but the M15 pattern posts: outsideDailyMax)
 //   schedule     posting slots: days of the week and times in WIB (UTC+7). The per-channel scheduler
 //                (src/scheduler.mjs) publishes the channel's oldest approved post at each slot; no slots: at approval
@@ -16,7 +17,7 @@
 import { CHANNELS, CHANNEL_SPECS, HASHTAGS, initialStatus } from "./channels.mjs";
 import { CHART_CREDIT } from "./drafts.mjs";
 import { kindFamily, TEXT_ONLY_KINDS, outsideDailyMax } from "./analysis-drafts.mjs";
-import { HARMONIC, HARMONIC_CHARTS, HARMONIC_DEFAULT_CHARTS } from "./harmonic-drafts.mjs";
+import { HARMONIC, HARMONIC_CHARTS, HARMONIC_DEFAULT_CHARTS, RETIRED_CHARTS } from "./harmonic-drafts.mjs";
 
 export const KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", HARMONIC]);
 export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap", [HARMONIC]: "Harmonic pattern" });
@@ -77,7 +78,10 @@ export function defaultSettings(channel) {
     hashtags: HASHTAGS[channel] ?? "",
     auto_approve: [...(AUTO_DEFAULTS[channel] ?? [])],
     // The charts whose harmonic patterns the channel gets, once it takes the kind (1m only by a person's choice).
-    harmonic_charts: [...HARMONIC_DEFAULT_CHARTS]
+    harmonic_charts: [...HARMONIC_DEFAULT_CHARTS],
+    // The invalidated follow-up, off by default (owner 2026-12-03: "koreksi untuk menghindari noise content harmonic
+    // invalidated"): an approver may tick it per channel.
+    harmonic_invalidated: false
   };
 }
 
@@ -125,8 +129,13 @@ export function normalizeSettings(channel, input) {
     out.auto_approve = AUTO_KINDS.filter((k) => input.auto_approve.includes(k));
   }
   if ("harmonic_charts" in input) {
-    if (!Array.isArray(input.harmonic_charts) || input.harmonic_charts.some((c) => !HARMONIC_CHARTS.includes(c))) return { ok: false, error: `harmonic_charts: charts among ${HARMONIC_CHARTS.join(", ")}` };
+    // 1m is retired (owner 2026-12-03: "TF mulai 5m saja"): a setting that still names it keeps the rest without it.
+    if (!Array.isArray(input.harmonic_charts) || input.harmonic_charts.some((c) => !HARMONIC_CHARTS.includes(c) && !RETIRED_CHARTS.includes(c))) return { ok: false, error: `harmonic_charts: charts among ${HARMONIC_CHARTS.join(", ")}` };
     out.harmonic_charts = HARMONIC_CHARTS.filter((c) => input.harmonic_charts.includes(c));
+  }
+  if ("harmonic_invalidated" in input) {
+    if (typeof input.harmonic_invalidated !== "boolean") return { ok: false, error: "harmonic_invalidated must be true or false" };
+    out.harmonic_invalidated = input.harmonic_invalidated;
   }
   // Threads takes one topic tag instead (owner 2026-11-25): its hashtag line stays empty, whatever was stored.
   if ("hashtags" in input && channel !== "threads") {

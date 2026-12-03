@@ -40,17 +40,24 @@ export const CHART_TABLE = Object.freeze({
 });
 const BY_CODE = Object.freeze(Object.fromEntries(Object.values(CHART_TABLE).map((c) => [c.code, c])));
 export const HARMONIC_CHART_OF = Object.freeze(Object.fromEntries(Object.entries(CHART_TABLE).map(([k, c]) => [k, c.code])));
-export const HARMONIC_CHARTS = Object.freeze(Object.values(CHART_TABLE).map((c) => c.code));
+/**
+ * The charts this kind posts from: 5m up (owner 2026-12-03: "koreksi untuk menghindari noise content harmonic invalidated,
+ * hanya posting yang didukung trend dan TF mulai 5m saja"). The RPC's 1m is read (its key is known) but never posted,
+ * offered or previewed; a stored setting that still names it drops it (RETIRED_CHARTS).
+ */
+export const HARMONIC_CHARTS = Object.freeze(["M5", "M15", "H1", "H4", "D1"]);
+export const RETIRED_CHARTS = Object.freeze(["M1"]);
 /**
  * How many a chart makes, from xauusd's study of 13 trading days (2026-11-18 to 12-02, the same detector): posts (D in the
- * PRZ or a reversal) a day, mean and max, and invalidations a day. Shown beside each chart in the studio.
+ * PRZ or a reversal) a day, mean and max, and invalidations a day, before the trend filter (fewer pass it). Shown beside
+ * each chart in the studio.
  */
 export const HARMONIC_VOLUME = Object.freeze({
-  M1: Object.freeze({ mean: 85, max: 132, invalidated: 68 }), M5: Object.freeze({ mean: 18, max: 33, invalidated: 15 }),
+  M5: Object.freeze({ mean: 18, max: 33, invalidated: 15 }),
   M15: Object.freeze({ mean: 5, max: 21, invalidated: 4.5 }), H1: Object.freeze({ mean: 0.5, max: 2, invalidated: 0.6 }),
   H4: Object.freeze({ mean: 0.2, max: 1, invalidated: 0 }), D1: Object.freeze({ mean: 0, max: 0, invalidated: 0 })
 });
-/** On by default once a channel takes the kind; 1m only by a person's choice (a 1m pattern is stale before it is read). */
+/** On by default once a channel takes the kind. */
 export const HARMONIC_DEFAULT_CHARTS = Object.freeze(["M5", "M15", "H1", "H4", "D1"]);
 /**
  * The channels that post the card with its text: Threads and Telegram (the card as their image, whatever their format),
@@ -63,7 +70,7 @@ export const HARMONIC_CHANNELS = Object.freeze(["threads", "telegram", "instagra
  * How long a harmonic draft may still be approved or published, per chart, in minutes: never longer than the analysis
  * limit (ANALYSIS_TTL_HOURS, 2 h), and on the small charts a few of its bars (a 5m pattern is old after half an hour).
  */
-export const HARMONIC_TTL_MINUTES = Object.freeze({ M1: 15, M5: 30, M15: 60, H1: 120, H4: 120, D1: 120 });
+export const HARMONIC_TTL_MINUTES = Object.freeze({ M5: 30, M15: 60, H1: 120, H4: 120, D1: 120 });
 /** A pattern is posted only while D's forming is fresh: within this many of its chart's bars of the chart's last close. */
 export const HARMONIC_FRESH_BARS = 3;
 /** How far back the follow-up and the once-only check read the drafts: 120 of the chart's bars, as the chart patterns. */
@@ -77,7 +84,22 @@ export const STATES = Object.freeze(["REVERSAL_CONFIRMED", "D_IN_PRZ", "PRZ_PROJ
 export const POSTED_STATES = Object.freeze(["D_IN_PRZ", "REVERSAL_CONFIRMED"]);
 export const PATTERNS = Object.freeze(["gartley", "bat", "butterfly", "crab", "deep_crab", "cypher", "shark"]);
 /** The fields of xauusd PR 848: any other field fails the pattern (or the answer) closed. */
-export const PATTERN_FIELDS = Object.freeze(["id", "chart", "pattern", "name", "direction", "state", "live", "scale_k", "points", "prz", "invalidation", "targets", "progress", "geometry_score", "geometry_provisional", "d_formed_ms", "reversal_confirmed_ms", "ended"]);
+export const PATTERN_FIELDS = Object.freeze(["id", "chart", "pattern", "name", "direction", "state", "live", "scale_k", "points", "prz", "invalidation", "targets", "progress", "geometry_score", "geometry_provisional", "d_formed_ms", "reversal_confirmed_ms", "ended", "trend"]);
+const TREND_BIAS = Object.freeze(["up", "down", "mixed"]);
+/**
+ * Pure: xauusd PR-H4's per-pattern `trend` ({ charts, bias, with }: the higher timeframes' swing bias, `with` true only
+ * when it agrees with the pattern's direction), read: null when absent (optional until PR-H4 merges), { error } when its
+ * shape is not that, else { charts: [codes], bias, with }.
+ */
+export function readTrend(t) {
+  if (t === undefined || t === null) return null;
+  if (!keysOnly(t, ["charts", "bias", "with"]) || !t.charts || typeof t.charts !== "object" || Array.isArray(t.charts)) return { error: "bad_trend" };
+  if (Object.keys(t.charts).some((k) => !CHART_TABLE[k])) return { error: "bad_trend" };
+  if (!(t.bias === null || TREND_BIAS.includes(t.bias)) || !(t.with === null || typeof t.with === "boolean")) return { error: "bad_trend" };
+  return { charts: Object.keys(t.charts).map((k) => CHART_TABLE[k].code), bias: t.bias, with: t.with };
+}
+/** Pure: whether a pattern is with the higher-timeframe trend: `with` true, its bias the pattern's way, its charts named. */
+export const withTrend = (p) => p?.trend?.with === true && p.trend.bias === (p.direction === "bullish" ? "up" : "down") && p.trend.charts.length > 0;
 export const ANSWER_FIELDS = Object.freeze(["version", "mode", "at_close_ms", "charts", "patterns", "unchanged"]);
 const TARGET_FIELDS = ["leg", "t1", "t2", "t1_reached", "t2_reached", "t1_reached_ms", "t2_reached_ms"];
 const POINTS = ["X", "A", "B", "C", "D"];
@@ -129,7 +151,9 @@ export function readPattern(p) {
     if (!(up ? D < t.t1 && t.t1 < t.t2 : D > t.t1 && t.t1 > t.t2)) return { error: "levels_not_sane" };
     targets = { leg: LEG[t.leg], t1: { price: t.t1, reached: t.t1_reached }, t2: { price: t.t2, reached: t.t2_reached } };
   }
-  return { ...out, points, prz: { low: p.prz.low, high: p.prz.high }, invalidation: inv, targets,
+  const trend = readTrend(p.trend);
+  if (trend?.error) return { error: trend.error };
+  return { ...out, points, prz: { low: p.prz.low, high: p.prz.high }, invalidation: inv, targets, trend,
     geometry_score: p.geometry_score, geometry_provisional: p.geometry_provisional, formed_at_ms: p.d_formed_ms };
 }
 
@@ -168,6 +192,8 @@ export function readHarmonics(res) {
 const f2 = (x) => Number(x).toFixed(2);
 const range = (lo, hi) => (f2(lo) === f2(hi) ? f2(lo) : `${f2(lo)}–${f2(hi)}`);
 const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "H1", "H1 and H4", "15m, H1 and H4". */
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 /** "As of the H1 close at 2:00 PM UTC": the chart's latest closed bar (harmonics() carries no price). */
 const asOf = (p, closed) => (pos(closed?.[p.chart]) ? `As of the ${BY_CODE[p.chart].label} close at ${clock12(new Date(closed[p.chart]).toISOString())} UTC` : null);
 
@@ -198,6 +224,8 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // A percent, as the Harmonics page labels it; a ratio fit, never a confidence or a win rate.
   const fitLine = `Geometry fit ${Math.round(p.geometry_score * 100)}%: how closely the ratios match, not a probability.`;
   const when = asOf(p, read?.closed);
+  // The higher timeframes that carry it (owner 2026-12-03: "hanya posting yang didukung trend"): words only, no number.
+  const trendLine = withTrend(p) ? `With the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).` : null;
   const named = `${title(p.direction)} ${p.name} · D formed in the PRZ${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`;
   const lines = [
     `Education · Harmonic pattern · XAUUSD ${BY_CODE[p.chart].label}`,
@@ -205,6 +233,7 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
     "",
     points,
     `PRZ (potential reversal zone, information only): ${range(p.prz.low, p.prz.high)}`,
+    trendLine,
     `The pattern is invalid if ${BY_CODE[p.chart].candle} closes ${up ? "below" : "above"} ${f2(p.invalidation)}.`,
     `Pattern levels (0.382 / 0.618 of the ${p.targets.leg} leg): ${f2(p.targets.t1.price)} · ${f2(p.targets.t2.price)} (analysis, not trade objectives).`,
     // While D is in the PRZ, D and its levels move with each new extreme there (xauusd PR 848); fixed once the reversal
@@ -213,10 +242,10 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
     fitLine,
     when
   ];
-  // Too long (Threads): the points first, then the fit line, then the time, and last the name line's "D formed in the
+  // Too long (Threads): the points first, then the fit line, then the time, then the trend line, and last the name line's "D formed in the
   // PRZ" (the title and the PRZ line still say it); never the title, the PRZ, the invalidation, the levels or the
   // shift line.
-  return fit(lines, [points, fitLine, when, [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
+  return fit(lines, [points, fitLine, when, trendLine, [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
 }
 
 /** Pure: the follow-up of an invalidated pattern (fixed template). */
@@ -272,7 +301,7 @@ export function formedState(p, closed, now) {
  * `known`: the harmonic and follow-up ids already drafted; `history`: recent harmonic drafts ({ id, created_at, status }).
  * `skipped` collects what was left out and why.
  */
-export function harmonicDrafts(read, { channelCharts = {}, known = new Set(), history = [], now = Date.now(), skipped = null } = {}) {
+export function harmonicDrafts(read, { channelCharts = {}, followUps = new Set(), known = new Set(), history = [], now = Date.now(), skipped = null } = {}) {
   const out = [];
   if (!read?.ok) return out;
   for (const p of read.patterns) {
@@ -284,6 +313,10 @@ export function harmonicDrafts(read, { channelCharts = {}, known = new Set(), hi
         if (p.geometry_provisional) { skipped?.push({ id, reason: "geometry_provisional" }); continue; }
         // Never a post without its levels (xauusd sends T1/T2 once D exists; before that, nothing).
         if (!p.targets) { skipped?.push({ id, reason: "levels_missing" }); continue; }
+        // Only a pattern the higher-timeframe trend supports (owner 2026-12-03: "hanya posting yang didukung trend");
+        // no trend field (before xauusd PR-H4), null or false: nothing.
+        if (!p.trend) { skipped?.push({ id, reason: "trend_missing" }); continue; }
+        if (!withTrend(p)) { skipped?.push({ id, reason: "not_with_trend" }); continue; }
         // No overtaken information (the owner's standing aim): T1 already reached, not posted.
         if (p.targets.t1.reached || p.targets.t2.reached) { skipped?.push({ id, reason: "levels_reached" }); continue; }
         const fresh = formedState(p, read.closed, now);
@@ -292,6 +325,8 @@ export function harmonicDrafts(read, { channelCharts = {}, known = new Set(), hi
         if (!text) { skipped?.push({ id, reason: "too_long" }); continue; }
         out.push(draft({ id, kind: HARMONIC, channel, text, now, overlay: harmonicOverlay(p, "active") }));
       } else if (p.state === "INVALIDATED") {
+        // The follow-up only where an approver ticked it (owner 2026-12-03: "menghindari noise content harmonic invalidated").
+        if (!followUps.has(channel)) continue;
         const id = harmonicInvalidId(p, channel);
         if (known.has(id)) continue;
         // Only where its post went out, within its chart's lookback.

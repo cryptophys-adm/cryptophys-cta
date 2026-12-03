@@ -424,7 +424,9 @@ export async function draftHarmonics(env, { now = Date.now() } = {}) {
   const known = new Set([...(await d.idsWithPrefix("harmonic:")), ...(await d.idsWithPrefix("hinvalid:"))]);
   const history = await d.draftsSince("harmonic:", new Date(now - HARMONIC_LOOKBACK_MS).toISOString());
   const dropped = [...read.skipped.map((x) => ({ ...x, reason: `unreadable_${x.reason}` }))];
-  const made = harmonicDrafts(read, { channelCharts, known, history, now, skipped: dropped });
+  // The invalidated follow-up only where an approver ticked it (owner 2026-12-03).
+  const followUps = new Set(Object.keys(channelCharts).filter((c) => settings[c]?.harmonic_invalidated === true));
+  const made = harmonicDrafts(read, { channelCharts, followUps, known, history, now, skipped: dropped });
   const drafts = await settled(env, made, settings, now, dropped);
   const added = drafts.length ? await d.add(drafts, now) : [];
   if (read.at_close_ms != null) await d.saveStudioSetting({ key: HARMONIC_CLOSE_KEY, value: { at_close_ms: read.at_close_ms }, actor: "cta-agent" }, now);
