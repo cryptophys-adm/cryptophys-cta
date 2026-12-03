@@ -56,8 +56,11 @@ export const RETIRED_CHARTS = Object.freeze(["M1"]);
 // day, peaking near 25). The filter's measured effect is volume only: those patterns did not show better outcomes.
 export const HARMONIC_VOLUME = Object.freeze({
   M5: Object.freeze({ mean: 18, max: 33, invalidated: 15, with_trend: Object.freeze({ mean: 7.3, max: 22 }) }),
-  M15: Object.freeze({ mean: 5, max: 21, invalidated: 4.5, with_trend: Object.freeze({ mean: 1.2, max: 5 }) }), H1: Object.freeze({ mean: 0.5, max: 2, invalidated: 0.6 }),
-  H4: Object.freeze({ mean: 0.2, max: 1, invalidated: 0 }), D1: Object.freeze({ mean: 0, max: 0, invalidated: 0 })
+  M15: Object.freeze({ mean: 5, max: 21, invalidated: 4.5, with_trend: Object.freeze({ mean: 1.2, max: 5 }) }),
+  // H1, H4, daily: with the trend, none in the 13 days studied (HMTF-TREND): "rare" in the studio.
+  H1: Object.freeze({ mean: 0.5, max: 2, invalidated: 0.6, with_trend: Object.freeze({ mean: 0, max: 0 }) }),
+  H4: Object.freeze({ mean: 0.2, max: 1, invalidated: 0, with_trend: Object.freeze({ mean: 0, max: 0 }) }),
+  D1: Object.freeze({ mean: 0, max: 0, invalidated: 0, with_trend: Object.freeze({ mean: 0, max: 0 }) })
 });
 /** On by default once a channel takes the kind. */
 export const HARMONIC_DEFAULT_CHARTS = Object.freeze(["M5", "M15", "H1", "H4", "D1"]);
@@ -377,4 +380,31 @@ export function harmonicPreviewDraft(read, chart, { invalidated = false, now = D
   const channel = "instagram";
   const text = invalidated ? harmonicInvalidatedText(p, read, { channel }) : harmonicText(p, read, { channel });
   return text ? { ...draft({ id: (invalidated ? harmonicInvalidId : harmonicId)(p, "preview"), kind: invalidated ? HARMONIC_INVALIDATED : HARMONIC, channel, text, now, overlay: harmonicOverlay(p, invalidated ? "invalidated" : "active") }), preview: true } : null;
+}
+
+/**
+ * Pure: the studio's read-only check of a harmonics() answer (GET /api/studio/harmonic-check; orchestrator 2026-12-03):
+ * whether it parses, its mode and charts, the patterns per chart and state, the patterns left out as unreadable, and
+ * what the 5-minute pass would draft and skip for a channel taking every chart (as if nothing was drafted yet; no
+ * follow-up). Nothing is drafted, written or posted.
+ */
+export function harmonicCheck(res, { now = Date.now() } = {}) {
+  const read = readHarmonics(res);
+  const out = { parses: read.ok, ...(read.ok ? {} : { reason: read.reason }), version: res?.version ?? null, mode: res?.mode ?? null,
+    at_close: pos(res?.at_close_ms) ? iso(res.at_close_ms) : null };
+  if (res?.charts && typeof res.charts === "object" && !Array.isArray(res.charts)) {
+    out.charts = Object.fromEntries(Object.entries(res.charts).map(([k, v]) => [k, { status: v?.status ?? null, reason: v?.reason ?? null, closed: pos(v?.closed_ms) ? iso(v.closed_ms) : null }]));
+  }
+  if (!read.ok) return out;
+  const byChart = {};
+  for (const p of read.patterns) byChart[BY_CODE[p.chart].label] = { ...(byChart[BY_CODE[p.chart].label] ?? {}), [p.state]: (byChart[BY_CODE[p.chart].label]?.[p.state] ?? 0) + 1 };
+  out.patterns = read.patterns.length;
+  out.patterns_by_chart_and_state = byChart;
+  out.unreadable_patterns = read.skipped;
+  const skipped = [];
+  const made = harmonicDrafts(read, { channelCharts: { telegram: [...HARMONIC_CHARTS] }, now, skipped });
+  out.would_draft = made.map((d) => harmonicOfId(d.id)).map((x) => `${BY_CODE[x.chart].label} ${x.id}`);
+  out.would_skip = skipped.reduce((acc, s) => ({ ...acc, [s.reason]: (acc[s.reason] ?? 0) + 1 }), {});
+  out.would_skip_patterns = skipped.map((s) => { const x = harmonicOfId(s.id); return { pattern: x ? `${BY_CODE[x.chart].label} ${x.id}` : s.id, reason: s.reason }; });
+  return out;
 }
