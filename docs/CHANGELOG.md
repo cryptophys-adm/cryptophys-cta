@@ -6,7 +6,8 @@
   - The post says which higher timeframes carry the trend ("With the higher-timeframe trend (H4 and daily structure up)."). On Threads this line is dropped after the time line, before anything else.
   - 1m is gone: it is not offered, posted or previewed. A stored setting that names 1m keeps the rest of its charts.
   - The invalidated follow-up is a per-channel switch ("Post when a harmonic pattern is invalidated"), off by default.
-  - The studio's volume hints now say they are before the trend filter.
+  - The trend line is descriptive only. xauusd's HMTF-TREND study found no better outcome with the trend, so the filter only reduces volume. A test checks that no draft or card says probability, confirmed, strong or high-confidence, apart from the fit line's "not a probability".
+  - The studio's volume hints show the with-trend figures where measured (5m about 7 a day, up to 22; 15m about 1, up to 5). The other charts' hints are marked "before the trend filter".
   - Tests HA1 to HA14.
 
 ## 2026-12-03 (Harmonic pattern alerts, off until an approver turns them on)

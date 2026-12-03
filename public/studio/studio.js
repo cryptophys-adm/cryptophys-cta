@@ -394,7 +394,8 @@
         // sees the volume first.
         const v = cfg.harmonic_volume?.[k];
         const per = (n) => (n >= 1 ? `about ${Math.round(n)} a day` : n > 0 ? `about ${Math.round(n * 7)} a week` : "none in 13 days");
-        const vol = v ? ` (${per(v.mean)}${v.max ? `, up to ${v.max} a day` : ""}${v.invalidated ? `; invalidated: ${per(v.invalidated)}` : ""}; before the trend filter, expect fewer)` : "";
+        const before = `before the trend filter: ${per(v?.mean ?? 0)}${v?.max ? `, up to ${v.max} a day` : ""}${v?.invalidated ? `; invalidated: ${per(v.invalidated)}` : ""}`;
+        const vol = !v ? "" : v.with_trend ? ` (with the trend: ${per(v.with_trend.mean)}, up to ${v.with_trend.max} a day; ${before})` : ` (${before}; expect fewer)`;
         l.append(i, make("span", null, `${({ M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k}${vol}`));
         hc.appendChild(l);
       }

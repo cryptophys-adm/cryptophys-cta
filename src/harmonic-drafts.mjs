@@ -52,9 +52,11 @@ export const RETIRED_CHARTS = Object.freeze(["M1"]);
  * PRZ or a reversal) a day, mean and max, and invalidations a day, before the trend filter (fewer pass it). Shown beside
  * each chart in the studio.
  */
+// `with_trend`: xauusd's HMTF-TREND study, the patterns with the higher-timeframe trend (5m up together: about 8.5 a
+// day, peaking near 25). The filter's measured effect is volume only: those patterns did not show better outcomes.
 export const HARMONIC_VOLUME = Object.freeze({
-  M5: Object.freeze({ mean: 18, max: 33, invalidated: 15 }),
-  M15: Object.freeze({ mean: 5, max: 21, invalidated: 4.5 }), H1: Object.freeze({ mean: 0.5, max: 2, invalidated: 0.6 }),
+  M5: Object.freeze({ mean: 18, max: 33, invalidated: 15, with_trend: Object.freeze({ mean: 7.3, max: 22 }) }),
+  M15: Object.freeze({ mean: 5, max: 21, invalidated: 4.5, with_trend: Object.freeze({ mean: 1.2, max: 5 }) }), H1: Object.freeze({ mean: 0.5, max: 2, invalidated: 0.6 }),
   H4: Object.freeze({ mean: 0.2, max: 1, invalidated: 0 }), D1: Object.freeze({ mean: 0, max: 0, invalidated: 0 })
 });
 /** On by default once a channel takes the kind. */
@@ -98,6 +100,8 @@ export function readTrend(t) {
   if (!(t.bias === null || TREND_BIAS.includes(t.bias)) || !(t.with === null || typeof t.with === "boolean")) return { error: "bad_trend" };
   return { charts: Object.keys(t.charts).map((k) => CHART_TABLE[k].code), bias: t.bias, with: t.with };
 }
+/** Words a harmonic post never uses (beyond the fit line's own "not a probability"): the trend is described, never sold. */
+export const TREND_WORDS_NEVER = Object.freeze(["probability", "confirmed", "strong", "high-confidence"]);
 /** Pure: whether a pattern is with the higher-timeframe trend: `with` true, its bias the pattern's way, its charts named. */
 export const withTrend = (p) => p?.trend?.with === true && p.trend.bias === (p.direction === "bullish" ? "up" : "down") && p.trend.charts.length > 0;
 export const ANSWER_FIELDS = Object.freeze(["version", "mode", "at_close_ms", "charts", "patterns", "unchanged"]);
@@ -224,7 +228,9 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // A percent, as the Harmonics page labels it; a ratio fit, never a confidence or a win rate.
   const fitLine = `Geometry fit ${Math.round(p.geometry_score * 100)}%: how closely the ratios match, not a probability.`;
   const when = asOf(p, read?.closed);
-  // The higher timeframes that carry it (owner 2026-12-03: "hanya posting yang didukung trend"): words only, no number.
+  // The higher timeframes that carry it (owner 2026-12-03: "hanya posting yang didukung trend"): words only, no number,
+  // and descriptive only: xauusd's HMTF-TREND study found no better outcome with the trend, so the line never implies a
+  // higher probability, a stronger setup or a confirmation (TREND_WORDS_NEVER).
   const trendLine = withTrend(p) ? `With the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).` : null;
   const named = `${title(p.direction)} ${p.name} · D formed in the PRZ${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`;
   const lines = [

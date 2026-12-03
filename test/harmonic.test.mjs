@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { HARMONIC_CHARTS, readTrend, readHarmonics, readPattern, harmonicText, harmonicInvalidatedText, harmonicDrafts, harmonicPublishGate, harmonicOfId, formedState, harmonicPreviewDraft, HARMONIC_TTL_MINUTES, HARMONIC_CHANNELS, CHART_TABLE } from "../src/harmonic-drafts.mjs";
+import { HARMONIC_CHARTS, TREND_WORDS_NEVER, HARMONIC_VOLUME, readTrend, readHarmonics, readPattern, harmonicText, harmonicInvalidatedText, harmonicDrafts, harmonicPublishGate, harmonicOfId, formedState, harmonicPreviewDraft, HARMONIC_TTL_MINUTES, HARMONIC_CHANNELS, CHART_TABLE } from "../src/harmonic-drafts.mjs";
 import { checkContentDraft } from "../src/guardian.mjs";
 import { defaultSettings, normalizeSettings, effectiveSettings, applySettings, KINDS, AUTO_DEFAULTS } from "../src/settings.mjs";
 import { outsideDailyMax, kindFamily, closingLines } from "../src/analysis-drafts.mjs";
@@ -464,10 +464,26 @@ test("HA14 only patterns the higher-timeframe trend supports (owner 2026-12-03: 
     assert.deepEqual(readHarmonics(f).skipped, [{ id: G, reason: "bad_trend" }], JSON.stringify(bad));
   }
   assert.deepEqual(readTrend({ charts: { "15m": "up", "1H": "up" }, bias: "up", with: true }), { charts: ["M15", "H1"], bias: "up", with: true });
+  // the studio's volume: the with-trend study where there is one, else the counts before the filter
+  assert.deepEqual([HARMONIC_VOLUME.M5.with_trend, HARMONIC_VOLUME.M15.with_trend, HARMONIC_VOLUME.H1.with_trend], [{ mean: 7.3, max: 22 }, { mean: 1.2, max: 5 }, undefined]);
+  assert.equal(HARMONIC_VOLUME.M1, undefined);
   // the invalidated follow-up needs no trend (it says the pattern no longer holds)
   const inv = invalidatedFixture(); delete raw(inv, G).trend;
   const at = new Date(NOW - 600_000).toISOString();
   assert.equal(harmonicDrafts(readHarmonics(inv), { channelCharts: { telegram: ["H1"] }, followUps: new Set(["telegram"]), history: [{ id: `harmonic:H1:${G}:telegram`, created_at: at, status: "published" }], now: NOW }).length, 1);
+  // descriptive only (orchestrator, HMTF-TREND: no better outcome with the trend, volume only): no draft says probability,
+  // confirmed, strong or high-confidence, beyond the fit line's own "not a probability"
+  assert.deepEqual(TREND_WORDS_NEVER, ["probability", "confirmed", "strong", "high-confidence"]);
+  const texts = [];
+  for (const channel of HARMONIC_CHANNELS) {
+    texts.push(...harmonicDrafts(readHarmonics(fixture()), { channelCharts: { [channel]: ["M5", "M15", "H1", "H4", "D1"] }, now: NOW }).flatMap((d) => [d.text, ...overlayLabels(d.overlay)]));
+    texts.push(...harmonicDrafts(readHarmonics(invalidatedFixture()), { channelCharts: { [channel]: ["H1"] }, followUps: new Set([channel]), history: [{ id: `harmonic:H1:${G}:${channel}`, created_at: at, status: "published" }], now: NOW }).flatMap((d) => [d.text, ...overlayLabels(d.overlay)]));
+  }
+  assert.ok(texts.length >= 8 && texts.some((t) => /With the higher-timeframe trend/.test(t)));
+  for (const t of texts) {
+    const said = t.replace(/not a probability/g, "");
+    for (const w of TREND_WORDS_NEVER) assert.ok(!said.toLowerCase().includes(w), `"${w}" in: ${t}`);
+  }
   // the trend line goes before the title, PRZ, invalidation and levels when Threads runs short, after the time line
   const src = readFileSync(new URL("../src/harmonic-drafts.mjs", import.meta.url), "utf8");
   assert.match(src, /fit\(lines, \[points, fitLine, when, trendLine, \[named,/);
