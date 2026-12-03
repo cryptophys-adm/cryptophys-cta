@@ -1,7 +1,9 @@
 // Harmonic pattern alerts (owner 2026-12-03: "buatkan signal harmonic pattern untuk CTA dan akan mengirimkan signal
 // otomatis tidak terbatas waktu untuk semua timeframe, untuk setiap pattern yang terbentuk fit, lengkap dengan informasi
 // PRZ & Risk Boundaries."). From xauusd's read-only `PublicProjection.harmonics()`, in a fixed English template (no
-// model text, cta-write stays out). The post is analysis and education (AGENTS.md rule 3): the PRZ as a zone, information
+// model text, cta-write stays out), always with its card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya
+// text"): TradingView's chart with our overlay (the XABCD legs, the PRZ box, the invalidation line, T1/T2; src/card.mjs).
+// The post is analysis and education (AGENTS.md rule 3): the PRZ as a zone, information
 // only; the risk boundary as the pattern's own invalidation ("the pattern is invalid if a candle closes below …"); T1/T2
 // as the pattern's own measured levels; never an entry, stop, take profit, BUY/SELL/LONG/SHORT, lot or rating.
 //
@@ -14,12 +16,12 @@
 // Fail closed: an answer that is not the expected shape drafts nothing; a pattern with an unknown chart, state or field,
 // a missing or impossible number drafts nothing for that pattern.
 import { checkContentDraft } from "./guardian.mjs";
-import { clock12, SHORT_DISCLAIMER } from "./drafts.mjs";
-import { TEXT_LIMITS, initialStatus, HASHTAGS } from "./channels.mjs";
+import { clock12 } from "./drafts.mjs";
+import { TEXT_LIMITS } from "./channels.mjs";
+import { closingLines } from "./analysis-drafts.mjs";
 
 export const HARMONIC = "harmonic";
 export const HARMONIC_INVALIDATED = "harmonic_invalidated";
-const DISCLAIMER = "Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
 
 /** The charts as xauusd names them → as this Worker names them (the pattern posts' M15/H1/H4/D1). */
 export const HARMONIC_CHART_OF = Object.freeze({ "1m": "M1", "5m": "M5", "15m": "M15", "1H": "H1", "4H": "H4", daily: "D1" });
@@ -27,10 +29,11 @@ export const HARMONIC_CHARTS = Object.freeze(["M1", "M5", "M15", "H1", "H4", "D1
 /** On by default once a channel takes the kind; 1m only by a person's choice (a 1m pattern is stale before it is read). */
 export const HARMONIC_DEFAULT_CHARTS = Object.freeze(["M5", "M15", "H1", "H4", "D1"]);
 /**
- * The text channels: a harmonic post has no card yet (a media channel's draft would wait for one forever). Not X: its 280
- * characters cannot hold the PRZ, the invalidation and both levels with the disclaimer, and the post is never cut short.
+ * The channels that post the card with its text: Threads and Telegram (the card as their image, whatever their format),
+ * Instagram (the card). Not X: its 280 characters cannot hold the PRZ, the invalidation and both levels with the
+ * disclaimer, and the post is never cut short. Not YouTube or TikTok: their media is a video made for other kinds.
  */
-export const HARMONIC_CHANNELS = Object.freeze(["threads", "telegram"]);
+export const HARMONIC_CHANNELS = Object.freeze(["threads", "telegram", "instagram"]);
 const BAR_MS = Object.freeze({ M1: 60_000, M5: 300_000, M15: 900_000, H1: 3_600_000, H4: 4 * 3_600_000, D1: 24 * 3_600_000 });
 const LABEL = Object.freeze({ M1: "1m", M5: "5m", M15: "15m", H1: "H1", H4: "H4", D1: "D1" });
 /** "an H1 candle", "a 5m candle", "a daily candle". */
@@ -140,7 +143,8 @@ const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
  * channel; null when even the required lines do not fit.
  */
 function fit(lines, drop, channel) {
-  const tail = ["", channel === "x" ? SHORT_DISCLAIMER : DISCLAIMER, ...[HASHTAGS[channel] ?? ""].filter(Boolean)];
+  // The closing block every analysis post with a card carries (src/analysis-drafts.mjs closingLines), byte for byte.
+  const tail = closingLines(channel, { chart: true });
   const max = TEXT_LIMITS[channel] ?? 500;
   let body = [...lines];
   const build = () => [...body.filter((l) => l != null)].join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n+$/, "");
@@ -157,7 +161,8 @@ export function harmonicText(p, reading, { channel = "telegram" } = {}) {
   const up = p.direction === "bullish";
   const side = up ? "below" : "above";
   const points = `X ${f2(p.points.X.price)} · A ${f2(p.points.A.price)} · B ${f2(p.points.B.price)} · C ${f2(p.points.C.price)} · D ${f2(p.points.D.price)}`;
-  const fitLine = `Geometry fit ${p.geometry_score.toFixed(2)}: how closely the ratios match, not a probability.`;
+  // A percent, as the Harmonics page labels it; a ratio fit, never a confidence or a win rate.
+  const fitLine = `Geometry fit ${Math.round(p.geometry_score * 100)}%: how closely the ratios match, not a probability.`;
   const price = reading?.price != null ? `Price when read: ${f2(reading.price)}${reading.at ? ` · ${clock12(new Date(reading.at).toISOString())} UTC` : ""}` : null;
   const lines = [
     `Education · Harmonic pattern · XAUUSD ${LABEL[p.chart]}`,
@@ -199,12 +204,23 @@ export function harmonicOfId(id) {
 /** The minutes a harmonic draft lives (by the chart its id names), or null for another draft. */
 export const harmonicTtlMinutes = (d) => (d?.kind === HARMONIC || d?.kind === HARMONIC_INVALIDATED ? HARMONIC_TTL_MINUTES[harmonicOfId(d.id)?.chart] ?? 15 : null);
 
+/** Every harmonic draft waits for its card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya text"). */
 function draft({ id, kind, channel, text, now, overlay }) {
-  const guardian = checkContentDraft({ text, chart: false, decisionTimes: [], allowLevels: true, now });
-  return { id, kind, channel, text, image_url: null, window: null, decision_times: [], guardian, overlay, status: !guardian.pass ? "blocked" : initialStatus(channel) };
+  const guardian = checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now });
+  return { id, kind, channel, text, image_url: null, window: null, decision_times: [], guardian, overlay, status: !guardian.pass ? "blocked" : "needs_image" };
 }
-/** What the draft keeps of its pattern: what the publish-time recheck and the follow-up read. Numbers only. */
-const kept = (p) => ({ harmonic: { id: p.id, chart: p.chart, pattern: p.pattern, name: p.name, direction: p.direction, invalidation: p.invalidation, prz: p.prz } });
+const iso = (t) => new Date(t).toISOString();
+/**
+ * Pure: what the card draws and the publish-time recheck reads: only the draft's own numbers (the points with their
+ * times, the PRZ, the invalidation, T1/T2, the price when read). `status` "active", or "invalidated" for the follow-up.
+ */
+export function harmonicOverlay(p, reading, status = "active") {
+  return { price: reading?.price ?? null, zones: [], chart: p.chart,
+    harmonic: { id: p.id, chart: p.chart, pattern: p.pattern, name: p.name, direction: p.direction, status, leg: legOf(p.pattern),
+      points: Object.fromEntries(Object.entries(p.points).map(([k, q]) => [k, { price: q.price, time: iso(q.time) }])),
+      prz: { ...p.prz }, invalidation: p.invalidation, t1: p.t1.price, t2: p.t2.price } };
+}
+const kept = (p, reading, status) => harmonicOverlay(p, reading, status);
 
 /** Pure: "fresh" when D formed within HARMONIC_FRESH_BARS of the chart's last close (not after it), else "stale" or "unknown". */
 export function formedState(p, closed, now) {
@@ -229,12 +245,13 @@ export function harmonicDrafts(read, { channelCharts = {}, known = new Set(), hi
         const id = harmonicId(p, channel);
         if (known.has(id)) continue;
         if (p.geometry_provisional) { skipped?.push({ id, reason: "geometry_provisional" }); continue; }
-        if (p.t2.reached) { skipped?.push({ id, reason: "levels_reached" }); continue; }
+        // No overtaken information (owner's standing aim; orchestrator 2026-12-03): T1 already reached, not posted.
+        if (p.t1.reached || p.t2.reached) { skipped?.push({ id, reason: "levels_reached" }); continue; }
         const fresh = formedState(p, read.closed, now);
         if (fresh !== "fresh") { skipped?.push({ id, reason: fresh === "stale" ? "formed_stale" : "formed_time_unknown" }); continue; }
         const text = harmonicText(p, reading, { channel });
         if (!text) { skipped?.push({ id, reason: "too_long" }); continue; }
-        out.push(draft({ id, kind: HARMONIC, channel, text, now, overlay: kept(p) }));
+        out.push(draft({ id, kind: HARMONIC, channel, text, now, overlay: kept(p, reading, "active") }));
       } else if (p.state === "INVALIDATED") {
         const id = harmonicInvalidId(p, channel);
         if (known.has(id)) continue;
@@ -242,7 +259,7 @@ export function harmonicDrafts(read, { channelCharts = {}, known = new Set(), hi
         const first = (history ?? []).find((h) => h.id === harmonicId(p, channel));
         if (!first || first.status !== "published" || Date.parse(first.created_at) < now - harmonicLookbackMs(p.chart)) continue;
         const text = harmonicInvalidatedText(p, reading, { channel });
-        if (text) out.push(draft({ id, kind: HARMONIC_INVALIDATED, channel, text, now, overlay: kept(p) }));
+        if (text) out.push(draft({ id, kind: HARMONIC_INVALIDATED, channel, text, now, overlay: kept(p, reading, "invalidated") }));
       }
     }
   }
@@ -251,7 +268,7 @@ export function harmonicDrafts(read, { channelCharts = {}, known = new Set(), hi
 
 /**
  * Pure: whether an approved harmonic draft may still go out, read against a fresh harmonics() answer: null when it may,
- * else the reason it expires (the pattern gone, invalidated or expired, or its T2 reached). An unreadable answer:
+ * else the reason it expires (the pattern gone, invalidated or expired, or its T1 reached since). An unreadable answer:
  * "unchecked" (held, never published unchecked; its TTL ends it).
  */
 export function harmonicPublishGate(draft, res) {
@@ -262,6 +279,21 @@ export function harmonicPublishGate(draft, res) {
   const p = read.patterns.find((x) => x.id === want?.id && x.chart === want?.chart);
   if (!p) return read.skipped.some((s) => s.id === want?.id) ? "unchecked" : "pattern_gone";
   if (!POSTED_STATES.includes(p.state)) return `pattern_${p.state.toLowerCase()}`;
-  if (p.t2.reached) return "levels_reached_at_publish";
+  if (p.t1.reached || p.t2.reached) return "levels_reached_at_publish";
   return null;
+}
+
+/**
+ * Pure: a card preview's draft for one chart (the studio's "Preview card", never stored or published): the newest
+ * pattern on that chart whose D has formed (or, with `invalidated`, an invalidated one), its first channel's text.
+ */
+export function harmonicPreviewDraft(read, chart, { invalidated = false, now = Date.now() } = {}) {
+  if (!read?.ok) return null;
+  const want = invalidated ? ["INVALIDATED"] : POSTED_STATES;
+  const p = read.patterns.filter((x) => x.chart === chart && want.includes(x.state)).sort((a, b) => b.points.D.time - a.points.D.time)[0];
+  if (!p) return null;
+  const reading = { price: read.price, at: read.at };
+  const channel = "instagram";
+  const text = invalidated ? harmonicInvalidatedText(p, reading, { channel }) : harmonicText(p, reading, { channel });
+  return text ? { ...draft({ id: (invalidated ? harmonicInvalidId : harmonicId)(p, "preview"), kind: invalidated ? HARMONIC_INVALIDATED : HARMONIC, channel, text, now, overlay: kept(p, reading, invalidated ? "invalidated" : "active") }), preview: true } : null;
 }

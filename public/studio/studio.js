@@ -383,7 +383,7 @@
 
     // Harmonic charts (owner 2026-12-03): the charts of this channel's harmonic pattern alerts, once it takes the kind.
     if ((cfg.harmonic_channels ?? []).includes(c)) {
-      const hf = field("Harmonic charts", "The charts whose harmonic patterns this channel gets once Harmonic pattern is ticked above. 1m is off by default: its patterns age within minutes.");
+      const hf = field("Harmonic charts", "The charts whose harmonic patterns this channel gets once Harmonic pattern is ticked above, each post with its card (TradingView's chart with the XABCD legs, the PRZ and the invalidation). 1m is off by default: its patterns age within minutes. Threads, Telegram and Instagram only: X's length cannot hold the post, and YouTube and TikTok do not take this kind.");
       const hc = make("div", "checks");
       if (!Array.isArray(s.harmonic_charts)) s.harmonic_charts = [];
       for (const k of cfg.harmonic_charts ?? []) {
@@ -394,6 +394,16 @@
         hc.appendChild(l);
       }
       hf.appendChild(hc);
+      // The card's look check (approver): the newest pattern of a chart rendered as its card now; nothing is drafted.
+      if (edit) {
+        const pv = make("div", "hint", "Preview a card (nothing is drafted or posted): ");
+        for (const k of cfg.harmonic_charts ?? []) {
+          const a = make("a", null, ({ M1: "1m", M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k);
+          a.href = `/api/studio/harmonic-card?chart=${encodeURIComponent(k)}`; a.target = "_blank"; a.rel = "noopener";
+          pv.append(a, " ");
+        }
+        hf.appendChild(pv);
+      }
       bd.appendChild(hf);
     }
 

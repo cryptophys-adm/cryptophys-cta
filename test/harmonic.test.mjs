@@ -13,6 +13,7 @@ import { isStale, expireStale, addDrafts, getDraft, draftEvents, storedSettings,
 import { draftHarmonics, withFamily } from "../src/app.mjs";
 import { CHANNELS } from "../src/channels.mjs";
 import { COMPOSE_KINDS } from "../src/compose.mjs";
+import { closingLines } from "../src/analysis-drafts.mjs";
 
 const { _note, ...FIXTURE } = JSON.parse(readFileSync(new URL("./fixtures/harmonics.json", import.meta.url), "utf8"));
 const fixture = () => structuredClone(FIXTURE);
@@ -56,25 +57,29 @@ test("HA2 the template, bullish and bearish: the PRZ as information, the risk bo
     "PRZ (potential reversal zone, information only): 2618.20–2623.90",
     "The pattern is invalid if an H1 candle closes below 2612.00.",
     "Pattern levels (0.382 / 0.618 of the A–D leg): 2634.90 · 2643.80 (analysis, not trade objectives).",
-    "Geometry fit 0.87: how closely the ratios match, not a probability.",
+    "Geometry fit 87%: how closely the ratios match, not a probability.",
     "Price when read: 2621.30 · 2:05 PM UTC",
     "",
+    "Chart by TradingView.",
     "Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.",
     "#XAUUSD #gold"].join("\n"));
   const bear = harmonicText(cypher, r, { channel: "telegram" });
   assert.match(bear, /^Education · Harmonic pattern · XAUUSD 15m\nBearish Cypher · D formed in the PRZ · reversal condition met\n/);
   assert.match(bear, /The pattern is invalid if a 15m candle closes above 2670\.50\./);
   assert.match(bear, /Pattern levels \(0\.382 \/ 0\.618 of the C–D leg\): 2650\.00 · 2642\.80/, "Cypher and Shark measure on the C–D leg");
+  // The closing block is the one every analysis post with a card carries, byte for byte (closingLines).
+  for (const channel of HARMONIC_CHANNELS) assert.ok(harmonicText(gartley, r, { channel }).endsWith(["", ...closingLines(channel, { chart: true })].join("\n")), channel);
+  assert.ok(bull.endsWith(["", ...closingLines("instagram")].join("\n").replace(/\n#.*$/, "\n#XAUUSD #gold")), "the same lines Instagram's pattern posts end with");
   for (const channel of HARMONIC_CHANNELS) for (const p of [gartley, cypher]) {
     const text = harmonicText(p, r, { channel });
     assert.ok(text, `${channel} ${p.name}: fits`);
-    assert.deepEqual(passes(text).failures, [], `${channel} ${p.name}`);
+    assert.deepEqual(checkContentDraft({ text, chart: true, allowLevels: true, now: NOW }).failures, [], `${channel} ${p.name}, with its card`);
     assert.match(text, /PRZ \(potential reversal zone, information only\)/, `${channel}: the PRZ always stays`);
     assert.match(text, /The pattern is invalid if/, `${channel}: the risk boundary always stays`);
     assert.doesNotMatch(text, /\b(BUY|SELL|LONG|SHORT)\b/);
     assert.doesNotMatch(text, /\bsignal\b|\btarget\b|\bentry\b|\bstop\b|\bprofit\b/i);
   }
-  assert.deepEqual(HARMONIC_CHANNELS, ["threads", "telegram"]);
+  assert.deepEqual(HARMONIC_CHANNELS, ["threads", "telegram", "instagram"]);
   assert.equal(harmonicText(gartley, r, { channel: "x" }), null, "X's 280 characters cannot hold it whole: never cut short");
   // The guardian still fails it with any trading-signal word (its signal_words and instruction rules are not weakened).
   for (const bad of ["Entry at the PRZ: 2620.00", "Stop loss 2612.00", "Take profit 2643.80", "SL 2612.00 · TP 2634.90", "BUY at the PRZ", "Target: 2643.80"]) {
@@ -84,16 +89,20 @@ test("HA2 the template, bullish and bearish: the PRZ as information, the risk bo
   }
 });
 
-test("HA3 once per pattern, when D has formed in the PRZ: never forming or projected, never provisional, never stale, never after T2; only the channel's charts on the text channels", () => {
+test("HA3 once per pattern, when D has formed in the PRZ: never forming or projected, never provisional, never stale, never once T1 is reached; only the channel's charts; every draft waits for its card", () => {
   const r = readHarmonics(fixture());
   const skipped = [];
-  const made = harmonicDrafts(r, { channelCharts: { telegram: ["M5", "M15", "H1", "H4", "D1"], threads: ["H1"], instagram: ["H1"] }, now: NOW, skipped });
+  const made = harmonicDrafts(r, { channelCharts: { telegram: ["M5", "M15", "H1", "H4", "D1"], threads: ["H1"], instagram: ["H1"], youtube: ["H1"], x: ["H1"] }, now: NOW, skipped });
   assert.deepEqual(made.map((d) => [d.id, d.kind, d.status]), [
-    ["harmonic:H1:h1-gartley-20261203T1300:telegram", "harmonic", "pending"],
-    ["harmonic:H1:h1-gartley-20261203T1300:threads", "harmonic", "pending"],
-    ["harmonic:M15:m15-cypher-20261203T1345:telegram", "harmonic", "pending"]], "H4 PRZ_PROJECTED not drafted; the 15m pattern only where 15m is chosen; never Instagram (no card yet)");
+    ["harmonic:H1:h1-gartley-20261203T1300:telegram", "harmonic", "needs_image"],
+    ["harmonic:H1:h1-gartley-20261203T1300:threads", "harmonic", "needs_image"],
+    ["harmonic:H1:h1-gartley-20261203T1300:instagram", "harmonic", "needs_image"],
+    ["harmonic:M15:m15-cypher-20261203T1345:telegram", "harmonic", "needs_image"]], "H4 PRZ_PROJECTED not drafted; the 15m pattern only where 15m is chosen; never X or YouTube; never without its card");
   assert.deepEqual(skipped, [{ id: "harmonic:M5:m5-crab-provisional:telegram", reason: "geometry_provisional" }]);
-  assert.ok(made.every((d) => d.guardian.pass && d.image_url === null));
+  assert.ok(made.every((d) => d.guardian.pass && d.image_url === null && /Chart by TradingView\./.test(d.text)));
+  // a channel's text format does not make it a text post (owner: "contentnya harus disertai gambar tidak hanya text")
+  assert.ok(applySettings(made, effectiveSettings({ telegram: { kinds: ["harmonic"], format: "text" }, threads: { kinds: ["harmonic"] }, instagram: { kinds: ["harmonic"] } }), {}).every((d) => d.status === "needs_image"));
+  assert.deepEqual(made[0].overlay.harmonic.points.D, { price: 2620.5, time: "2025-12-03T13:00:00.000Z" }, "the card's numbers are the draft's own");
   // once: an id already drafted is not drafted again
   assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, known: new Set(made.map((d) => d.id)), now: NOW }), []);
   // stale: D formed 3 or more of its bars before the chart's last close
@@ -102,11 +111,13 @@ test("HA3 once per pattern, when D has formed in the PRZ: never forming or proje
   assert.deepEqual(harmonicDrafts(later, { channelCharts: { telegram: ["H1"] }, now: NOW + 3 * 3_600_000, skipped: s2 }), []);
   assert.deepEqual(s2.map((x) => x.reason), ["formed_stale"]);
   assert.equal(formedState({ chart: "H1", formed_at_ms: r.closed.H1 + 1 }, r.closed, NOW), "unknown", "a D after the last close is not trusted");
-  // T2 reached: the move is done
-  const f = fixture(); f.patterns[0].t2.reached = true;
-  const s3 = [];
-  assert.deepEqual(harmonicDrafts(readHarmonics(f), { channelCharts: { telegram: ["H1"] }, now: NOW, skipped: s3 }), []);
-  assert.deepEqual(s3.map((x) => x.reason), ["levels_reached"]);
+  // T1 (or T2) already reached when D is first seen: overtaken, not posted
+  for (const t of ["t1", "t2"]) {
+    const f = fixture(); f.patterns[0][t].reached = true;
+    const s3 = [];
+    assert.deepEqual(harmonicDrafts(readHarmonics(f), { channelCharts: { telegram: ["H1"] }, now: NOW, skipped: s3 }), [], t);
+    assert.deepEqual(s3.map((x) => x.reason), ["levels_reached"]);
+  }
 });
 
 test("HA4 the follow-up: once when the pattern is invalidated, only where its post went out", () => {
@@ -117,7 +128,7 @@ test("HA4 the follow-up: once when the pattern is invalidated, only where its po
   const at = new Date(NOW - 3_600_000).toISOString();
   const history = [{ id: `${first}:telegram`, created_at: at, status: "published" }, { id: `${first}:threads`, created_at: at, status: "expired" }];
   const made = harmonicDrafts(r, { channelCharts: { telegram: ["H1"], threads: ["H1"] }, history, now: NOW });
-  assert.deepEqual(made.map((d) => [d.id, d.kind]), [["hinvalid:H1:h1-gartley-20261203T1300:telegram", "harmonic_invalidated"]]);
+  assert.deepEqual(made.map((d) => [d.id, d.kind, d.status, d.overlay.harmonic.status]), [["hinvalid:H1:h1-gartley-20261203T1300:telegram", "harmonic_invalidated", "needs_image", "invalidated"]]);
   assert.equal(made[0].text, [
     "Education · Harmonic pattern invalidated · XAUUSD H1",
     "Bullish Gartley",
@@ -126,9 +137,10 @@ test("HA4 the follow-up: once when the pattern is invalidated, only where its po
     "Its PRZ 2618.20–2623.90 and pattern levels no longer apply.",
     "Price when read: 2621.30 · 2:05 PM UTC",
     "",
+    "Chart by TradingView.",
     "Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.",
     "#XAUUSD #gold"].join("\n"));
-  assert.deepEqual(passes(made[0].text).failures, []);
+  assert.deepEqual(checkContentDraft({ text: made[0].text, chart: true, allowLevels: true, now: NOW }).failures, []);
   assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, history, known: new Set([made[0].id]), now: NOW }), [], "once");
   assert.deepEqual(harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, history: [], now: NOW }), [], "no post went out: no follow-up");
 });
@@ -187,12 +199,12 @@ test("HA6 expiry: each chart's own life, never longer than the analysis limit; t
   assert.deepEqual(harmonicOfId("hinvalid:M5:abc_1:threads"), { kind: "harmonic_invalidated", chart: "M5", id: "abc_1", channel: "threads" });
 });
 
-test("HA7 at publish: only while its pattern stands (gone, invalidated, expired or T2 reached: expired); an answer that cannot be read holds it", () => {
+test("HA7 at publish: only while its pattern stands (gone, invalidated, expired or T1 reached since: expired); an answer that cannot be read holds it", () => {
   const r = readHarmonics(fixture());
   const [d] = harmonicDrafts(r, { channelCharts: { telegram: ["H1"] }, now: NOW });
   assert.equal(harmonicPublishGate(d, fixture()), null);
   for (const [label, change, why] of [["invalidated", (f) => { f.patterns[0].state = "INVALIDATED"; }, "pattern_invalidated"], ["expired", (f) => { f.patterns[0].state = "EXPIRED"; }, "pattern_expired"],
-    ["gone", (f) => { f.patterns.splice(0, 1); }, "pattern_gone"], ["T2 reached", (f) => { f.patterns[0].t2.reached = true; }, "levels_reached_at_publish"]]) {
+    ["gone", (f) => { f.patterns.splice(0, 1); }, "pattern_gone"], ["T1 reached since", (f) => { f.patterns[0].t1.reached = true; }, "levels_reached_at_publish"], ["T2 reached", (f) => { f.patterns[0].t2.reached = true; }, "levels_reached_at_publish"]]) {
     const f = fixture(); change(f);
     assert.equal(harmonicPublishGate(d, f), why, label);
   }
@@ -218,14 +230,15 @@ test("HA8 the run: nothing, not even the read, while no channel takes the kind; 
   assert.deepEqual(await draftHarmonics(env, { now: NOW }), { status: "off" });
   assert.equal(calls, 0, "merging changes nothing: no read, no draft");
   assert.deepEqual(draftIdsWithPrefix(sql, "harmonic:"), []);
-  // Instagram ticking the kind still drafts nothing (no card yet), and makes no read
-  saveChannelSettings(sql, { channel: "instagram", settings: { kinds: ["harmonic"] }, actor: "approver@x" }, { now: NOW });
-  assert.deepEqual(await draftHarmonics(env, { now: NOW }), { status: "off" });
+  // YouTube ticking the kind still drafts nothing (its media is a video), and makes no read
+  saveChannelSettings(sql, { channel: "youtube", settings: { kinds: ["harmonic"] }, actor: "approver@x" }, { now: NOW });
+  assert.deepEqual(await draftHarmonics({ ...env, CONTENT_CHANNELS: "threads,telegram,youtube" }, { now: NOW }), { status: "off" });
+  assert.equal(calls, 0);
   saveChannelSettings(sql, { channel: "telegram", settings: { kinds: ["harmonic"], harmonic_charts: ["H1", "M15"] }, actor: "approver@x" }, { now: NOW });
   const one = await draftHarmonics(env, { now: NOW });
   assert.equal(calls, 1);
   assert.deepEqual(one.added.sort(), ["harmonic:H1:h1-gartley-20261203T1300:telegram", "harmonic:M15:m15-cypher-20261203T1345:telegram"]);
-  assert.equal(getDraft(sql, "harmonic:H1:h1-gartley-20261203T1300:telegram").status, "pending");
+  assert.equal(getDraft(sql, "harmonic:H1:h1-gartley-20261203T1300:telegram").status, "needs_image", "waits for its card");
   assert.deepEqual((await draftHarmonics(env, { now: NOW + 300_000 })).added, [], "once per pattern");
   // fail closed
   assert.deepEqual(await draftHarmonics({ ...env, PROJECTION: {} }, { now: NOW }), { status: "no_method" });
@@ -233,6 +246,7 @@ test("HA8 the run: nothing, not even the read, while no channel takes the kind; 
   assert.deepEqual(await draftHarmonics({ ...env, PROJECTION: { harmonics: async () => ({ ...fixture(), confidence: 0.9 }) } }, { now: NOW }), { status: "unreadable", reason: "unknown_field" });
   // the follow-up after its post went out
   const id = "harmonic:H1:h1-gartley-20261203T1300:telegram";
+  sql.exec("UPDATE drafts SET status = 'pending', image_url = 'https://cta.cryptophys.work/media/ab.jpg' WHERE id = ?", id);
   decideDraft(sql, { id, decision: "approve", actor: "approver@x" }, { now: NOW + 60_000 });
   claimPublish(sql, { id }, { now: NOW + 60_000 });
   recordPublish(sql, { id, remoteId: "42" }, { now: NOW + 60_000 });
@@ -249,4 +263,130 @@ test("HA9 the cron runs it whatever the pattern switch, only while gold trades; 
   assert.match(src, /async function harmonicRun\(env, at, fail\) \{\n\s+if \(!analysisRunDue\(at\)\) return;/);
   const write = readFileSync(new URL("../src/agent/write.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(/WRITE_KINDS = [^\n]*/.exec(write)[0], /harmonic/, "cta-write stays out");
+});
+
+// ---- The card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya text") ----
+import { overlayPrices, overlayTimes, overlayLabels, overlaySvg, geometryProblem, harmonicGeometryProblem, chartOf, widgetConfig, cardHtml, measureInChart, CARD_BARS } from "../src/card.mjs";
+import { renderCard, MIN_CARD_BYTES } from "../src/render.mjs";
+import { brandOf, DEFAULT_BRAND } from "../src/brands.mjs";
+import { harmonicPreviewDraft } from "../src/harmonic-drafts.mjs";
+
+const cardDraft = (state = "D_IN_PRZ", channel = "instagram") => {
+  const f = fixture(); f.patterns[0].state = state;
+  const r = readHarmonics(f);
+  if (state === "INVALIDATED") {
+    const at = new Date(NOW - 600_000).toISOString();
+    return harmonicDrafts(r, { channelCharts: { [channel]: ["H1"] }, history: [{ id: `harmonic:H1:h1-gartley-20261203T1300:${channel}`, created_at: at, status: "published" }], now: NOW })[0];
+  }
+  return harmonicDrafts(r, { channelCharts: { [channel]: ["H1"] }, now: NOW })[0];
+};
+/** A measured geometry: the pane 1000 x 670 over prices 2600 to 2660, the five points at increasing x, the last bar at 700. */
+const geoFor = (prices, { xs = [100, 220, 340, 460, 640], xLast = 700 } = {}) => ({ pane: { x: 1, y: 1, w: 1000, h: 670 }, xLast, xs, ys: prices.map((p) => ((2660 - p) / 60) * 670), range: { from: 2600, to: 2660 } });
+
+test("HA10 the card's data and charts: the draft's own numbers only; every chart a TradingView interval; the five points anchored on their candles", () => {
+  const d = cardDraft();
+  assert.equal(chartOf(d), "H1");
+  assert.deepEqual(overlayPrices(d.overlay), [2610.4, 2655.8, 2627.7, 2643.1, 2620.5, 2618.2, 2623.9, 2612, 2634.9, 2643.8, 2621.3]);
+  assert.deepEqual(overlayTimes(d.overlay), ["2025-12-03T00:00:00.001Z", "2025-12-03T03:00:00.001Z", "2025-12-03T06:00:00.001Z", "2025-12-03T09:00:00.001Z", "2025-12-03T13:00:00.001Z"], "a point's candle opens at its time");
+  for (const [chart, interval] of [["M1", "1"], ["M5", "5"], ["M15", "15"], ["H1", "60"], ["H4", "240"], ["D1", "D"]]) {
+    assert.equal(chartOf({ kind: "harmonic", overlay: { harmonic: { chart } } }), chart);
+    assert.equal(widgetConfig({ symbol: "OANDA:XAUUSD", chart }).interval, interval);
+    assert.ok(CARD_BARS[chart] > 0);
+  }
+  const html = cardHtml(d, brandOf(DEFAULT_BRAND), { disclaimers: ["Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice."] });
+  assert.match(html, /Education · Harmonic pattern/);
+  assert.match(html, /"interval":"60"/);
+  // the measurement finds each point's candle (open times) on TradingView's own bars
+  const H1 = 3600, open0 = Date.parse("2025-12-02T00:00:00Z") / 1000;
+  const bars = Array.from({ length: 40 }, (_, i) => [open0 + i * H1, 0, 2660, 2600, 2630]);
+  const ps = { setMode() {}, setPriceRangeInPrice(r) { ps.r = r; }, priceToCoordinate: (p) => ((ps.r.to - p) / (ps.r.to - ps.r.from)) * 670 };
+  const ts = { width: () => 1000, setBarSpacing() {}, setRightOffset() {}, indexToCoordinate: (i) => i * 10 };
+  globalThis.window = { chartWidget: { model: () => ({ mainSeries: () => ({ priceScale: () => ps, bars: () => ({ lastIndex: () => 38, valueAt: (i) => bars[i] }), firstValue: () => 2630 }), timeScale: () => ts }), paneWidgets: () => [{ canvasElement: () => ({ getBoundingClientRect: () => ({ x: 1, y: 1, width: 1000, height: 670 }) }) }] } };
+  try {
+    const geo = measureInChart({ prices: overlayPrices(d.overlay), futureShare: 0.3, bars: 90, times: overlayTimes(d.overlay) });
+    assert.deepEqual(geo.xs, [240, 270, 300, 330, 370], "X at 00:00 (bar 24) … D at 13:00 (bar 37)");
+    assert.equal(harmonicGeometryProblem(geo, d.overlay), null);
+  } finally { delete globalThis.window; }
+});
+
+test("HA11 the card's checks: all five points on the chart, in time order, D at or before the last candle; every level inside the price range; a failed check stores no card and says why", async () => {
+  const d = cardDraft();
+  const prices = overlayPrices(d.overlay);
+  assert.equal(geometryProblem(geoFor(prices), prices), null);
+  assert.equal(harmonicGeometryProblem(geoFor(prices), d.overlay), null);
+  for (const [label, geo, why] of [
+    ["X not loaded", geoFor(prices, { xs: [null, 220, 340, 460, 640] }), "a harmonic point is not on the chart"],
+    ["four points", geoFor(prices, { xs: [220, 340, 460, 640] }), "a harmonic point is not on the chart"],
+    ["out of order", geoFor(prices, { xs: [100, 340, 220, 460, 640] }), "the harmonic points are not in time order"],
+    ["same candle", geoFor(prices, { xs: [100, 220, 220, 460, 640] }), "the harmonic points are not in time order"],
+    ["D after the last candle", geoFor(prices, { xLast: 600 }), "D is after the last candle"]]) assert.equal(harmonicGeometryProblem(geo, d.overlay), why, label);
+  assert.equal(geometryProblem(geoFor(prices, { xs: [100, 220, 340, 460, 1200] }), prices), "a pattern point is off the chart");
+  assert.equal(geometryProblem({ ...geoFor(prices), ys: prices.map((p, i) => (i === 7 ? 900 : ((2660 - p) / 60) * 670)) }, prices), "a level is off the chart", "the invalidation outside the range");
+  assert.equal(harmonicGeometryProblem(geoFor(prices), { pattern: {} }), null, "other kinds untouched");
+  // the renderer refuses the card (the draft keeps waiting with the reason; renderImages notes it)
+  const run = async (geo) => {
+    const seen = {};
+    const jpeg = new Uint8Array(MIN_CARD_BYTES + 1); jpeg[0] = 0xff; jpeg[1] = 0xd8;
+    const browser = { async newPage() { return {
+      async setViewport() {}, async setContent() {},
+      frames: () => [{ url: () => "https://www.tradingview-widget.com/embed-widget/advanced-chart/", waitForSelector: async () => {}, evaluate: async (fn, arg) => { seen.arg = arg; return geo(arg.prices); } }],
+      evaluate: async (fn, arg) => { if (arg !== undefined) { seen.svg = arg; return null; } return /iframe/.test(String(fn)) ? { x: 0, y: 0 } : "ok"; },
+      async screenshot() { return jpeg; }
+    }; }, async close() {} };
+    return { bytes: await renderCard(d, brandOf(DEFAULT_BRAND), { launch: async () => browser, sleep: async () => {} }), seen };
+  };
+  const ok = await run((p) => geoFor(p));
+  assert.equal(ok.bytes[0], 0xff);
+  assert.deepEqual([ok.seen.arg.futureShare, ok.seen.arg.bars, ok.seen.arg.times.length], [0.3, 90, 5]);
+  assert.match(ok.seen.svg, /<polyline /);
+  await assert.rejects(run((p) => geoFor(p, { xs: [100, 340, 220, 460, 640] })), /overlay cannot be placed \(the harmonic points are not in time order\)/);
+  await assert.rejects(run((p) => geoFor(p, { xLast: 600 })), /D is after the last candle/);
+});
+
+test("HA12 the overlay: the XABCD legs lettered at TradingView's own pixels, the PRZ box, the invalidation (dashed; solid and marked once broken), T1/T2; its words pass the guardian", () => {
+  const d = cardDraft();
+  const prices = overlayPrices(d.overlay);
+  const geo = geoFor(prices);
+  const svg = overlaySvg(d.overlay, geo);
+  const y = (p) => (1 + ((2660 - p) / 60) * 670).toFixed(1);
+  assert.match(svg, new RegExp(`<polyline points="101\\.0,${y(2610.4)} 221\\.0,${y(2655.8)} 341\\.0,${y(2627.7)} 461\\.0,${y(2643.1)} 641\\.0,${y(2620.5)}"`), "the legs at the chart's own pixel for each point");
+  assert.equal((svg.match(/<polygon /g) ?? []).length, 2, "the two triangles");
+  assert.equal((svg.match(/<circle /g) ?? []).length, 5);
+  for (const k of ["X", "A", "B", "C", "D"]) assert.match(svg, new RegExp(`>${k}</text>`));
+  assert.match(svg, new RegExp(`<rect x="633\\.0" y="${y(2623.9)}"`), "the PRZ box starts at D, from its high");
+  assert.match(svg, />PRZ 2618\.20–2623\.90</);
+  assert.match(svg, />Invalid on a close below 2612\.00</);
+  assert.match(svg, /stroke-dasharray="10 6"/, "dashed while it stands");
+  assert.match(svg, />T1 2634\.90 \(0\.382 A–D\)</);
+  assert.match(svg, />T2 2643\.80 \(0\.618 A–D\)</);
+  assert.match(svg, />Bullish Gartley · H1</);
+  const dead = cardDraft("INVALIDATED");
+  const ds = overlaySvg(dead.overlay, geoFor(overlayPrices(dead.overlay)));
+  assert.match(ds, />Closed below 2612\.00</);
+  assert.match(ds, />Bullish Gartley · H1 · invalidated</, "seen alone, it does not pass for an active pattern");
+  assert.match(ds, /<path d="M/, "the broken line is marked");
+  assert.doesNotMatch(ds, /stroke-dasharray="10 6"/);
+  for (const o of [d.overlay, dead.overlay]) {
+    const words = overlayLabels(o).join("\n");
+    const g = checkContentDraft({ text: `Education. Not financial advice.\nChart by TradingView.\n${words}`, chart: true, allowLevels: true, now: NOW });
+    assert.deepEqual(g.failures, []);
+    assert.doesNotMatch(words, /\b(BUY|SELL|LONG|SHORT)\b/);
+    assert.doesNotMatch(words, /\bentry\b|\bstop\b|\btarget\b|\bprofit\b|\bsignal\b/i);
+  }
+  // a bearish Cypher: the C–D leg, closes above
+  const r = readHarmonics(fixture());
+  const bear = harmonicDrafts(r, { channelCharts: { instagram: ["M15"] }, now: NOW })[0];
+  assert.deepEqual(overlayLabels(bear.overlay).slice(-3), ["Invalid on a close above 2670.50", "T1 2650.00 (0.382 C–D)", "T2 2642.80 (0.618 C–D)"]);
+});
+
+test("HA13 the studio's card preview: the newest pattern of a chart, never stored or published; approver only", async () => {
+  const r = readHarmonics(fixture());
+  const p = harmonicPreviewDraft(r, "H1", { now: NOW });
+  assert.deepEqual([p.kind, p.status, p.preview, p.overlay.harmonic.id], ["harmonic", "needs_image", true, "h1-gartley-20261203T1300"]);
+  assert.equal(harmonicPreviewDraft(r, "H4", { now: NOW }), null, "PRZ_PROJECTED only: nothing to show");
+  assert.equal(harmonicPreviewDraft(r, "H1", { invalidated: true, now: NOW }), null);
+  const src = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
+  const route = src.slice(src.indexOf('route === "GET /api/studio/harmonic-card"'), src.indexOf('route === "GET /api/studio/growth"'));
+  assert.match(route, /approverOnly\(role\)/);
+  assert.doesNotMatch(route, /\.add\(|attachImage|publishDraft|saveStudioSetting/, "nothing drafted, stored or published");
 });

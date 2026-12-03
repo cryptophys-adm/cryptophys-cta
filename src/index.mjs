@@ -192,13 +192,14 @@ export default {
  */
 /**
  * The harmonic pattern alerts (owner 2026-12-03: "tidak terbatas waktu"), every 5 minutes whenever gold trades,
- * independent of PATTERN_FAST_PASS: no read while no channel takes the kind; text only, so no card step.
+ * independent of PATTERN_FAST_PASS: no read while no channel takes the kind; the cards, then auto-approve and publishing.
  */
 async function harmonicRun(env, at, fail) {
   if (!analysisRunDue(at)) return;
   const h = await draftHarmonics(env, { now: at }).catch(fail);
   if (h?.added?.length || h?.dropped?.length || ["error", "unreadable", "no_method"].includes(h?.status)) console.log("cta_harmonic_drafts", JSON.stringify(h));
-  if (h?.added?.length) await publishNow(env, fail);
+  // Every harmonic draft waits for its card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya text").
+  if (h?.added?.length) { await cards(env, fail); await publishNow(env, fail); }
 }
 
 async function publishNow(env, fail) {

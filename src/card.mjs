@@ -19,14 +19,16 @@ export const CARD_HEIGHT = 1350;
 export const chartHeightFor = (lines) => (lines <= 7 ? 700 : lines <= 11 ? 600 : 520);
 export const CARD_VERSION = "cryptophys.cta-card.v2";
 
-const KIND_LABEL = { pattern: "Chart pattern", pattern_invalidated: "Chart pattern", key_levels: "Key-level map", reel: "Key-level map", daily_recap: "Daily recap", warroom: "War Room reading" };
+const KIND_LABEL = { harmonic: "Harmonic pattern", harmonic_invalidated: "Harmonic pattern", pattern: "Chart pattern", pattern_invalidated: "Chart pattern", key_levels: "Key-level map", reel: "Key-level map", daily_recap: "Daily recap", warroom: "War Room reading" };
 /** TradingView widget intervals. */
-const INTERVAL = { M15: "15", H1: "60", H4: "240", D1: "D" };
+const INTERVAL = { M1: "1", M5: "5", M15: "15", H1: "60", H4: "240", D1: "D" };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /** The chart timeframe of a draft: a pattern's own chart; the key-level map on its largest chart, else H4; the daily recap on H1. */
 export function chartOf(draft) {
+  // A harmonic pattern (owner 2026-12-03): its own chart, 1m to daily.
+  if ((draft?.kind === "harmonic" || draft?.kind === "harmonic_invalidated") && INTERVAL[draft?.overlay?.harmonic?.chart]) return draft.overlay.harmonic.chart;
   // An invalidated pattern's card (owner 2026-11-27: "dengan gambarnya"): the pattern's own chart.
   if (draft?.kind === "pattern_invalidated" && INTERVAL[draft?.overlay?.pattern?.chart]) return draft.overlay.pattern.chart;
   if (draft?.kind === "pattern") {
@@ -116,7 +118,9 @@ footer b{color:#d4af37;font-weight:600}
 // ---- The overlay -------------------------------------------------------------------------------------------------
 
 /** How many candles the card shows per timeframe (enough context, levels still readable). */
-export const CARD_BARS = Object.freeze({ M15: 96, H1: 90, H4: 70, D1: 40 });
+export const CARD_BARS = Object.freeze({ M1: 90, M5: 96, M15: 96, H1: 90, H4: 70, D1: 40 });
+/** A harmonic card's points as TradingView's candles: the time of X … D is its candle's open (the provisional field list). */
+export const HARMONIC_POINTS = Object.freeze(["X", "A", "B", "C", "D"]);
 
 /** The prices an overlay draws (for the chart's price range and its pixel mapping). */
 export function overlayPrices(overlay) {
@@ -124,11 +128,17 @@ export function overlayPrices(overlay) {
   for (const z of overlay?.zones ?? []) out.push(z.low, z.high);
   const p = overlay?.pattern;
   if (p) out.push(p.upper, p.lower, p.projection, ...(p.lines ? [p.lines.upper?.[0], p.lines.lower?.[0]] : []));
+  const h = overlay?.harmonic;
+  if (h) out.push(...HARMONIC_POINTS.map((k) => h.points?.[k]?.price), h.prz?.low, h.prz?.high, h.invalidation, h.t1, h.t2);
   if (overlay?.price != null) out.push(overlay.price);
   return out.filter((x) => Number.isFinite(x));
 }
 /** The times an overlay anchors on (a pattern's lines: its start bar and its last bar, ISO close times). */
 export function overlayTimes(overlay) {
+  // A harmonic point's time is its candle's open; measureInChart anchors on the candle that opened before a time, so
+  // one millisecond later names that candle itself.
+  const h = overlay?.harmonic;
+  if (h) return HARMONIC_POINTS.map((k) => Date.parse(h.points?.[k]?.time ?? "")).map((t) => (Number.isFinite(t) ? new Date(t + 1).toISOString() : null));
   const l = overlay?.pattern?.lines;
   return l && Number.isFinite(Date.parse(l.from)) && Number.isFinite(Date.parse(l.to)) ? [l.from, l.to] : [];
 }
@@ -194,6 +204,19 @@ export function geometryProblem(geo, prices) {
   return null;
 }
 
+/**
+ * A harmonic card's own checks (owner 2026-12-03): all five points anchored on the chart, in time order, D at or before
+ * the last candle. The prices (the points, the PRZ, the invalidation, T1/T2) are checked by geometryProblem.
+ */
+export function harmonicGeometryProblem(geo, overlay) {
+  if (!overlay?.harmonic) return null;
+  const xs = geo?.xs ?? [];
+  if (xs.length !== HARMONIC_POINTS.length || xs.some((x) => x == null || !Number.isFinite(x))) return "a harmonic point is not on the chart";
+  for (let i = 1; i < xs.length; i += 1) if (!(xs[i] > xs[i - 1])) return "the harmonic points are not in time order";
+  if (!(xs[4] <= geo.xLast + 0.5)) return "D is after the last candle";
+  return null;
+}
+
 const f2 = (x) => Number(x).toFixed(2);
 const ZONE_STYLE = {
   supply: { fill: "#f23645", label: "Supply zone · sell area" },
@@ -235,8 +258,16 @@ const drawLabel = (l) => `<rect x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}" widt
  * image, it must not pass for an active pattern); its card draws its lines only, no projection, arrow or confirm hint.
  */
 const patternTitle = (p) => `${p.name} · ${p.chart}${p.status === "invalidated" ? " · invalidated" : ""}`;
+const harmonicTitle = (h) => `${h.direction === "bullish" ? "Bullish" : "Bearish"} ${h.name} · ${h.chart}${h.status === "invalidated" ? " · invalidated" : ""}`;
+const prz = (h) => `PRZ ${f2(h.prz.low) === f2(h.prz.high) ? f2(h.prz.low) : `${f2(h.prz.low)}–${f2(h.prz.high)}`}`;
+const invalidLabel = (h) => `${h.status === "invalidated" ? "Closed" : "Invalid on a close"} ${h.direction === "bullish" ? "below" : "above"} ${f2(h.invalidation)}`;
+/** The words a harmonic card writes on the chart. */
+export function harmonicLabels(h) {
+  return [harmonicTitle(h), ...HARMONIC_POINTS, prz(h), invalidLabel(h), `T1 ${f2(h.t1)} (0.382 ${h.leg})`, `T2 ${f2(h.t2)} (0.618 ${h.leg})`];
+}
 export function overlayLabels(overlay) {
   const out = [];
+  if (overlay?.harmonic) return harmonicLabels(overlay.harmonic);
   for (const z of overlay?.zones ?? []) out.push(zoneLabel(z));
   const p = overlay?.pattern;
   if (p) {
@@ -252,6 +283,7 @@ export function overlayLabels(overlay) {
  * `frame` the TradingView frame's offset in the chart container.
  */
 export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
+  if (overlay?.harmonic) return harmonicSvg(overlay, geo, { frame });
   const prices = overlayPrices(overlay);
   const yOf = new Map(prices.map((p, i) => [p, geo.ys[i]]));
   const X = (x) => frame.x + geo.pane.x + x, Y = (p) => frame.y + geo.pane.y + yOf.get(p);
@@ -304,6 +336,58 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
       parts.push(tag(right - 10, Y(p.lower) + tip + 18, `Close below ${f2(p.lower)} confirms down`, { color: GOLD, anchor: "end", size: 17 }));
     }
   }
+  const shapes = parts.filter((x) => typeof x === "string");
+  const labels = layoutLabels(parts.filter((x) => x?.label), { top: frame.y + geo.pane.y + 34, bottom: frame.y + geo.pane.y + geo.pane.h - 4 });
+  return shapes.join("") + labels.map(drawLabel).join("");
+}
+
+const BULL = "#089981", BEAR = "#f23645";
+/**
+ * Pure: a harmonic card's SVG (owner 2026-12-03): the XABCD legs from TradingView's own price and time mapping, the two
+ * triangles shaded, each point lettered; the PRZ box from D into the future area; the invalidation line (solid and marked
+ * on an invalidated pattern); T1/T2 as ticks to the right of D. Only the draft's own numbers.
+ */
+export function harmonicSvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
+  const h = overlay.harmonic;
+  const prices = overlayPrices(overlay);
+  const yOf = new Map(prices.map((p, i) => [p, geo.ys[i]]));
+  const X = (x) => frame.x + geo.pane.x + x, Y = (p) => frame.y + geo.pane.y + yOf.get(p);
+  const right = X(geo.pane.w);
+  const pts = HARMONIC_POINTS.map((k, i) => ({ k, x: X(geo.xs[i]), y: Y(h.points[k].price), price: h.points[k].price }));
+  const [pX, pA, pB, pC, pD] = pts;
+  const bull = h.direction === "bullish", tone = bull ? BULL : BEAR;
+  const dead = h.status === "invalidated";
+  const parts = [];
+  const poly = (list) => list.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  // the two triangles (X-A-B, B-C-D), shaded in the pattern's tone
+  parts.push(`<polygon points="${poly([pX, pA, pB])}" fill="${tone}" fill-opacity="${dead ? 0.08 : 0.16}" stroke="none"/>`);
+  parts.push(`<polygon points="${poly([pB, pC, pD])}" fill="${tone}" fill-opacity="${dead ? 0.08 : 0.16}" stroke="none"/>`);
+  // the PRZ box: from D into the future area
+  const top = Y(h.prz.high), bottom = Y(h.prz.low);
+  parts.push(`<rect x="${(pD.x - 8).toFixed(1)}" y="${top.toFixed(1)}" width="${(right - pD.x + 8).toFixed(1)}" height="${Math.max(4, bottom - top).toFixed(1)}" fill="${GOLD}" fill-opacity="${dead ? 0.1 : 0.2}" stroke="${GOLD}" stroke-opacity="0.7" stroke-width="1.5"/>`);
+  parts.push(tag(right - 10, (top + bottom) / 2, prz(h), { color: GOLD, anchor: "end", size: 18 }));
+  // the legs
+  parts.push(`<polyline points="${poly(pts)}" fill="none" stroke="${GOLD}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"${dead ? ' stroke-opacity="0.6"' : ""}/>`);
+  for (const p of pts) parts.push(`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="${GOLD}"/>`);
+  // each letter on the far side of its swing: a high above, a low below
+  pts.forEach((p, i) => {
+    const n = [pts[i - 1], pts[i + 1]].filter(Boolean);
+    const high = n.every((q) => p.price >= q.price);
+    parts.push(tag(p.x, p.y + (high ? -24 : 24), p.k, { color: "#ffffff", anchor: "middle", size: 20, weight: 700 }));
+  });
+  // the invalidation: dashed while the pattern stands, solid and marked once a candle closed past it
+  const yi = Y(h.invalidation);
+  parts.push(`<line x1="${(pD.x - 8).toFixed(1)}" y1="${yi.toFixed(1)}" x2="${right.toFixed(1)}" y2="${yi.toFixed(1)}" stroke="${BEAR}" stroke-width="${dead ? 3 : 2}"${dead ? "" : ' stroke-dasharray="10 6"'}/>`);
+  if (dead) parts.push(`<path d="M${(right - 34).toFixed(1)},${(yi - 10).toFixed(1)} l20,20 m0,-20 l-20,20" stroke="${BEAR}" stroke-width="3"/>`);
+  parts.push(tag(right - 10, yi + (bull ? 22 : -22), invalidLabel(h), { color: BEAR, anchor: "end", size: 18 }));
+  // T1 and T2: short ticks right of D
+  const tx = pD.x + Math.min(120, (right - pD.x) * 0.35);
+  for (const [name, price, share] of [["T1", h.t1, "0.382"], ["T2", h.t2, "0.618"]]) {
+    const y = Y(price);
+    parts.push(`<line x1="${(pD.x + 10).toFixed(1)}" y1="${y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${GOLD}" stroke-width="2" stroke-dasharray="4 4"${dead ? ' stroke-opacity="0.5"' : ""}/>`);
+    parts.push(tag(tx + 6, y, `${name} ${f2(price)} (${share} ${h.leg})`, { color: GOLD, size: 17 }));
+  }
+  parts.push(tag(pX.x, frame.y + geo.pane.y + 54, harmonicTitle(h), { color: GOLD, size: 20, weight: 700 }));
   const shapes = parts.filter((x) => typeof x === "string");
   const labels = layoutLabels(parts.filter((x) => x?.label), { top: frame.y + geo.pane.y + 34, bottom: frame.y + geo.pane.y + geo.pane.h - 4 });
   return shapes.join("") + labels.map(drawLabel).join("");

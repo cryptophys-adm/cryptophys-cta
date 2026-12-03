@@ -33,11 +33,19 @@ export const zoneRange = (low, high) => (f2(low) === f2(high) ? f2(low) : `${f2(
 /** "an H4", "a D1". */
 const an = (chart) => `${/^[HM]/.test(String(chart)) ? "an" : "a"} ${chart}`;
 
+/**
+ * The closing block of an analysis post, one for every kind: a blank line, TradingView's credit where the post is the
+ * card (`chart`; Instagram, YouTube and TikTok always), the disclaimer (X: the short one) and the hashtag line.
+ */
+export function closingLines(channel, { chart = false } = {}) {
+  return ["", ...(chart || ["instagram", "youtube", "tiktok"].includes(channel) ? [CHART_CREDIT] : []), channel === "x" ? SHORT_DISCLAIMER : ANALYSIS_DISCLAIMER, ...[ANALYSIS_HASHTAGS[channel] ?? ""].filter(Boolean)];
+}
+
 export function finish(lines, channel) {
   // X: the short disclaimer, so the analysis keeps its lines within 280 characters.
   // Instagram, YouTube, TikTok: the post is the card (or its video) with TradingView's chart, so the caption names it
   // (the guardian's attribution).
-  const tail = ["", ...(["instagram", "youtube", "tiktok"].includes(channel) ? [CHART_CREDIT] : []), channel === "x" ? SHORT_DISCLAIMER : ANALYSIS_DISCLAIMER, ...[ANALYSIS_HASHTAGS[channel] ?? ""].filter(Boolean)];
+  const tail = closingLines(channel);
   const max = TEXT_LIMITS[channel] ?? 500;
   // Too long: drop body lines from the end (never the title or the disclaimer).
   let body = [...lines];
@@ -421,8 +429,7 @@ export function analysisDrafts(analysis, { now = Date.now(), channels = CHANNELS
 /** The text-only kinds of the pattern family: never a card, whatever the channel's format. */
 export const PATTERN_INVALIDATED = "pattern_invalidated";
 export const PATTERN_RECAP = "pattern_recap";
-// The harmonic pattern alert and its follow-up (src/harmonic-drafts.mjs) are text until their card is built.
-export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP, "harmonic", "harmonic_invalidated"]);
+export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP]);
 /** The kind a channel's settings (kinds, auto-approve) read for a draft's kind. */
 // cta-carousel's daily carousel (owner 2026-12-02: "Daily, from the D1 close", "Auto-approve") is made from the daily
 // close's key-level map: it follows the channel's Key-level map kind and its auto-approve.

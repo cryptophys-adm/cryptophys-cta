@@ -79,7 +79,7 @@ test("the recap at each close (owner 1A, 2A): H1 with M15 every hour, H4 and D1 
 });
 
 test("the recap is text only whatever the channel's format; the invalidated post takes its card (owner 2026-11-27); both are Chart pattern for kinds and auto-approve; cooldowns per chart", () => {
-  assert.deepEqual(TEXT_ONLY_KINDS, ["pattern_recap", "harmonic", "harmonic_invalidated"], "the harmonic alert has no card yet (2026-12-03)");
+  assert.deepEqual(TEXT_ONLY_KINDS, ["pattern_recap"]);
   assert.equal(kindFamily("pattern_recap"), "pattern");
   const imageThreads = { ...defaultSettings("threads"), format: "image" };
   const d = (kind) => ({ id: `${kind}:x:threads`, kind, channel: "threads", text: "Education · x. Not financial advice.", status: "pending", guardian: { pass: true, failures: [] } });
