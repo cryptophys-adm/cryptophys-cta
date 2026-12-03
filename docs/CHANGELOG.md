@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 (E2b fix: Claude rewords only the slides and frames the settings keep)
+- fix(agent): in the first real night (2026-12-02 23:09Z), `rewordCards` ran before `settled()`. Three Claude calls (slides on Threads, slides on Instagram, frames on Instagram) were paid for a carousel and a story that the channels' settings then dropped as `kind_off`: the owner keeps key-level maps off. Claude now rewords only the carousels and stories `settled` keeps.
+  - Test: with key-level maps off on both channels, no carousel or story is drafted and no request reaches api.anthropic.com. It fails on the old order.
+
 ## 2026-12-02 (Claude's gate in the studio; the paid stop read as the platform sends it; Claude only under paid_capped)
 - feat(agent): the orchestrator's follow-up after a silent `command_off`. Claude was configured and cta-write was on, but no call went out.
   - `anthropicStatus` returns `command`, which is Command's CTA row as last read (state, mode, paid stop, read time). It also returns `gate`: whether Claude runs on the next draft, or what blocks it, checked in the same order as `askAnthropic` (no_key, no_model, expired, off, command_not_read, command_off, paid_stop, no_global_row).
