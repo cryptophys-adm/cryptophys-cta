@@ -38,11 +38,14 @@ test("HA1 fail closed: no answer, an unknown field or version, a mode other than
   const f = fixture();
   raw(f, CY).rating = "A+";
   raw(f, G).chart = "2H";
-  raw(f, CRAB).state = "FORMING_XABC";
+  raw(f, CRAB).state = "MAYBE";
   const r = readHarmonics(f);
   assert.equal(r.ok, true);
   assert.deepEqual(r.skipped.map((x) => [x.id, x.reason]), [[CY, "unknown_field"], [G, "unknown_chart"], [CRAB, "unknown_state"]]);
   assert.deepEqual(r.patterns.map((p) => p.id), ["hp-2b3c4d5e"]);
+  // FORMING_XABC (xauusd's stage order): read, never posted
+  const fx = fixture(); Object.assign(raw(fx, "hp-2b3c4d5e"), { state: "FORMING_XABC" });
+  assert.deepEqual(harmonicDrafts(readHarmonics(fx), { channelCharts: { telegram: ["H4"] }, now: NOW }), []);
   // a pattern on a chart that is not "ok" (a stale 1m): left out
   const one = fixture(); raw(one, G).chart = "1m";
   assert.deepEqual(readHarmonics(one).skipped, [{ id: G, reason: "chart_not_ok" }]);
@@ -69,6 +72,7 @@ test("HA2 the template, bullish and bearish: the PRZ as information, the risk bo
     "PRZ (potential reversal zone, information only): 2618.20–2623.90",
     "The pattern is invalid if an H1 candle closes below 2612.00.",
     "Pattern levels (0.382 / 0.618 of the A–D leg): 2634.90 · 2643.80 (analysis, not trade objectives).",
+    "D and the pattern levels can still shift while price stays inside the PRZ.",
     "Geometry fit 87%: how closely the ratios match, not a probability.",
     "As of the H1 close at 2:00 PM UTC",
     "",
@@ -79,6 +83,14 @@ test("HA2 the template, bullish and bearish: the PRZ as information, the risk bo
   assert.match(bear, /^Education · Harmonic pattern · XAUUSD 15m\nBearish Cypher · D formed in the PRZ · reversal condition met\n/);
   assert.match(bear, /The pattern is invalid if a 15m candle closes above 2670\.50\./);
   assert.match(bear, /Pattern levels \(0\.382 \/ 0\.618 of the C–D leg\): 2650\.00 · 2642\.80/, "the leg from targets.leg (CD), not from the name");
+  assert.doesNotMatch(bear, /can still shift/, "fixed once the reversal is confirmed: no shift line");
+  // the longest case still fits Threads whole: a bearish Deep Crab on the daily chart, D in the PRZ, prices over 4000
+  const long = { ...gartley, chart: "D1", pattern: "deep_crab", name: "Deep Crab", direction: "bearish", prz: { low: 4123.45, high: 4156.78 }, invalidation: 4189.01,
+    points: { X: { price: 4234.56, time: 1 }, A: { price: 4012.34, time: 2 }, B: { price: 4099.99, time: 3 }, C: { price: 4045.67, time: 4 }, D: { price: 4150.12, time: 5 } },
+    targets: { leg: "A–D", t1: { price: 4098.76, reached: false }, t2: { price: 4066.54, reached: false } } };
+  const lt = harmonicText(long, { closed: { D1: FIXTURE.charts.daily.closed_ms } }, { channel: "threads" });
+  assert.ok(lt && lt.length <= 500, String(lt?.length));
+  for (const must of ["PRZ (potential reversal zone, information only): 4123.45–4156.78", "The pattern is invalid if a daily candle closes above 4189.01.", "Pattern levels (0.382 / 0.618 of the A–D leg): 4098.76 · 4066.54 (analysis, not trade objectives).", "D and the pattern levels can still shift while price stays inside the PRZ.", "Bearish Deep Crab"]) assert.ok(lt.includes(must), must);
   const renamed = { ...cypher, targets: { ...cypher.targets, leg: "A–D" } };
   assert.match(harmonicText(renamed, r, { channel: "telegram" }), /of the A–D leg/, "the leg follows the data");
   // the one chart table names every chart and its candle

@@ -41,6 +41,15 @@ export const CHART_TABLE = Object.freeze({
 const BY_CODE = Object.freeze(Object.fromEntries(Object.values(CHART_TABLE).map((c) => [c.code, c])));
 export const HARMONIC_CHART_OF = Object.freeze(Object.fromEntries(Object.entries(CHART_TABLE).map(([k, c]) => [k, c.code])));
 export const HARMONIC_CHARTS = Object.freeze(Object.values(CHART_TABLE).map((c) => c.code));
+/**
+ * How many a chart makes, from xauusd's study of 13 trading days (2026-11-18 to 12-02, the same detector): posts (D in the
+ * PRZ or a reversal) a day, mean and max, and invalidations a day. Shown beside each chart in the studio.
+ */
+export const HARMONIC_VOLUME = Object.freeze({
+  M1: Object.freeze({ mean: 85, max: 132, invalidated: 68 }), M5: Object.freeze({ mean: 18, max: 33, invalidated: 15 }),
+  M15: Object.freeze({ mean: 5, max: 21, invalidated: 4.5 }), H1: Object.freeze({ mean: 0.5, max: 2, invalidated: 0.6 }),
+  H4: Object.freeze({ mean: 0.2, max: 1, invalidated: 0 }), D1: Object.freeze({ mean: 0, max: 0, invalidated: 0 })
+});
 /** On by default once a channel takes the kind; 1m only by a person's choice (a 1m pattern is stale before it is read). */
 export const HARMONIC_DEFAULT_CHARTS = Object.freeze(["M5", "M15", "H1", "H4", "D1"]);
 /**
@@ -61,7 +70,9 @@ export const HARMONIC_FRESH_BARS = 3;
 export const harmonicLookbackMs = (chart) => 120 * (BY_CODE[chart]?.bar ?? BY_CODE.D1.bar);
 export const HARMONIC_LOOKBACK_MS = harmonicLookbackMs("D1");
 
-export const STATES = Object.freeze(["PRZ_PROJECTED", "D_IN_PRZ", "REVERSAL_CONFIRMED", "INVALIDATED", "EXPIRED"]);
+// In xauusd's stage order (PR 848): each chart's patterns come REVERSAL_CONFIRMED, D_IN_PRZ, PRZ_PROJECTED, FORMING_XABC,
+// then the dead ones.
+export const STATES = Object.freeze(["REVERSAL_CONFIRMED", "D_IN_PRZ", "PRZ_PROJECTED", "FORMING_XABC", "INVALIDATED", "EXPIRED"]);
 /** The states a post is made from: D has formed in the PRZ. */
 export const POSTED_STATES = Object.freeze(["D_IN_PRZ", "REVERSAL_CONFIRMED"]);
 export const PATTERNS = Object.freeze(["gartley", "bat", "butterfly", "crab", "deep_crab", "cypher", "shark"]);
@@ -161,8 +172,8 @@ const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const asOf = (p, closed) => (pos(closed?.[p.chart]) ? `As of the ${BY_CODE[p.chart].label} close at ${clock12(new Date(closed[p.chart]).toISOString())} UTC` : null);
 
 /**
- * Pure: the text of a list of lines plus the closing block, dropping optional lines (`drop`, in order) until it fits the
- * channel; null when even the required lines do not fit.
+ * Pure: the text of a list of lines plus the closing block, dropping optional lines (`drop`, in order; an entry
+ * [line, shorter] shortens a line instead) until it fits the channel; null when even the required lines do not fit.
  */
 function fit(lines, drop, channel) {
   // The closing block every analysis post with a card carries (src/analysis-drafts.mjs closingLines), byte for byte.
@@ -171,7 +182,8 @@ function fit(lines, drop, channel) {
   let body = [...lines];
   const build = () => [...body.filter((l) => l != null)].join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n+$/, "");
   for (const key of [null, ...drop]) {
-    if (key) body = body.map((l, i) => (lines[i] != null && lines[i] === key ? null : l));
+    if (Array.isArray(key)) body = body.map((l) => (l === key[0] ? key[1] : l));
+    else if (key) body = body.map((l, i) => (lines[i] != null && lines[i] === key ? null : l));
     const text = [build(), ...tail].join("\n");
     if (text.length <= max) return text;
   }
@@ -186,20 +198,25 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // A percent, as the Harmonics page labels it; a ratio fit, never a confidence or a win rate.
   const fitLine = `Geometry fit ${Math.round(p.geometry_score * 100)}%: how closely the ratios match, not a probability.`;
   const when = asOf(p, read?.closed);
+  const named = `${title(p.direction)} ${p.name} · D formed in the PRZ${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`;
   const lines = [
     `Education · Harmonic pattern · XAUUSD ${BY_CODE[p.chart].label}`,
-    `${title(p.direction)} ${p.name} · D formed in the PRZ${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`,
+    named,
     "",
     points,
     `PRZ (potential reversal zone, information only): ${range(p.prz.low, p.prz.high)}`,
     `The pattern is invalid if ${BY_CODE[p.chart].candle} closes ${up ? "below" : "above"} ${f2(p.invalidation)}.`,
     `Pattern levels (0.382 / 0.618 of the ${p.targets.leg} leg): ${f2(p.targets.t1.price)} · ${f2(p.targets.t2.price)} (analysis, not trade objectives).`,
+    // While D is in the PRZ, D and its levels move with each new extreme there (xauusd PR 848); fixed once the reversal
+    // is confirmed. The invalidation does not move. One post per pattern all the same: no update when D moves.
+    ...(p.state === "D_IN_PRZ" ? ["D and the pattern levels can still shift while price stays inside the PRZ."] : []),
     fitLine,
     when
   ];
-  // Too long (Threads): the points first, then the fit line, then the time; never the title, the PRZ, the
-  // invalidation or the levels.
-  return fit(lines, [points, fitLine, when], channel);
+  // Too long (Threads): the points first, then the fit line, then the time, and last the name line's "D formed in the
+  // PRZ" (the title and the PRZ line still say it); never the title, the PRZ, the invalidation, the levels or the
+  // shift line.
+  return fit(lines, [points, fitLine, when, [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
 }
 
 /** Pure: the follow-up of an invalidated pattern (fixed template). */

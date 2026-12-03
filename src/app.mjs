@@ -2,7 +2,7 @@
 // run it under Node). src/index.mjs holds the Durable Object and the RPC entrypoints.
 import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
-import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
+import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, HARMONIC_VOLUME, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
 import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, KIND_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
@@ -1320,7 +1320,7 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
       }
       // The Channels page: each channel's settings, what it can take, and who changed them last. Never a token.
       if (route === "GET /api/studio/settings") {
-        return rpc(async () => ({ ...(await channelSettings(env, { strict: true })), formats: FORMATS, planned: PLANNED_FORMATS, kinds: KINDS, kind_names: KIND_NAMES, auto_kinds: AUTO_KINDS, auto_kind_names: AUTO_KIND_NAMES, harmonic_charts: HARMONIC_CHARTS, harmonic_channels: HARMONIC_CHANNELS, days: DAYS,
+        return rpc(async () => ({ ...(await channelSettings(env, { strict: true })), formats: FORMATS, planned: PLANNED_FORMATS, kinds: KINDS, kind_names: KIND_NAMES, auto_kinds: AUTO_KINDS, auto_kind_names: AUTO_KIND_NAMES, harmonic_charts: HARMONIC_CHARTS, harmonic_channels: HARMONIC_CHANNELS, harmonic_volume: HARMONIC_VOLUME, days: DAYS,
           timezone: TIMEZONE, max_per_day: MAX_PER_DAY, max_slots: MAX_SLOTS, can_edit: role === "approver" }), "settings_failed");
       }
       if (route === "POST /api/studio/settings") {

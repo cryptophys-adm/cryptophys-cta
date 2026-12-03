@@ -7,6 +7,7 @@
   - Always posted with its card (the owner: "contentnya harus disertai gambar tidak hanya text"). The card is TradingView's chart with our overlay: the XABCD legs, the PRZ box, the invalidation line and T1/T2. It has its own geometry checks.
   - It ships off in every channel, with no read while off. Charts are chosen per channel (1m off by default). Telegram, Threads and Instagram only.
   - An approver can preview a real card per chart from the studio. Nothing is drafted or published.
+  - A `D_IN_PRZ` post says D and its levels can still shift inside the PRZ; there is still one post per pattern. The studio shows each chart's daily volume from xauusd's 13-day study (5m about 18 a day, 1m about 85).
   - Built on the field list fixed in xauusd PR 848. Unchanged closes are skipped with `sinceCloseMs`. Only mode "on" and charts with status "ok" are read. The leg comes from `targets.leg`. A D without its T1/T2 drafts nothing.
   - Tests HA1 to HA13. The existing tests that pin the kind lists now include the new kind; every old assertion still holds.
 

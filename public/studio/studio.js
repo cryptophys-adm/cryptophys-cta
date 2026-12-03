@@ -390,7 +390,11 @@
         const l = make("label");
         const i = make("input"); i.type = "checkbox"; i.checked = s.harmonic_charts.includes(k); i.disabled = !edit;
         i.addEventListener("change", () => { s.harmonic_charts = (cfg.harmonic_charts ?? []).filter((x) => (x === k ? i.checked : s.harmonic_charts.includes(x))); });
-        l.append(i, make("span", null, ({ M1: "1m", M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k));
+        // xauusd's study (13 trading days): posts and invalidated follow-ups a day, so an approver sees the volume first.
+        const v = cfg.harmonic_volume?.[k];
+        const per = (n) => (n >= 1 ? `about ${Math.round(n)} a day` : n > 0 ? `about ${Math.round(n * 7)} a week` : "none in 13 days");
+        const vol = v ? ` (${per(v.mean)}${v.max ? `, up to ${v.max} a day` : ""}${v.invalidated ? `; invalidated: ${per(v.invalidated)}` : ""})` : "";
+        l.append(i, make("span", null, `${({ M1: "1m", M5: "5m", M15: "15m", H1: "1H", H4: "4H", D1: "Daily" })[k] ?? k}${vol}`));
         hc.appendChild(l);
       }
       hf.appendChild(hc);
