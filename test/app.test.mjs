@@ -1874,6 +1874,16 @@ test("E4 end to end: no Instagram reel before the studio's check; the check (app
   const CLOSE4 = "2026-12-04T22:00:00.000Z";
   const e4 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-04T22:09:00.000Z", closed: { D1: CLOSE4, H4: CLOSE4, H1: CLOSE4 } }) } };
   assert.ok(!(await draftAnalysis(e4, { now: Date.parse("2026-12-04T22:09:30Z") })).drafts.some((x) => x.id.startsWith("reel:")), "no reel draft once the renderer gives no MP4");
+  // The hard cap (owner 2026-12-04: "kita batasi dulu 1 video per hari"): with the check passed again, a reel drafted
+  // within REEL_GAP_HOURS holds back the next close's reel; past it, the next close has its reel.
+  saveStudioSetting(d.sql, { key: REEL_CHECK_KEY, value: { ok: true }, actor: "owner" });
+  const CLOSE5 = "2026-12-05T22:00:00.000Z", at5 = Date.parse("2026-12-05T22:09:30Z");
+  addDrafts(d.sql, [{ id: "reel:D1:manual:instagram", kind: "reel", channel: "instagram", text: "x", decision_times: [], status: "needs_video" }], { now: at5 - 3 * 3_600_000 });
+  const e5 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-05T22:09:00.000Z", closed: { D1: CLOSE5, H4: CLOSE5, H1: CLOSE5 } }) } };
+  assert.ok(!(await draftAnalysis(e5, { now: at5 })).drafts.some((x) => x.id.startsWith("reel:")), "one reel a day at most");
+  const CLOSE6 = "2026-12-06T22:00:00.000Z", at6 = Date.parse("2026-12-06T22:09:30Z");
+  const e6 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-06T22:09:00.000Z", closed: { D1: CLOSE6, H4: CLOSE6, H1: CLOSE6 } }) } };
+  assert.deepEqual((await draftAnalysis(e6, { now: at6 })).drafts.filter((x) => x.id.startsWith("reel:")).map((x) => x.id), ["reel:D1:20261206T220000Z:instagram"]);
 });
 
 test("cta-write logs why it did not run (cta_write_status, the reason only): off, or the model skipped it", async () => {
@@ -2002,4 +2012,16 @@ test("the voiced reel (owner 2026-12-04: \"dengan suara (english)\", \"tanpa mus
   const status = logs.filter((l) => l.startsWith("cta_voice_status")).map((l) => JSON.parse(l.slice(l.indexOf("{"))));
   assert.deepEqual(status.map((x) => x.status), ["voiced", "silent"]);
   assert.equal(status[1].why, "model: rate");
+  // A voice that throws (Workers AI down, a bad answer) never fails the render: the silent reel, with why.
+  store("reel:D1:c:instagram");
+  const logs2 = [];
+  console.log = (...a) => logs2.push(a.join(" "));
+  let out;
+  try {
+    out = await renderImages(ea, { launch: () => ({}), now: at2 + 90_000, limit: 10, voiceOf: async () => { throw new Error("AI 503"); },
+      renderMovie: async (dr, br, o) => ({ bytes: mp4, mime: "video/mp4", voiced: Boolean(o.voice) }) });
+  } finally { console.log = log; }
+  assert.deepEqual(out.rendered.map((x) => [x.id, x.status !== "render_failed"]), [["reel:D1:c:instagram", true]]);
+  const s2 = logs2.filter((l) => l.startsWith("cta_voice_status")).map((l) => JSON.parse(l.slice(l.indexOf("{"))));
+  assert.deepEqual([s2[0].status, s2[0].why], ["silent", "error: AI 503"]);
 });

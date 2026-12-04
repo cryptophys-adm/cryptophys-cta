@@ -29,6 +29,12 @@ export const NARRATE_SCHEMA = Object.freeze({
 /** Each beat's word limit; the whole narration's, about 55 seconds at an educator's pace. */
 export const BEAT_MAX_WORDS = Object.freeze({ hook: 16, lesson: 45, line: 32, takeaway: 24 });
 export const NARRATION_MAX_WORDS = 150;
+/**
+ * AGENTS.md rule 3 in the spoken words too (orchestrator 2026-12-04): beyond WRITE_FORBIDDEN (entry, exit, stop loss,
+ * take profit, buy, sell, long, short, signal, target...), never a lot, a rating, SL or TP, a stop, leverage or margin,
+ * on any beat, the chart lines included.
+ */
+export const NARRATE_FORBIDDEN = /\b(?:lots?|ratings?|rated|sl|tp|stops?|leverage\w*|margin)\b/i;
 
 const RULES = [
   "Use only the facts given. Keep every number exactly as written, in the same order, and add no number.",
@@ -60,7 +66,7 @@ const count = (t) => wordsOf(t).length;
  * or outcome word ("broke", "held"...: that would be a claim about price). Role and chart words are free here.
  */
 export function freeFailures(text) {
-  return factFailures("", text).filter((f) => f !== "role_changed" && f !== "negation_changed");
+  return [...factFailures("", text).filter((f) => f !== "role_changed" && f !== "negation_changed"), ...(NARRATE_FORBIDDEN.test(text) ? ["rule3_word"] : [])];
 }
 
 /**
@@ -86,6 +92,7 @@ export function checkNarration(script, answer, { outro }) {
     const f = !g ? ["empty"] : [...factFailures(lines[i], g), ...(count(g) > BEAT_MAX_WORDS.line ? ["words"] : [])];
     if (f.length) fails[i] = f.join(",");
   });
+  got.forEach((g, i) => { if (NARRATE_FORBIDDEN.test(g)) fails[i] = [fails[i], "rule3_word"].filter(Boolean).join(","); });
   const beats = [{ role: "hook", text: hook }, { role: "lesson", text: lesson }, ...got.map((text, i) => ({ role: "line", text, line: i })),
     { role: "takeaway", text: takeaway }, { role: "outro", text: String(outro ?? "").trim() }];
   if (!beats[beats.length - 1].text) fails.outro = "empty";

@@ -149,3 +149,13 @@ test("the daily reels are voiced only after a reel check that carried the voice 
   assert.equal(voiceReady({ ok: false, voice: true }), false);
   assert.equal(voiceReady(null), false);
 });
+
+test("narration: AGENTS.md rule 3 in the spoken words too: no lot, rating, SL, TP, stop, leverage or margin on any beat", () => {
+  const fails = (over) => checkNarration(script, { ...good, ...over }, { outro: OUTRO }).fails;
+  assert.match(fails({ takeaway: "Keep your lot size small around these zones." }).takeaway, /rule3_word/);
+  assert.match(fails({ lesson: "Many traders place a stop just beyond a zone like this one." }).lesson, /rule3_word/);
+  assert.match(fails({ hook: "The SL and TP traders watch on gold today." }).hook, /rule3_word/);
+  assert.match(fails({ lines: ["Resistance sits at 4,215.50 (D1), rated strong.", good.lines[1]] })[0], /rule3_word/);
+  assert.match(fails({ title: "Gold levels and margin" }).title, /rule3_word/);
+  assert.deepEqual(fails({}), {});
+});

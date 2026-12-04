@@ -93,7 +93,8 @@ Bindings:
     (`src/agent/narrate.mjs`): a hook, a short lesson, each map line said aloud, a takeaway, then the brand's card
     disclaimer word for word. Each beat has its guard: no number, advice word or outcome word in the hook, lesson and
     takeaway; each line the same facts as its template line (`factFailures`). The guardian then reads every spoken word
-    with the caption. One failing beat refuses the whole narration. Workers AI speaks each beat (`AI` binding,
+    with the caption; no lot, rating, SL, TP, stop, leverage or margin on any beat (`NARRATE_FORBIDDEN`, AGENTS.md rule
+    3). One failing beat refuses the whole narration. At most one reel draft in 20 hours (`REEL_GAP_HOURS`). Workers AI speaks each beat (`AI` binding,
     `@cf/deepgram/aura-2-en`, AAC; `src/agent/voice.mjs`), and each beat's length from its AAC frames sets the video's
     timeline: karaoke captions, a progress line, the end card on the disclaimer. Chromium records the H.264 video and
     `src/mux.mjs` joins it with the voice into one plain MP4 (moov first), nothing re-encoded. The reels are voiced only

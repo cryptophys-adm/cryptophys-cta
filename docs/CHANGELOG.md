@@ -6,7 +6,8 @@
   - Voice by Workers AI (`AI` binding added in `wrangler.jsonc`; Deepgram Aura-2 English, AAC), one call per beat (`src/agent/voice.mjs`).
   - The video follows the voice: karaoke captions, a progress line, the end card on the disclaimer (`src/video.mjs` `voicedScript`).
   - `src/mux.mjs`: Chromium's fragmented H.264 MP4 plus the ADTS voice into one plain MP4, moov first, nothing re-encoded.
-  - Still one reel per D1 close, Instagram only, no music. Voiced only after a passed reel check that carried the voice (the check now speaks the map's own words, never publishes) and while cta-write is on for key-level maps. Any failure leaves the reel silent as before, logged as `cta_voice_status`. The studio's reel check line shows "Voice: on/off" with the reason.
+  - AGENTS.md rule 3 in the spoken words too (orchestrator): beyond the write guards, no lot, rating, SL, TP, stop, leverage or margin on any beat (`NARRATE_FORBIDDEN`). The checks run on exactly the text that is spoken.
+  - A hard cap of one reel a day: no reel draft while one was drafted in the last 20 hours (`REEL_GAP_HOURS`), and at most one per run. Instagram only, no music. Auto-approve: the reel is approved by a person unless the owner ticks Reel in Instagram's Auto-approve (its own box since #144; never through the Key-level map's). Voiced only after a passed reel check that carried the voice (the check now speaks the map's own words, never publishes) and while cta-write is on for key-level maps. Any failure leaves the reel silent as before, logged as `cta_voice_status`. The studio's reel check line shows "Voice: on/off" with the reason.
   - Tests: the muxer on a Chromium and an ffmpeg fragmented MP4 (byte-exact samples, moov first), ADTS parsing, the narration's guards, the voice calls, the voiced timeline, the reel check's voice, and the silent fallback.
 
 ## 2026-12-04 (Auto-approve: Carousel and Reel boxes)

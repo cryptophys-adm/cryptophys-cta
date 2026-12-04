@@ -477,10 +477,13 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
     }).filter(Boolean);
   // E4: the daily close's map on Instagram also goes out as a reel (an MP4 recorded from its card), once per close,
   // approved by a person; only once the studio's reel check found Instagram takes the MP4 (agent_reel_check ok).
-  const reelOk = (await d.studioSetting(REEL_CHECK_KEY))?.value?.ok === true;
+  // A hard cap of one reel a day (owner 2026-12-04: "kita batasi dulu 1 video per hari"): none while a reel was drafted
+  // in the last REEL_GAP_HOURS, whatever its close.
+  const reelOk = (await d.studioSetting(REEL_CHECK_KEY))?.value?.ok === true
+    && !(await d.draftsSince("reel:", new Date(now - REEL_GAP_HOURS * 3_600_000).toISOString())).length;
   const knownReels = reelOk ? new Set(await d.idsWithPrefix("reel:")) : new Set();
   const reels = !reelOk ? [] : maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && m.channel === "instagram" && analysis?.closed?.D1)
-    .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id));
+    .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id)).slice(0, 1);
   stories.push(...reels);
   // cta-repurpose (src/agent/repurpose.mjs; owner 2026-12-02: "Weekly review series", "Auto-approve both"): Tuesday,
   // Wednesday and Friday at 12:00 WIB, one part of last week's review on REVIEW_CHANNELS (Threads), from our own record.
@@ -1631,6 +1634,8 @@ export async function voiceFor(env, draft, brand, { now = Date.now(), disclaimer
 const compactIsoReel = (iso) => new Date(Date.parse(iso)).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 /** E4: the reel of one daily close: "reel:D1:20261202T000000Z:instagram". */
 export const reelId = (closed, channel) => `reel:D1:${compactIsoReel(closed)}:${channel}`;
+/** At most one reel draft in this many hours: one a day (owner 2026-12-04). */
+export const REEL_GAP_HOURS = 20;
 /** E4: the reel check's result, which turns the daily Instagram reel drafts on (ok) or keeps them off. */
 export const REEL_CHECK_KEY = "agent_reel_check";
 /**
