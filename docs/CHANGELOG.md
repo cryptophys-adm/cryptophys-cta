@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04 (Key levels: SMC/ICT confluence under KEY_LEVEL_SET record)
+- feat(key-levels): when xauusd's public analysis carries `zone_set: "smc_ict_confluence"`, the key-level posts word the zones by their SMC/ICT basis, as under smc_ict (owner 2026-12-04, through the orchestrator: "cta post juga pakai filter supply/demmand yang bertemu smc/ict"). Example: "Supply (sell area) 3712.10–3715.60 (strong: H1 fair value gap)". Under that value, xauusd (record) keeps only the Key Level candidates that overlap an order block, breaker, FVG or confirmed supply/demand.
+  - "Liquidity to watch" shows only when the analysis carries `liquidity_targets`.
+  - Empty confluence: a chart read with no zone still gets its map. There is no level list, only the line "No supply/demand area meets SMC/ICT confluence near price right now." When charts close together and only some have zones, the line names the others: "… near price on H4 right now.". Such a map draws no zone on its card and makes no reel; the carousel and story need D1 zones as before.
+  - Unchanged, byte for byte: the smc_ict feed (#148) and the legacy feed. A chart without zones and without `zone_set` still has no map.
+  - Rule 3: no entry, stop, take profit, target, BUY/SELL, lot or rating. Every new line passes the guardian. TradingView's credit is unchanged.
+  - xauusd #870 (merged 2026-12-04) gives `zone_set` under record and under smc_ict, and filters `zones_by_chart` per chart, so every chart is a list, `[]` when none meets. Under smc_ict an empty chart now also gets the neutral line, followed by the liquidity xauusd gives. A chart xauusd did not read has no close and no map.
+  - Tests KLS6 (confluence wording, with and without liquidity), KLS7 (smc_ict and legacy unchanged), KLS8 (empty confluence: the line, the guardian, no zone on the card, mixed charts) and KLS9 (#870's smc_ict feed with zone_set).
+
 ## 2026-12-04 (Instagram reel: outside the daily maximum)
 - feat(reel): the daily Instagram reel no longer counts against the channel's "Drafts per day" (owner 2026-12-04: "reel tidak termasuk batas harian"). The hourly key-level maps filled Instagram's maximum (4) before the D1 close at 22:09 UTC, so the reel was dropped as `max_per_day`. `outsideDailyMax` now covers `kind: "reel"` with a `reel:` id, and the Desk's daily count leaves `reel:` out (`DAILY_MAX_EXEMPT_PREFIXES`).
   - Unchanged: the reel still needs a passed reel check and Instagram's Key-level map kind ticked, a person still approves it (unless the owner ticks the auto kind `reel`), and its own cap stays one in `REEL_GAP_HOURS` (20).

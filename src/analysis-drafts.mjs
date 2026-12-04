@@ -66,8 +66,18 @@ export const METRICS_PER_ZONE = Object.freeze({ threads: 1, instagram: 3, x: 0, 
 // `key_level_set: "smc_ict"`, each zone's basis (ob | breaker | fvg | sd_confirmed), tf (15m | 1H | 4H | 1D) and side
 // (demand | supply), and `liquidity_targets` (EQH, EQL, PDH, PDL, PWH, PWL; low, high, tf, side above | below): levels
 // to watch, never an entry reference. Without the field every post and card is what it was, byte for byte.
-/** Whether the analysis is xauusd's SMC/ICT set. */
-export const smcIct = (analysis) => analysis?.key_level_set === "smc_ict";
+// The SMC/ICT confluence filter under KEY_LEVEL_SET "record" (owner 2026-12-04, through the orchestrator: "cta post juga
+// pakai filter supply/demmand yang bertemu smc/ict"): xauusd's zones are then only the Key Level candidates that overlap
+// an SMC/ICT zone (order block, breaker, FVG, confirmed supply or demand), each with its basis, tf and side, and the
+// analysis says so with `zone_set: "smc_ict_confluence"`. The posts word them as under smc_ict; liquidity only if given.
+export const ZONE_SET_CONFLUENCE = "smc_ict_confluence";
+/** Whether xauusd filtered the zones to SMC/ICT confluence (an empty list then means none near the price, not unread). */
+export const smcConfluence = (analysis) => analysis?.zone_set === ZONE_SET_CONFLUENCE;
+/** Whether the zones are worded by their SMC/ICT basis: xauusd's SMC/ICT set, or its confluence filter. */
+export const smcIct = (analysis) => analysis?.key_level_set === "smc_ict" || smcConfluence(analysis);
+/** A map's line when the confluence filter leaves no supply or demand near the price: no level list then. */
+export const NO_CONFLUENCE_LINE = "No supply/demand area meets SMC/ICT confluence near price right now.";
+const noConfluenceOn = (charts) => `No supply/demand area meets SMC/ICT confluence near price on ${charts.join(", ")} right now.`;
 /** A zone's basis in words: what the zone is, not how to trade it. */
 export const BASIS_NAME = Object.freeze({ ob: "order block", breaker: "breaker block", fvg: "fair value gap" });
 /** xauusd's chart names as the posts write them (the map's "H1:", "H4:", "D1:"). */
@@ -119,7 +129,8 @@ export function keyLevelsText(analysis, { channel = "threads" } = {}) {
   const zones = analysis?.zones ?? [];
   const supply = zones.filter((z) => z.role === "supply").slice(-3);
   const demand = zones.filter((z) => z.role === "demand").slice(0, 3);
-  if (!supply.length && !demand.length) return null;
+  const none = !supply.length && !demand.length;
+  if (none && !smcConfluence(analysis)) return null;
   const lines = [`Education · XAUUSD key-level map · ${dateId(analysis.at)} ${clock12(analysis.at)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
   const line = (z) => zoneLine(z, { channel, smc: smcIct(analysis) });
@@ -127,6 +138,7 @@ export function keyLevelsText(analysis, { channel = "threads" } = {}) {
   const at = zones.find((z) => z.role === "at_price");
   if (at) lines.push("", `Price is inside the zone ${zoneRange(at.low, at.high)}.`);
   if (demand.length) lines.push("", "Demand zones (buy area):", ...demand.map(line));
+  if (none) lines.push("", NO_CONFLUENCE_LINE);
   const st = Object.entries(analysis.structure ?? {}).filter(([, s]) => s.trend).map(([c, s]) => `${c} ${TREND_ID[s.trend] ?? s.trend}${s.label ? ` (${s.label})` : ""}`);
   if (st.length) lines.push("", `Structure: ${st.join(" · ")}`);
   lines.push(...liquidityBlock(analysis, 2));
@@ -168,7 +180,9 @@ export function dueChartMaps(analysis, { now = Date.now(), known = new Set() } =
     const at = closed[chart], t = Date.parse(at ?? "");
     if (!Number.isFinite(t) || now - t > MAP_FRESH_MINUTES * 60_000 || t > now + 60_000) continue;
     if (posted.has(`${chart}@${compactIso(new Date(t).toISOString())}`)) continue;
-    if (!(byChart[chart] ?? []).length) continue;
+    // Under the confluence filter a chart read with no zone still has its map (it says none meets confluence); a chart
+    // xauusd did not give at all has none.
+    if (!(byChart[chart] ?? []).length && !(smcConfluence(analysis) && Array.isArray(byChart[chart]))) continue;
     const key = new Date(t).toISOString();
     groups.set(key, [...(groups.get(key) ?? []), chart]);
   }
@@ -187,12 +201,14 @@ export function mapZones(zones, price, perSide) {
 export function chartMapText(analysis, { charts, closed }, { channel = "threads" } = {}) {
   const perSide = charts.length > 1 ? 1 : 2;
   const line = (z, side) => zoneLine(z, { channel, smc: smcIct(analysis) }).replace(/^• /, `• ${side} `);
-  const body = [];
+  const body = [], empty = [];
   for (const chart of charts) {
     const { supply, demand } = mapZones(analysis?.zones_by_chart?.[chart], analysis?.price, perSide);
-    if (!supply.length && !demand.length) continue;
+    if (!supply.length && !demand.length) { empty.push(chart); continue; }
     body.push("", `${chart}:`, ...supply.map((z) => line(z, "Supply (sell area)")), ...demand.map((z) => line(z, "Demand (buy area)")));
   }
+  // The confluence filter: no level list for a chart without a zone, one neutral line instead.
+  if (smcConfluence(analysis) && empty.length) body.push("", body.length ? noConfluenceOn(empty) : NO_CONFLUENCE_LINE);
   if (!body.length) return null;
   const lines = [`Education · XAUUSD key-level map · ${charts.join(" + ")} close · ${dateId(closed)} ${clock12(closed)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
