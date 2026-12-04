@@ -109,3 +109,12 @@ test("MA6 a short channel drops structure lines, then validation lines, then are
   const x = chartMapText(big, two, { channel: "x" });
   assert.doesNotMatch(x, /^(Structure|Validation|Area to watch): /m);
 });
+
+test("MA7 a layout is kept only whole: never a validation line cut while a structure line stays", () => {
+  for (const channel of CHANNELS) {
+    const t = chartMapText(PD, H1, { channel });
+    const validations = (t.match(/^Validation: /gm) ?? []).length;
+    if (/^Structure: /m.test(t)) assert.equal(validations, 2, `${channel}\n${t}`);
+    else assert.ok(validations === 2 || validations === 0, `${channel}\n${t}`);
+  }
+});

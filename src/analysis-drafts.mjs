@@ -331,11 +331,13 @@ export function chartMapText(analysis, { charts, closed }, { channel = "threads"
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
   // smc_ict: the nearest liquidity above and below, after the zones (the first lines dropped when a channel runs short).
   const text = (b) => finish([...lines, ...b, ...liquidityBlock(analysis, perSide)], channel);
-  const whole = (t) => t && kept.every((l) => t.split("\n").includes(l));
+  // a layout counts only whole: every line of it kept (the liquidity block after it may go), so a trim at the end never
+  // takes a validation line while a structure line stays
+  const whole = (t, b) => t && [...kept, ...b].every((l) => l === "" || t.split("\n").includes(l));
   // A channel short of room loses the structure lines first, then the validation lines, then the area headings (each zone
   // line still says its side), before any zone line (orchestrator briefs 2026-12-04).
   const variants = [body, stripLines(body, /^Structure: /), stripLines(body, /^(Structure|Validation): /), stripLines(body, /^(Structure: |Validation: |Area to watch: )/)];
-  for (const b of variants) { const t = text(b); if (whole(t)) return t; }
+  for (const b of variants) { const t = text(b); if (whole(t, b)) return t; }
   return text(variants.at(-1));
 }
 
