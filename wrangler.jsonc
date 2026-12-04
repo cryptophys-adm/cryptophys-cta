@@ -72,11 +72,7 @@
     // The 5-minute pattern pass (owner 2026-11-27: "pattern confirmed 15m dicek tiap 15m dan langsung dipost ketika
     // muncul confirmed"): "on" reads xauusd's PublicProjection.patterns() every 5 minutes while gold trades and posts a
     // new confirmed or invalidated pattern at once; the hourly run then leaves the pattern posts to it. Anything else: off.
-    "PATTERN_FAST_PASS": "on",
-    // The harmonic outcome log (owner 2026-12-04: "ya, buat PR pencatat hasil harmonic"; src/harmonic-outcomes.mjs): its
-    // kill switch. "off": no read and no write, whatever the studio's switch says; anything else lets the studio's
-    // switch (an approver's, off by default) decide.
-    "HARMONIC_OUTCOMES": "off"
+    "PATTERN_FAST_PASS": "on"
   },
   // The public pages and the studio page. run_worker_first lists the paths the Worker answers first (owner 2026-11-19,
   // the holo war room: static files, the 670 KB scene among them, no longer invoke the Worker): the health check, the

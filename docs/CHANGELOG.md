@@ -15,7 +15,7 @@
   - a "Harmonic outcomes" block on the Performance page, with the approver's switch and the counts per chart, per trend and in all;
   - `GET /api/studio/harmonic-outcomes` (approver or service token);
   - `POST` for the switch (approver).
-- Off by default: the var `HARMONIC_OUTCOMES` ships "off" as a kill switch, and the studio switch is off.
+- Off by default. The approver's studio switch alone decides; it is off until ticked, and turning it on needs no deploy. A var `HARMONIC_OUTCOMES` set to "off" is a kill switch; it is not set in `wrangler.jsonc`.
 - Tests HO1 to HO7.
 
 ## 2026-12-04 (Carousel and Story: their own boxes in a channel's Content)

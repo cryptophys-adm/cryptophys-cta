@@ -188,7 +188,7 @@ test("HO6 the run: off (the var, or the studio setting) means no read and no wri
   assert.deepEqual([r4.status, r4.open], ["read", 1]);
 });
 
-test("HO7 studio only: approver or service reads, an approver switches; no public route; the var ships off; the docs carry the owner's words", () => {
+test("HO7 studio only: approver or service reads, an approver switches (it alone decides; the var is only a kill switch, not set); no public route; the docs carry the owner's words", () => {
   const src = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
   const get = src.slice(src.indexOf('route === "GET /api/studio/harmonic-outcomes"'), src.indexOf('route === "POST /api/studio/harmonic-outcomes"'));
   assert.match(get, /if \(role === "editor"\) return approverOnly\(role\);/);
@@ -199,8 +199,11 @@ test("HO7 studio only: approver or service reads, an approver switches; no publi
   const outcomes = readFileSync(new URL("../src/harmonic-outcomes.mjs", import.meta.url), "utf8");
   assert.deepEqual([...outcomes.matchAll(/^import .* from "(.+)";$/gm)].map((m) => m[1]), ["./harmonic-drafts.mjs"], "pure: no desk, publisher or model");
   assert.doesNotMatch(outcomes, /publishDraft|publishTo|publishers|anthropic|router/, "never posted, no model text");
-  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"HARMONIC_OUTCOMES": "off"/);
-  assert.match(readFileSync(new URL("../organism.json", import.meta.url), "utf8"), /"HARMONIC_OUTCOMES"/);
+  // the studio switch alone decides (orchestrator 2026-12-04): the kill-switch var is not set in the deploy
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /HARMONIC_OUTCOMES/);
+  assert.doesNotMatch(readFileSync(new URL("../organism.json", import.meta.url), "utf8"), /HARMONIC_OUTCOMES/);
+  assert.deepEqual([outcomesOn({}, { value: { enabled: true } }), outcomesOn({}, { value: {} }), outcomesOn({}, null), outcomesOn({ HARMONIC_OUTCOMES: "on" }, { value: { enabled: true } }), outcomesOn({ HARMONIC_OUTCOMES: "off" }, { value: { enabled: true } })],
+    [true, false, false, true, false], "unset: the switch decides; off by default; \"off\" blocks");
   const idx = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
   assert.match(idx, /recordHarmonicOutcomes\(env, \{ now: at, answer \}\)/, "on the same answer as the drafting pass");
   for (const f of ["AGENTS.md", "docs/SSOT.md", "docs/CHANGELOG.md"]) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /ya, buat PR pencatat hasil harmonic/, f);

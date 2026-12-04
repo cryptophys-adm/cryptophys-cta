@@ -1631,7 +1631,7 @@
     try {
       const o = await call("/api/studio/harmonic-outcomes");
       box.textContent = "";
-      const state = o.recording ? "Recording." : o.var_off ? "Off: the HARMONIC_OUTCOMES var is \"off\" (a deploy turns it on)." : "Off.";
+      const state = o.recording ? "Recording." : o.var_off ? "Off: the HARMONIC_OUTCOMES kill switch is set to \"off\" in the Worker's vars." : "Off: tick the switch below to record.";
       box.appendChild(make("div", "hint", `${state} ${o.note}`));
       if (o.can_switch) {
         const sw = make("label", "switch");
