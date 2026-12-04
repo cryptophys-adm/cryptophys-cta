@@ -2,6 +2,7 @@
 // run it under Node). src/index.mjs holds the Durable Object and the RPC entrypoints.
 import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
+import { OUTCOMES_SETTING_KEY, OUTCOMES_CLOSE_KEY, outcomesOn, mergePosts, applyAnswer, summarize } from "./harmonic-outcomes.mjs";
 import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, harmonicCheck, HARMONIC_VOLUME, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
 import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, AUTO_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
@@ -410,7 +411,7 @@ async function fastPatternPass(env, { now = Date.now() } = {}) {
  * answer that cannot be read or an empty one drafts nothing.
  */
 export const HARMONIC_CLOSE_KEY = "harmonic_last_close";
-export async function draftHarmonics(env, { now = Date.now() } = {}) {
+export async function draftHarmonics(env, { now = Date.now(), onAnswer = null } = {}) {
   const { settings } = await channelSettings(env);
   const channelCharts = Object.fromEntries(draftingChannels(channelsOf(env), settings)
     .filter((c) => HARMONIC_CHANNELS.includes(c) && settings[c]?.kinds?.includes(HARMONIC) && settings[c]?.harmonic_charts?.length)
@@ -420,7 +421,10 @@ export async function draftHarmonics(env, { now = Date.now() } = {}) {
   const d = desk(env);
   // An unchanged close is skipped by xauusd itself (sinceCloseMs, PR 848): no draft work until a chart closes again.
   const last = (await d.studioSetting(HARMONIC_CLOSE_KEY))?.value?.at_close_ms ?? null;
-  const read = readHarmonics(await env.PROJECTION.harmonics(Number.isFinite(last) ? { sinceCloseMs: last } : {}));
+  const res = await env.PROJECTION.harmonics(Number.isFinite(last) ? { sinceCloseMs: last } : {});
+  // The outcome log reads the same answer (one read a pass, never two).
+  if (typeof onAnswer === "function") onAnswer(res);
+  const read = readHarmonics(res);
   if (!read.ok && read.reason === "unchanged") return { status: "unchanged" };
   if (!read.ok) return { status: "unreadable", reason: read.reason };
   const known = new Set([...(await d.idsWithPrefix("harmonic:")), ...(await d.idsWithPrefix("hinvalid:"))]);
@@ -433,6 +437,45 @@ export async function draftHarmonics(env, { now = Date.now() } = {}) {
   const added = drafts.length ? await d.add(drafts, now) : [];
   if (read.at_close_ms != null) await d.saveStudioSetting({ key: HARMONIC_CLOSE_KEY, value: { at_close_ms: read.at_close_ms }, actor: "cta-agent" }, now);
   return { status: "read", patterns: read.patterns.length, drafts: drafts.map((x) => ({ id: x.id, status: x.status })), added, ...(dropped.length ? { dropped } : {}) };
+}
+
+/**
+ * The harmonic outcome log (owner 2026-12-04: "ya, buat PR pencatat hasil harmonic"; src/harmonic-outcomes.mjs): for
+ * each published harmonic post, T1, T2 and the end as xauusd reports them, studio only. Off (the var HARMONIC_OUTCOMES
+ * "off", or the approver's studio setting not on): no read, no write. With nothing published and nothing open: no read.
+ * `answer`: the drafting pass's answer when it read one (one read a pass); else it reads harmonics() itself, skipping an
+ * unchanged close. An answer it cannot read records nothing (fail closed).
+ */
+export async function recordHarmonicOutcomes(env, { now = Date.now(), answer = undefined } = {}) {
+  const d = desk(env);
+  if (String(env?.HARMONIC_OUTCOMES ?? "").trim().toLowerCase() === "off") return { status: "off", reason: "var" };
+  const setting = await d.studioSetting(OUTCOMES_SETTING_KEY);
+  if (!outcomesOn(env, setting)) return { status: "off", reason: "setting" };
+  const since = new Date(now - HARMONIC_LOOKBACK_MS).toISOString();
+  const posts = await d.publishedHarmonics(since);
+  const ids = [...new Set(posts.map((p) => p?.overlay?.harmonic?.id).filter(Boolean))];
+  const open = await d.harmonicOutcomes({ open: true, limit: 500 });
+  const logged = new Set(await d.harmonicOutcomeIds(ids));
+  const fresh = posts.filter((p) => p?.overlay?.harmonic?.id && (!logged.has(p.overlay.harmonic.id) || open.some((r) => r.id === p.overlay.harmonic.id && !r.channels.includes(p.channel))));
+  if (!open.length && !fresh.length) return { status: "nothing" };
+  if (typeof env.PROJECTION?.harmonics !== "function") return { status: "no_method" };
+  let res = answer;
+  if (res === undefined) {
+    const last = (await d.studioSetting(OUTCOMES_CLOSE_KEY))?.value?.at_close_ms ?? null;
+    res = await env.PROJECTION.harmonics(Number.isFinite(last) && !fresh.length ? { sinceCloseMs: last } : {});
+  }
+  const read = readHarmonics(res);
+  if (!read.ok && read.reason === "unchanged") return { status: "unchanged" };
+  if (!read.ok) return { status: "unreadable", reason: read.reason };
+  // The open rows, and the rows of patterns posted since (new, or a new channel), then this answer over them.
+  const merged = mergePosts(open, fresh);
+  const applied = applyAnswer(merged.rows, read, { now });
+  const changed = new Set([...merged.changed, ...applied.changed]);
+  const touched = new Set([...changed, ...applied.seen]);
+  if (touched.size) await d.saveHarmonicOutcomes(applied.rows.filter((r) => touched.has(r.id)), now);
+  const write = applied.rows.filter((r) => changed.has(r.id));
+  if (read.at_close_ms != null) await d.saveStudioSetting({ key: OUTCOMES_CLOSE_KEY, value: { at_close_ms: read.at_close_ms }, actor: "cta-agent" }, now);
+  return { status: "read", open: applied.rows.filter((r) => !r.result).length, new: merged.changed.length, changed: write.map((r) => ({ id: r.id, chart: r.chart, ...(r.result ? { result: r.result } : {}), ...(r.t1_at ? { t1: true } : {}), ...(r.t2_at ? { t2: true } : {}) })) };
 }
 
 /**
@@ -765,7 +808,7 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/harmonic-check", "/api/studio/harmonic-card", "/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/harmonic-outcomes", "/api/studio/harmonic-check", "/api/studio/harmonic-card", "/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
 const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm|mp4)$/;
@@ -1195,6 +1238,27 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
       // its charts, the patterns per chart and state, and what the 5-minute pass would draft and skip (and why) for a
       // channel taking every chart. An approver opens it in the browser (or a service token reads it); no draft, no
       // write, no post, whether the kind is on or off.
+      // The harmonic outcome log (owner 2026-12-04: "ya, buat PR pencatat hasil harmonic"), studio only: the counts per
+      // chart and per trend at posting, and the rows; an approver (or a service token) reads it; an approver switches it.
+      if (route === "GET /api/studio/harmonic-outcomes") {
+        if (role === "editor") return approverOnly(role);
+        return rpc(async () => {
+          const d = desk(env);
+          const rows = await d.harmonicOutcomes({ limit: 500 });
+          const setting = (await d.studioSetting(OUTCOMES_SETTING_KEY))?.value ?? {};
+          return { enabled: setting.enabled === true, var_off: String(env?.HARMONIC_OUTCOMES ?? "").trim().toLowerCase() === "off", recording: outcomesOn(env, { value: setting }),
+            can_switch: role === "approver", summary: summarize(rows), rows: rows.slice(0, 200),
+            note: "Studio only: never public, never posted. From xauusd's own fields; each time set once." };
+        }, "harmonic_outcomes_failed");
+      }
+      if (route === "POST /api/studio/harmonic-outcomes") {
+        const r = await personJson(request, url, identity);
+        if (r.response) return r.response;
+        const denied = approverOnly(role);
+        if (denied) return denied;
+        if (typeof r.body.enabled !== "boolean") return json({ error: "enabled must be true or false" }, 400);
+        return rpc(() => desk(env).saveStudioSetting({ key: OUTCOMES_SETTING_KEY, value: { enabled: r.body.enabled }, actor: identity.subject }, now ? now * 1000 : Date.now()), "harmonic_outcomes_switch_failed");
+      }
       if (route === "GET /api/studio/harmonic-check") {
         if (role === "editor") return approverOnly(role);
         const at = now ? now * 1000 : Date.now();

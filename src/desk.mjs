@@ -74,6 +74,10 @@ export const DESK_SCHEMA = [
   // hash (author), never its name or its text; our comment as it went out.
   `CREATE TABLE IF NOT EXISTS agent_comments (
     post_id TEXT PRIMARY KEY, channel TEXT NOT NULL, author TEXT NOT NULL, comment TEXT, status TEXT NOT NULL, remote_id TEXT, detail TEXT, at TEXT NOT NULL)`,
+  // The harmonic outcome log (owner 2026-12-04: "ya, buat PR pencatat hasil harmonic"; src/harmonic-outcomes.mjs): one
+  // row per posted pattern (its xauusd id), the row as JSON; `open` until the pattern ends, is lost or ages out.
+  `CREATE TABLE IF NOT EXISTS harmonic_outcomes (
+    id TEXT PRIMARY KEY, chart TEXT NOT NULL, posted_at TEXT NOT NULL, open INTEGER NOT NULL, row TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS agent_replies (
     reply_id TEXT PRIMARY KEY, channel TEXT NOT NULL, post_id TEXT NOT NULL, author TEXT NOT NULL, username TEXT, text TEXT,
     bucket TEXT NOT NULL, answer TEXT, status TEXT NOT NULL, remote_id TEXT, detail TEXT, at TEXT NOT NULL)`
@@ -1046,4 +1050,38 @@ export function recentWrites(sql, { limit = 20 } = {}) {
   ensureDesk(sql);
   return rows(sql, "SELECT e.at, e.draft_id AS id, e.action, e.detail, d.kind, d.channel FROM events e JOIN drafts d ON d.id = e.draft_id WHERE e.action IN ('written', 'write_kept') ORDER BY e.at DESC LIMIT ?", Math.max(1, Math.min(100, Number(limit) || 20)))
     .map((r) => ({ ...r, detail: r.action === "written" ? String(r.detail ?? "").replace(/; template: [\s\S]*$|^template: [\s\S]*$/, "") : r.detail }));
+}
+
+// ---- The harmonic outcome log (owner 2026-12-04: "ya, buat PR pencatat hasil harmonic"; src/harmonic-outcomes.mjs) ----
+/** The published harmonic posts since `sinceIso` (their stored draft: id, channel, published_at, overlay). */
+export function publishedHarmonics(sql, sinceIso) {
+  ensureDesk(sql);
+  return rows(sql, "SELECT id, channel, published_at, overlay FROM drafts WHERE kind = 'harmonic' AND status = 'published' AND published_at >= ? ORDER BY published_at ASC LIMIT 500", String(sinceIso))
+    .map((r) => { let overlay = null; try { overlay = r.overlay ? JSON.parse(r.overlay) : null; } catch { overlay = null; } return { id: r.id, channel: r.channel, published_at: r.published_at, overlay }; });
+}
+/** The outcome rows: `open` true for the open ones only; newest posting first, at most `limit`. */
+export function harmonicOutcomes(sql, { open = null, limit = 500 } = {}) {
+  ensureDesk(sql);
+  const n = Math.max(1, Math.min(2000, Number(limit) || 500));
+  const q = open === true ? "SELECT row FROM harmonic_outcomes WHERE open = 1 ORDER BY posted_at DESC LIMIT ?" : "SELECT row FROM harmonic_outcomes ORDER BY posted_at DESC LIMIT ?";
+  return rows(sql, q, n).map((r) => { try { return JSON.parse(r.row); } catch { return null; } }).filter(Boolean);
+}
+/** Whether a pattern already has a row (open or closed). */
+export function harmonicOutcomeIds(sql, ids) {
+  ensureDesk(sql);
+  const list = (ids ?? []).map(String).slice(0, 500);
+  if (!list.length) return [];
+  return rows(sql, `SELECT id FROM harmonic_outcomes WHERE id IN (${list.map(() => "?").join(", ")})`, ...list).map((r) => r.id);
+}
+/** Writes the given rows (whole), so a row only ever changes the way src/harmonic-outcomes.mjs allows. */
+export function saveHarmonicOutcomes(sql, list, { now = Date.now() } = {}) {
+  ensureDesk(sql);
+  let n = 0;
+  for (const r of list ?? []) {
+    if (!r?.id || !r?.chart || !r?.posted_at) continue;
+    sql.exec("INSERT INTO harmonic_outcomes (id, chart, posted_at, open, row, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET open = excluded.open, row = excluded.row, posted_at = excluded.posted_at, updated_at = excluded.updated_at",
+      String(r.id), String(r.chart), String(r.posted_at), r.result ? 0 : 1, JSON.stringify(r), iso(now));
+    n += 1;
+  }
+  return n;
 }

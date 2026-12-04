@@ -16,9 +16,9 @@
 // Kernel: the OrganismDna and CtaHealth entrypoints serve the platform's census and drift checks.
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import puppeteer from "@cloudflare/puppeteer";
-import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, draftsWithPrefixSince, putReelCheck, endReelCheck } from "./desk.mjs";
+import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, draftsWithPrefixSince, putReelCheck, endReelCheck, publishedHarmonics, harmonicOutcomes, harmonicOutcomeIds, saveHarmonicOutcomes } from "./desk.mjs";
 import { editCheck } from "./compose.mjs";
-import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, agentTrends, agentComments, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn, draftHarmonics } from "./app.mjs";
+import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, agentTrends, agentComments, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn, draftHarmonics, recordHarmonicOutcomes } from "./app.mjs";
 import { SCHEDULE_CRON } from "./scheduler.mjs";
 import ORGANISM from "../organism.json" with { type: "json" };
 import { versionOf, organismDna } from "./version.mjs";
@@ -42,6 +42,10 @@ export class ContentDesk extends DurableObject {
   async saveToken(channel, token, now) { storeToken(this.sql, channel, token, { now }); return true; }
   async idsWithPrefix(prefix) { return draftIdsWithPrefix(this.sql, prefix); }
   async draftsSince(prefix, sinceIso) { return draftsWithPrefixSince(this.sql, prefix, sinceIso); }
+  async publishedHarmonics(sinceIso) { return publishedHarmonics(this.sql, sinceIso); }
+  async harmonicOutcomes(input) { return harmonicOutcomes(this.sql, input ?? {}); }
+  async harmonicOutcomeIds(ids) { return harmonicOutcomeIds(this.sql, ids); }
+  async saveHarmonicOutcomes(list, now) { return saveHarmonicOutcomes(this.sql, list, { now: now ?? Date.now() }); }
   async kindCounts(kind, sinceIso, excludePrefix = null) { return kindCountsSince(this.sql, kind, sinceIso, excludePrefix); }
   async archive(limit) { return publishedPosts(this.sql, { limit }); }
   async needingImage(limit, retry) { return draftsNeedingImage(this.sql, { limit, retry }); }
@@ -196,10 +200,14 @@ export default {
  */
 async function harmonicRun(env, at, fail) {
   if (!analysisRunDue(at)) return;
-  const h = await draftHarmonics(env, { now: at }).catch(fail);
+  let answer;
+  const h = await draftHarmonics(env, { now: at, onAnswer: (res) => { answer = res; } }).catch(fail);
   if (h?.added?.length || h?.dropped?.length || ["error", "unreadable", "no_method"].includes(h?.status)) console.log("cta_harmonic_drafts", JSON.stringify(h));
   // Every harmonic draft waits for its card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya text").
   if (h?.added?.length) { await cards(env, fail); await publishNow(env, fail); }
+  // The outcome log (owner 2026-12-04), on the same answer when the drafting pass read one; off by default.
+  const o = await recordHarmonicOutcomes(env, { now: at, answer }).catch(fail);
+  if (o?.changed?.length || ["error", "unreadable", "no_method"].includes(o?.status)) console.log("cta_harmonic_outcomes", JSON.stringify(o));
 }
 
 async function publishNow(env, fail) {
