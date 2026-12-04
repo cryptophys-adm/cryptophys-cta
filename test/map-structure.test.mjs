@@ -31,6 +31,12 @@ test("MS1 structureLine: trend and label, the event when xauusd gives it, nothin
   for (const s of [null, undefined, {}, { trend: null, label: "BOS" }, { trend: "sideways" }, "up"]) assert.equal(structureLine(s), null, JSON.stringify(s));
   assert.equal(structureLine({ trend: "up", label: "HH/HL", event: { kind: "SWEEP", dir: "up" } }), "Structure: up (HH/HL)");
   assert.equal(structureLine({ trend: "up", label: "<script>" }), "Structure: up");
+  // xauusd's final shape (kYjx, 2026-12-04): every label it gives, and protected_level never printed (a protected swing
+  // reads as a stop reference: rule 3)
+  for (const label of ["HH/HL", "LH/LL", "HH/LL", "LH/HL"]) assert.equal(structureLine({ trend: "range", label }), `Structure: sideways (${label})`);
+  const withLevel = structureLine({ trend: "up", label: "HH/HL", event: { kind: "BOS", dir: "up", tier: "swing", bars_ago: 0, protected_level: 3650.25 } });
+  assert.equal(withLevel, "Structure: up · last BOS up (swing, this bar)");
+  assert.doesNotMatch(withLevel, /3650/);
 });
 
 test("MS2 structure present: one line under the chart's heading, before its zones; passes the guardian on every channel", () => {

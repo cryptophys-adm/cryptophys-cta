@@ -201,7 +201,8 @@ export function mapZones(zones, price, perSide) {
 // xauusd's analysis.structure[chart] ({ trend up | down | range, label "HH/HL"…, and, when xauusd gives it, event
 // { kind BOS | CHoCH | CHoCH+, dir up | down, tier internal | swing, bars_ago } }) as one line under the chart's heading.
 // A description of what the chart did, never a call: no bias, BUY/SELL, entry, stop or target. A chart without a
-// readable trend or event has no line.
+// readable trend or event has no line. The event's optional protected_level (the leg's protected swing) is never printed:
+// it reads as a stop reference (rule 3). xauusd reports a CHoCH+ as "CHoCH" (kYjx 2026-12-04); both are accepted.
 const EVENT_KINDS = new Set(["BOS", "CHoCH", "CHoCH+"]);
 const EVENT_TIERS = new Set(["internal", "swing"]);
 /** Pure: "Structure: up (HH/HL)", "Structure: up · last BOS up (swing, 3 bars ago)", or null. */

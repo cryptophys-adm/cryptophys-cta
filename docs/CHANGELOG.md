@@ -4,7 +4,7 @@
 - feat(key-levels): each chart block of the hourly key-level maps (D1, H4, H1) now has its market structure, from xauusd's `analysis.structure[chart]` (owner 2026-12-04: "kenapa tidak ada market structure di key level ?"). Only the old daily map had it; the hourly maps, which are every key-level post today, never printed it.
   - Examples: "Structure: up (HH/HL)". When xauusd gives the last event: "Structure: down · last BOS down (swing, 3 bars ago)" (BOS, CHoCH, CHoCH+; internal or swing).
   - It is a description, never a call: no bias word, BUY/SELL, entry, stop or target. The trend reads up, down or sideways, as in the old daily map.
-  - A chart without a readable trend or event has no line. D1 has none until xauusd adds it. An unknown event kind is ignored.
+  - A chart without a readable trend or event has no line. D1 has none until xauusd adds it. An unknown event kind is ignored. The event's `protected_level` is never printed, because a protected swing price reads as a stop reference (rule 3).
   - Under the confluence filter, an empty chart keeps its heading and structure line, then the neutral line.
   - A channel short of room drops the structure lines before any zone line.
   - Tests MS1 to MS5: the line itself; structure present; absent and D1 missing (byte for byte as before); event present; the short channel.
