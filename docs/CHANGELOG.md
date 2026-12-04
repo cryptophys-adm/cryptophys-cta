@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04 (Harmonic: higher timeframes split, once confirmed)
+- feat(harmonic): a harmonic pattern whose higher timeframes are split (one structure up, the other down) is posted once its reversal is confirmed (owner 2026-12-04: "ya, buat PR-nya", to the proposal of posting a mixed-trend pattern once REVERSAL_CONFIRMED with the line "Higher timeframes split"). After #146 the owner's 5m Butterfly (hp-7a73bda0, PRZ 3,689.86–3,713.44) was still dropped as `not_with_trend`: its trend read 15m down and 1H up, bias "mixed", which #146 did not cover. The H1 Shark and Cypher of the same pass read 4H up and daily down.
+  - "Split" means xauusd's bias "mixed", `trend.with` false, and exactly two charts named, one up and the other down. A chart that did not read, both the same way, any other count of charts, or `with` not false: still nothing (`not_with_trend`).
+  - It is handled like a pattern against the trend (#146): posted only in `REVERSAL_CONFIRMED` (in `D_IN_PRZ` it waits, `split_trend_unconfirmed`), and fresh by the confirmation (`confirmed_stale`, `confirmed_time_unknown`).
+  - The post says "Higher timeframes split (15m structure down, H1 structure up)." in xauusd's chart order, and never drops that line for length. Descriptive only (none of `TREND_WORDS_NEVER`). The overlay keeps the trend (`bias: "mixed"`, `with: false`).
+  - `readTrend` also returns each chart's own structure (`structure`), which the line needs.
+  - Unchanged: with-trend and against-trend patterns, the charts, the channels, auto-approve and the invalidated follow-up.
+  - Tests (HA14c, which fails on the old code): an unconfirmed pattern waits; a confirmed one is posted with the line on every channel (Threads included) and passes the guardian; stale or missing confirmation times; one chart unread, both charts the same way, three charts, and `with` null or true all stay out.
+
 ## 2026-12-04 (Harmonic: patterns against the trend, once confirmed)
 - feat(harmonic): a harmonic pattern against the higher-timeframe trend is posted once its reversal is confirmed (owner 2026-12-04, choosing option 2: "Izinkan pola yang melawan tren khusus yang sudah REVERSAL_CONFIRMED", with the line "Against the higher-timeframe trend"). Until now every such pattern was dropped as `not_with_trend`: on 4 December from 02:23 UTC, the 5m Butterfly (bullish, reversal confirmed) and the other 5m, H1 and H4 patterns while gold fell.
   - "Against" means xauusd's `trend.with` false and its bias the other way. A "mixed" or unknown bias, a trend that contradicts itself, or no charts named: still nothing (`not_with_trend`).
