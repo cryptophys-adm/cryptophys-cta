@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 (Harmonic: patterns against the trend, once confirmed)
+- feat(harmonic): a harmonic pattern against the higher-timeframe trend is posted once its reversal is confirmed (owner 2026-12-04, choosing option 2: "Izinkan pola yang melawan tren khusus yang sudah REVERSAL_CONFIRMED", with the line "Against the higher-timeframe trend"). Until now every such pattern was dropped as `not_with_trend`: on 4 December from 02:23 UTC, the 5m Butterfly (bullish, reversal confirmed) and the other 5m, H1 and H4 patterns while gold fell.
+  - "Against" means xauusd's `trend.with` false and its bias the other way. A "mixed" or unknown bias, a trend that contradicts itself, or no charts named: still nothing (`not_with_trend`).
+  - Posted only in `REVERSAL_CONFIRMED`; in `D_IN_PRZ` it waits (`against_trend_unconfirmed`). Fresh by the confirmation (`reversal_confirmed_ms` within 3 bars of the chart's last close), not by D (`confirmed_stale`, `confirmed_time_unknown`).
+  - The post says "Against the higher-timeframe trend (H4 and daily structure down)." in place of the with-trend line, and never drops it for length. Descriptive only, as the with-trend line (none of `TREND_WORDS_NEVER`). The overlay keeps the trend (`with: false`), so the outcome log splits these posts out.
+  - With-trend patterns, the charts, the channels, auto-approve and the invalidated follow-up are unchanged.
+  - Tests: unconfirmed waits; confirmed is posted with the line on every channel (Threads included) and passes the guardian; stale or no confirmation time; mixed, null, contradictory or empty trends stay out.
+
 ## 2026-12-04 (The voiced daily reel: English voice, no music)
 - feat(reel): the daily Instagram reel is voiced (owner 2026-12-04: "kita perlu high quality production standar digital content creator seperti influencer atau ambassador, faceless, dan dengan suara (english) bersifat education"; "setuju, langsung live saja kita batasi dulu 1 video per hari"; "tanpa musik").
   - Narration by Claude at "high" effort (`src/agent/narrate.mjs`): hook, lesson, each map line aloud, takeaway, then the brand's card disclaimer word for word. Every beat behind its guard and the guardian on every spoken word; one failing beat refuses it all.

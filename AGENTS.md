@@ -52,7 +52,9 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    when D has formed in the PRZ (never while XABC forms or the PRZ is only projected); corrected the same day (owner:
    "koreksi untuk menghindari noise content harmonic invalidated, hanya posting yang didukung trend dan TF mulai 5m
    saja"): only a pattern the higher-timeframe trend supports (xauusd's `trend.with` true; none, null or false drafts
-   nothing), from 5m up (1m never), and the follow-up when it is invalidated only on a channel where an approver ticked
+   nothing), or, since 2026-12-04 (owner: option 2, "Izinkan pola yang melawan tren khusus yang sudah
+   REVERSAL_CONFIRMED", with the line "Against the higher-timeframe trend"), one against it once its reversal is
+   confirmed, fresh by that confirmation and always saying so; from 5m up (1m never), and the follow-up when it is invalidated only on a channel where an approver ticked
    it (off by default); a fixed template, analysis and education under rule 3 (the PRZ as information, the risk boundary as the
    pattern's own invalidation, T1/T2 as its measured levels; never an entry, stop, take profit or BUY/SELL); no model
    text; always with its card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya text": TradingView's chart

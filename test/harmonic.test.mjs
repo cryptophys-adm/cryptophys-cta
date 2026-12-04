@@ -489,7 +489,45 @@ test("HA14 only patterns the higher-timeframe trend supports (owner 2026-12-03: 
   }
   // the trend line goes before the title, PRZ, invalidation and levels when Threads runs short, after the time line
   const src = readFileSync(new URL("../src/harmonic-drafts.mjs", import.meta.url), "utf8");
-  assert.match(src, /fit\(lines, \[points, fitLine, when, trendLine, \[named,/);
+  assert.match(src, /fit\(lines, \[points, fitLine, when, \.\.\.\(against \? \[\] : \[trendLine\]\), \[named,/);
+});
+
+test("HA14b against the higher-timeframe trend (owner 2026-12-04: option 2): posted only once the reversal is confirmed, fresh by its confirmation, and it always says so", () => {
+  const close = FIXTURE.at_close_ms, H = 3_600_000;
+  const against = (f, change = {}) => Object.assign(raw(f, G), { trend: { charts: { "4H": "down", daily: "down" }, bias: "down", with: false }, ...change });
+  const run = (f, channel = "telegram") => { const skipped = []; const d = harmonicDrafts(readHarmonics(f), { channelCharts: { [channel]: ["H1"] }, now: NOW, skipped }); return { d, why: skipped.map((x) => x.reason) }; };
+  // D in the PRZ, not yet confirmed: nothing, with why.
+  const f0 = fixture(); against(f0);
+  assert.deepEqual(run(f0).why, ["against_trend_unconfirmed"]);
+  // Confirmed at the last close: posted, with the line; fresh by the confirmation even when D formed long before.
+  const f1 = fixture(); against(f1, { state: "REVERSAL_CONFIRMED", reversal_confirmed_ms: close, d_formed_ms: close - 10 * H });
+  const r1 = run(f1);
+  assert.deepEqual(r1.why, []);
+  assert.equal(r1.d.length, 1);
+  assert.match(r1.d[0].text, /^Against the higher-timeframe trend \(H4 and daily structure down\)\.$/m);
+  assert.doesNotMatch(r1.d[0].text, /With the higher-timeframe trend/);
+  assert.match(r1.d[0].text, /reversal condition met/);
+  assert.equal(withCard(r1.d[0].text).pass, true, "the guardian passes it");
+  assert.deepEqual(r1.d[0].overlay.harmonic.trend, { bias: "down", with: false, charts: ["H4", "D1"] });
+  const said = r1.d[0].text.replace(/not a probability/g, "").toLowerCase();
+  for (const w of TREND_WORDS_NEVER) assert.ok(!said.includes(w), w);
+  // Every channel keeps the line, Threads' short limit included (it is never dropped for length).
+  for (const channel of HARMONIC_CHANNELS) assert.match(run(f1, channel).d[0]?.text ?? "", /Against the higher-timeframe trend/, channel);
+  // Confirmed too long ago, or with no confirmation time: nothing.
+  const f2 = fixture(); against(f2, { state: "REVERSAL_CONFIRMED", reversal_confirmed_ms: close - 5 * H });
+  assert.deepEqual(run(f2).why, ["confirmed_stale"]);
+  const f3 = fixture(); against(f3, { state: "REVERSAL_CONFIRMED", reversal_confirmed_ms: null });
+  assert.deepEqual(run(f3).why, ["confirmed_time_unknown"]);
+  // Not "against": a mixed or unknown bias, a trend that contradicts itself, or no charts named stay out, confirmed or not.
+  for (const trend of [{ charts: { "4H": "down" }, bias: "mixed", with: false }, { charts: { "4H": "down" }, bias: null, with: null },
+    { charts: { "4H": "down" }, bias: "down", with: true }, { charts: { "4H": "up" }, bias: "up", with: false }, { charts: {}, bias: "down", with: false }]) {
+    const f = fixture(); against(f, { state: "REVERSAL_CONFIRMED", reversal_confirmed_ms: close, trend });
+    assert.deepEqual(run(f).why, ["not_with_trend"], JSON.stringify(trend));
+  }
+  // With the trend: unchanged, D's freshness (a with-trend pattern needs no confirmation).
+  const f4 = fixture();
+  assert.equal(run(f4).d.length, 1);
+  assert.match(run(f4).d[0].text, /With the higher-timeframe trend/);
 });
 
 test("HA15 the read-only check: does harmonics() parse, its charts and patterns, what the pass would draft and skip (and why); nothing drafted, written or posted", () => {
