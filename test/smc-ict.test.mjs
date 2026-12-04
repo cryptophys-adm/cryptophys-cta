@@ -3,7 +3,7 @@
 // shown as levels to watch, and today's rendering, byte for byte, without the field.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartMapText, keyLevelsText, analysisDrafts, overlayOf, zoneBasis, mapLiquidity, liquidityLine, smcIct, shownLiquidity } from "../src/analysis-drafts.mjs";
+import { chartMapText, keyLevelsText, analysisDrafts, overlayOf, zoneBasis, mapLiquidity, liquidityLine, smcIct, shownLiquidity, smcConfluence, dueChartMaps, NO_CONFLUENCE_LINE, ZONE_SET_CONFLUENCE } from "../src/analysis-drafts.mjs";
 import { overlayPrices, overlayLabels, overlaySvg } from "../src/card.mjs";
 import { carouselSlides, carouselDraft } from "../src/agent/carousel.mjs";
 import { videoScript } from "../src/video.mjs";
@@ -133,4 +133,71 @@ test("KLS5 the carousel and the reel: the zones say their basis; the reel does n
   const text = chartMapText(SMC, MAP, { channel: "instagram" });
   const script = videoScript({ kind: "key_levels", text }, BRANDS.cryptophys ?? Object.values(BRANDS)[0]);
   assert.ok(!script.lines.some((l) => /^Liquidity to watch/i.test(l.trim())), script.lines.join(" | "));
+});
+
+// The SMC/ICT confluence filter under KEY_LEVEL_SET "record" (owner 2026-12-04, through the orchestrator: "cta post juga
+// pakai filter supply/demmand yang bertemu smc/ict"): zone_set "smc_ict_confluence", zones with their basis.
+const CONF = { ...SMC, key_level_set: undefined, zone_set: ZONE_SET_CONFLUENCE };
+delete CONF.key_level_set;
+const CONF_NO_LIQ = { ...CONF }; delete CONF_NO_LIQ.liquidity_targets;
+
+test("KLS6 confluence feed: the zones are worded by their basis as under smc_ict; liquidity only when xauusd gives it", () => {
+  assert.equal(ZONE_SET_CONFLUENCE, "smc_ict_confluence");
+  assert.deepEqual([smcConfluence(CONF), smcIct(CONF), smcConfluence(SMC), smcConfluence(TODAY)], [true, true, false, false]);
+  for (const channel of ["threads", "telegram", "instagram", "x"]) {
+    // the same words as smc_ict, liquidity included, when the confluence feed carries liquidity_targets
+    assert.equal(chartMapText(CONF, MAP, { channel }), chartMapText(SMC, MAP, { channel }), channel);
+    assert.equal(keyLevelsText(CONF, { channel }), keyLevelsText(SMC, { channel }), channel);
+  }
+  const tg = chartMapText(CONF_NO_LIQ, MAP, { channel: "telegram" });
+  assert.match(tg, /• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)/);
+  assert.match(tg, /• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 breaker block\)/);
+  assert.doesNotMatch(tg, /Liquidity|swing/);
+  assert.deepEqual(mapLiquidity(CONF_NO_LIQ, { perSide: 2 }), []);
+  assert.equal("liquidity" in overlayOf(CONF_NO_LIQ, { maxZones: 3, liquidity: shownLiquidity(CONF_NO_LIQ, tg, 2) }), false);
+  for (const channel of ["threads", "telegram", "instagram", "x"]) {
+    const t = chartMapText(CONF_NO_LIQ, MAP, { channel });
+    assert.equal(guard(t).pass, true, `${channel}: ${JSON.stringify(guard(t).failures)}`);
+  }
+});
+
+test("KLS7 smc_ict feed and legacy feed are unchanged by the confluence path", () => {
+  for (const channel of ["threads", "telegram", "instagram", "x"]) {
+    assert.match(chartMapText(SMC, MAP, { channel: "telegram" }), /Liquidity to watch/);
+    assert.doesNotMatch(chartMapText(SMC, MAP, { channel }) ?? "", /confluence/);
+    assert.doesNotMatch(chartMapText(TODAY, MAP, { channel }) ?? "", /confluence|fair value gap/);
+  }
+  // legacy: a chart without zones has no map, the empty daily map is null, as before
+  const emptyLegacy = { ...TODAY, zones: [], zones_by_chart: { H1: [], H4: [], D1: [] } };
+  assert.equal(chartMapText(emptyLegacy, MAP, { channel: "telegram" }), null);
+  assert.equal(keyLevelsText(emptyLegacy, { channel: "telegram" }), null);
+  assert.deepEqual(dueChartMaps(emptyLegacy, { now: NOW }), []);
+  assert.deepEqual(dueChartMaps({ ...SMC, zones_by_chart: { H1: [], H4: [], D1: [] } }, { now: NOW }), [], "smc_ict without zones: no map, as #148");
+});
+
+test("KLS8 empty confluence: no level list, one neutral line; the map is still posted, passes the guardian, and has no zone to draw", () => {
+  const empty = { ...CONF_NO_LIQ, zones: [], zones_by_chart: { H1: [], H4: [], D1: [] } };
+  const known = new Set(["levels:H4:20261204T040000Z:telegram"]); // the H4 close's map went out at 04:09
+  assert.deepEqual(dueChartMaps(empty, { now: NOW, known }), [{ charts: ["H1"], closed: CLOSE }], "the fresh H1 close is due with no zone");
+  assert.deepEqual(dueChartMaps({ ...empty, zones_by_chart: { H4: [], D1: [] } }, { now: NOW, known }), [], "a chart xauusd did not give has no map");
+  for (const channel of ["threads", "telegram", "instagram", "x"]) {
+    const t = chartMapText(empty, MAP, { channel });
+    assert.ok(t.includes(NO_CONFLUENCE_LINE), channel);
+    assert.doesNotMatch(t, /Supply \(sell area\)|Demand \(buy area\)|•/, channel);
+    assert.equal(guard(t).pass, true, `${channel}: ${JSON.stringify(guard(t).failures)}`);
+    const daily = keyLevelsText(empty, { channel });
+    assert.ok(daily.includes(NO_CONFLUENCE_LINE) && !/zones \(/.test(daily), channel);
+    assert.equal(guard(daily).pass, true, channel);
+  }
+  assert.equal(NO_CONFLUENCE_LINE, "No supply/demand area meets SMC/ICT confluence near price right now.");
+  const out = analysisDrafts(empty, { now: NOW, channels: ["telegram", "instagram"], patternCharts: [], knownLevels: known }).filter((d) => d.kind === "key_levels");
+  assert.deepEqual(out.map((d) => d.id), ["levels:H1:20261204T050000Z:telegram", "levels:H1:20261204T050000Z:instagram"]);
+  assert.ok(out.every((d) => d.guardian.pass && d.overlay.zones.length === 0 && !("liquidity" in d.overlay)), "no zone on the card: the reel skips such a map");
+  // charts closing together, one with zones and one without: the list for the one, the line names the other
+  const mixed = { ...CONF_NO_LIQ, closed: { ...CONF.closed, H4: CLOSE }, zones_by_chart: { ...CONF.zones_by_chart, H4: [] } };
+  const t = chartMapText(mixed, { charts: ["H4", "H1"], closed: CLOSE }, { channel: "telegram" });
+  assert.match(t, /H1:\n• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)/);
+  assert.match(t, /No supply\/demand area meets SMC\/ICT confluence near price on H4 right now\./);
+  assert.doesNotMatch(t, /^H4:$/m);
+  assert.equal(guard(t).pass, true);
 });

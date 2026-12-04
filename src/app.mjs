@@ -525,7 +525,8 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
   const reelOk = (await d.studioSetting(REEL_CHECK_KEY))?.value?.ok === true
     && !(await d.draftsSince("reel:", new Date(now - REEL_GAP_HOURS * 3_600_000).toISOString())).length;
   const knownReels = reelOk ? new Set(await d.idsWithPrefix("reel:")) : new Set();
-  const reels = !reelOk ? [] : maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && m.channel === "instagram" && analysis?.closed?.D1)
+  // A map with no zone (the SMC/ICT confluence filter found none near the price) makes no reel.
+  const reels = !reelOk ? [] : maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && m.channel === "instagram" && analysis?.closed?.D1 && m.overlay?.zones?.length)
     .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id)).slice(0, 1);
   stories.push(...reels);
   // cta-repurpose (src/agent/repurpose.mjs; owner 2026-12-02: "Weekly review series", "Auto-approve both"): Tuesday,
