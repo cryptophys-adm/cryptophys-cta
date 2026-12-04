@@ -55,7 +55,7 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    nothing), or, since 2026-12-04 (owner: option 2, "Izinkan pola yang melawan tren khusus yang sudah
    REVERSAL_CONFIRMED", with the line "Against the higher-timeframe trend"), one against it once its reversal is
    confirmed, fresh by that confirmation and always saying so, and the same for one whose higher timeframes are split,
-   one up and one down (owner 2026-12-04: "ya, buat PR-nya", the line "Higher timeframes split"); from 5m up (1m never), and the follow-up when it is invalidated only on a channel where an approver ticked
+   one up and one down (owner 2026-12-04: "ya, buat PR-nya", the line "Higher timeframes split"); from 15m up (1m never; 5m stopped 2026-12-04, owner: "ternyata terlalu noise kalau harmonic 5m diposting di CTA karena terlambat 10menit. Jadi tidak perlu di post saja"), and the follow-up when it is invalidated only on a channel where an approver ticked
    it (off by default); a fixed template, analysis and education under rule 3 (the PRZ as information, the risk boundary as the
    pattern's own invalidation, T1/T2 as its measured levels; never an entry, stop, take profit or BUY/SELL); no model
    text; always with its card (owner 2026-12-03: "contentnya harus disertai gambar tidak hanya text": TradingView's chart

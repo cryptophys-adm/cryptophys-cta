@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-04 (Harmonic: 5m no longer posted)
+- feat(harmonic): 5m harmonic patterns are no longer posted (owner 2026-12-04: "ternyata terlalu noise kalau harmonic 5m diposting di CTA karena terlambat 10menit. Jadi tidak perlu di post saja"). 5m joins 1m in `RETIRED_CHARTS`: it is never offered in the studio, never drafted or previewed, and a stored channel setting that still names 5m drops it. Saving 5m is accepted and dropped.
+  - Unchanged: 15m, H1, H4 and D1. The default charts are now 15m, H1, H4 and D1.
+  - Not removed: `HARMONIC_TTL_MINUTES.M5`, so a 5m draft made before the merge still expires on time, and `HARMONIC_VOLUME.M5`, kept for the record (the studio lists only the offered charts).
+  - The studio's help line now says "From 15m up". It also describes the trend rule as it stands after #146 and #147.
+  - Tests: HA5 (defaults; a stored 1m or 5m is dropped; saving 5m keeps the rest), HA8 (a stored setting naming 5m drafts and skips nothing on 5m), HA15 (the check no longer looks at 5m), and the settings shape.
+
 ## 2026-12-04 (Key levels: SMC/ICT labels and liquidity, when xauusd's KEY_LEVEL_SET is smc_ict)
 - feat(key-levels): when xauusd's public analysis carries `key_level_set: "smc_ict"` (xauusd #864, merged with the switch on "record", so nothing changes until the owner flips it), the key-level posts and cards show the SMC/ICT set (orchestrator brief 2026-12-04, for the owner: "only SMC/ICT supply/demand key levels shown in posts and charts").
   - Each zone line names its chart and basis in place of the metric names: "• Supply (sell area) 3712.10–3715.60 (strong: H1 fair value gap)". The bases are order block, breaker block, fair value gap, and confirmed demand or supply. The carousel's zone lines add the same, for example "(H4 order block)".

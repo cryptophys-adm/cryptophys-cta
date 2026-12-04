@@ -384,7 +384,7 @@
 
     // Harmonic charts (owner 2026-12-03): the charts of this channel's harmonic pattern alerts, once it takes the kind.
     if ((cfg.harmonic_channels ?? []).includes(c)) {
-      const hf = field("Harmonic charts", "The charts whose harmonic patterns this channel gets once Harmonic pattern is ticked above, each post with its card (TradingView's chart with the XABCD legs, the PRZ and the invalidation). Only patterns the higher-timeframe trend supports are posted, from 5m up. Threads, Telegram and Instagram only: X's length cannot hold the post, and YouTube and TikTok do not take this kind.");
+      const hf = field("Harmonic charts", "The charts whose harmonic patterns this channel gets once Harmonic pattern is ticked above, each post with its card (TradingView's chart with the XABCD legs, the PRZ and the invalidation). Patterns with the higher-timeframe trend are posted; against it, or with the higher timeframes split, only once the reversal is confirmed. From 15m up (5m stopped 2026-12-04: too late, too noisy). Threads, Telegram and Instagram only: X's length cannot hold the post, and YouTube and TikTok do not take this kind.");
       const hc = make("div", "checks");
       if (!Array.isArray(s.harmonic_charts)) s.harmonic_charts = [];
       for (const k of cfg.harmonic_charts ?? []) {
