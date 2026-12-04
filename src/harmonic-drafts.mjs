@@ -107,6 +107,13 @@ export function readTrend(t) {
 export const TREND_WORDS_NEVER = Object.freeze(["probability", "confirmed", "strong", "high-confidence"]);
 /** Pure: whether a pattern is with the higher-timeframe trend: `with` true, its bias the pattern's way, its charts named. */
 export const withTrend = (p) => p?.trend?.with === true && p.trend.bias === (p.direction === "bullish" ? "up" : "down") && p.trend.charts.length > 0;
+/**
+ * Pure: whether a pattern is against the higher-timeframe trend: `with` false, its bias the other way (never "mixed" or
+ * unknown), its charts named. Such a pattern is posted only once its reversal is confirmed (owner 2026-12-04: option 2,
+ * "Izinkan pola yang melawan tren khusus yang sudah REVERSAL_CONFIRMED", with the line "Against the higher-timeframe
+ * trend"), and its freshness is the confirmation's, not D's.
+ */
+export const againstTrend = (p) => p?.trend?.with === false && p.trend.bias === (p.direction === "bullish" ? "down" : "up") && p.trend.charts.length > 0;
 export const ANSWER_FIELDS = Object.freeze(["version", "mode", "at_close_ms", "charts", "patterns", "unchanged"]);
 const TARGET_FIELDS = ["leg", "t1", "t2", "t1_reached", "t2_reached", "t1_reached_ms", "t2_reached_ms"];
 const POINTS = ["X", "A", "B", "C", "D"];
@@ -165,7 +172,8 @@ export function readPattern(p) {
   const trend = readTrend(p.trend);
   if (trend?.error) return { error: trend.error };
   return { ...out, points, prz: { low: p.prz.low, high: p.prz.high }, invalidation: inv, targets, trend,
-    geometry_score: p.geometry_score, geometry_provisional: p.geometry_provisional, formed_at_ms: p.d_formed_ms };
+    geometry_score: p.geometry_score, geometry_provisional: p.geometry_provisional, formed_at_ms: p.d_formed_ms,
+    confirmed_at_ms: pos(p.reversal_confirmed_ms) ? p.reversal_confirmed_ms : null };
 }
 
 /**
@@ -238,7 +246,9 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // The higher timeframes that carry it (owner 2026-12-03: "hanya posting yang didukung trend"): words only, no number,
   // and descriptive only: xauusd's HMTF-TREND study found no better outcome with the trend, so the line never implies a
   // higher probability, a stronger setup or a confirmation (TREND_WORDS_NEVER).
-  const trendLine = withTrend(p) ? `With the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).` : null;
+  const against = againstTrend(p);
+  const trendLine = withTrend(p) ? `With the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).`
+    : against ? `Against the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).` : null;
   const named = `${title(p.direction)} ${p.name} · D formed in the PRZ${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`;
   const lines = [
     `Education · Harmonic pattern · XAUUSD ${BY_CODE[p.chart].label}`,
@@ -258,7 +268,8 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // Too long (Threads): the points first, then the fit line, then the time, then the trend line, and last the name line's "D formed in the
   // PRZ" (the title and the PRZ line still say it); never the title, the PRZ, the invalidation, the levels or the
   // shift line.
-  return fit(lines, [points, fitLine, when, trendLine, [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
+  // A pattern against the trend always says so: its trend line is never dropped for length.
+  return fit(lines, [points, fitLine, when, ...(against ? [] : [trendLine]), [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
 }
 
 /** Pure: the follow-up of an invalidated pattern (fixed template). */
@@ -305,10 +316,10 @@ export function harmonicOverlay(p, status = "active") {
 }
 
 /** Pure: "fresh" when D formed within HARMONIC_FRESH_BARS of the chart's last close (not after it), else "stale" or "unknown". */
-export function formedState(p, closed, now) {
+export function formedState(p, closed, now, at = p?.formed_at_ms) {
   const bar = BY_CODE[p.chart]?.bar, last = pos(closed?.[p.chart]) ? closed[p.chart] : null;
-  if (!bar || last == null || last > now + 60_000 || !pos(p.formed_at_ms) || p.formed_at_ms > last) return "unknown";
-  return Math.round((last - p.formed_at_ms) / bar) < HARMONIC_FRESH_BARS ? "fresh" : "stale";
+  if (!bar || last == null || last > now + 60_000 || !pos(at) || at > last) return "unknown";
+  return Math.round((last - at) / bar) < HARMONIC_FRESH_BARS ? "fresh" : "stale";
 }
 
 /**
@@ -328,14 +339,18 @@ export function harmonicDrafts(read, { channelCharts = {}, followUps = new Set()
         if (p.geometry_provisional) { skipped?.push({ id, reason: "geometry_provisional" }); continue; }
         // Never a post without its levels (xauusd sends T1/T2 once D exists; before that, nothing).
         if (!p.targets) { skipped?.push({ id, reason: "levels_missing" }); continue; }
-        // Only a pattern the higher-timeframe trend supports (owner 2026-12-03: "hanya posting yang didukung trend");
-        // no trend field (before xauusd PR-H4), null or false: nothing.
+        // Only a pattern the higher-timeframe trend supports (owner 2026-12-03: "hanya posting yang didukung trend"), or
+        // one against it once its reversal is confirmed (owner 2026-12-04, option 2); no trend field (before xauusd
+        // PR-H4), a mixed or unknown bias, or a trend that contradicts itself: nothing.
         if (!p.trend) { skipped?.push({ id, reason: "trend_missing" }); continue; }
-        if (!withTrend(p)) { skipped?.push({ id, reason: "not_with_trend" }); continue; }
+        const against = againstTrend(p);
+        if (!withTrend(p) && !against) { skipped?.push({ id, reason: "not_with_trend" }); continue; }
+        if (against && p.state !== "REVERSAL_CONFIRMED") { skipped?.push({ id, reason: "against_trend_unconfirmed" }); continue; }
         // No overtaken information (the owner's standing aim): T1 already reached, not posted.
         if (p.targets.t1.reached || p.targets.t2.reached) { skipped?.push({ id, reason: "levels_reached" }); continue; }
-        const fresh = formedState(p, read.closed, now);
-        if (fresh !== "fresh") { skipped?.push({ id, reason: fresh === "stale" ? "formed_stale" : "formed_time_unknown" }); continue; }
+        // Fresh: D formed within HARMONIC_FRESH_BARS; a pattern against the trend, its reversal confirmed within them.
+        const fresh = formedState(p, read.closed, now, against ? p.confirmed_at_ms : p.formed_at_ms);
+        if (fresh !== "fresh") { skipped?.push({ id, reason: `${against ? "confirmed" : "formed"}_${fresh === "stale" ? "stale" : "time_unknown"}` }); continue; }
         const text = harmonicText(p, read, { channel });
         if (!text) { skipped?.push({ id, reason: "too_long" }); continue; }
         out.push(draft({ id, kind: HARMONIC, channel, text, now, overlay: harmonicOverlay(p, "active") }));
