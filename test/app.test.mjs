@@ -1894,10 +1894,10 @@ test("E2b: a carousel or story the channel's settings drop (kind_off) is never s
   saveStudioSetting(d.sql, { key: "agent_model_anthropic", value: { model: "test-model", models: { "test-model": { in: 4, out: 20, cache_write: 5, cache_read: 0.2 } } }, actor: "owner" });
   saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
   saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true }, actor: "owner" }, { now: at });
-  // The owner's choice: key-level maps (and with them the carousel and the story) off on both channels.
+  // Key-level maps, the carousel and the story off on both channels (their own kinds since 2026-12-04).
   for (const channel of ["threads", "instagram"]) {
     const s = JSON.parse(JSON.stringify(defaultSettings(channel)));
-    s.kinds = s.kinds.filter((k) => k !== "key_levels");
+    s.kinds = s.kinds.filter((k) => !["key_levels", "carousel", "story"].includes(k));
     saveChannelSettings(d.sql, { channel, settings: s, actor: "owner" });
   }
   const calls = [];
@@ -1908,4 +1908,25 @@ test("E2b: a carousel or story the channel's settings drop (kind_off) is never s
   assert.ok(!r.drafts.some((x) => /^(carousel|story):/.test(x.id)), "dropped by the settings");
   assert.ok(!calls.some((u) => u.includes("api.anthropic.com")), "never sent to the model");
   assert.ok(!r.cards_written, "nothing reworded");
+});
+
+test("the carousel and the story are their own kinds (owner 2026-12-04: \"Pisahkan saklarnya\"): with the Key-level map posts off they are still drafted, the maps dropped", async () => {
+  const { defaultSettings } = await import("../src/settings.mjs");
+  const CLOSE = "2026-12-03T22:00:00.000Z";
+  const zones = { D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }] };
+  const reading = { at: "2026-12-03T23:09:00.000Z", price: 4118.4, zones: [], patterns: [], structure: {}, zones_by_chart: zones, closed: { D1: CLOSE, H4: CLOSE, H1: CLOSE } };
+  const base = env({ CONTENT_CHANNELS: "threads,instagram" });
+  const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, analysis: async () => reading } };
+  const d = base.d;
+  // The owner's settings: the Key-level map unticked, the carousel and the story ticked.
+  for (const channel of ["threads", "instagram"]) {
+    const s = JSON.parse(JSON.stringify(defaultSettings(channel)));
+    s.kinds = s.kinds.filter((k) => k !== "key_levels");
+    saveChannelSettings(d.sql, { channel, settings: s, actor: "owner" });
+  }
+  const r = await draftAnalysis(e, { now: Date.parse("2026-12-03T23:09:30Z") });
+  assert.deepEqual(r.drafts.map((x) => x.id).filter((id) => /^(carousel|story):/.test(id)).sort(),
+    ["carousel:D1:20261203T220000Z:instagram", "carousel:D1:20261203T220000Z:threads", "story:D1:20261203T220000Z:instagram"]);
+  assert.ok(!r.drafts.some((x) => /^levels:/.test(x.id)), "no key-level map post");
+  assert.ok(r.dropped.some((x) => /^levels:D1/.test(x.id) && x.reason === "kind_off"), "the maps dropped as kind_off");
 });

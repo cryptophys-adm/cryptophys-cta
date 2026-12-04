@@ -28,8 +28,10 @@ test("the defaults are what the engine did before settings existed", () => {
   for (const c of CHANNELS) {
     const d = defaultSettings(c);
     // The harmonic pattern alert (2026-12-03) is a kind no channel takes until a person ticks it.
-    assert.deepEqual([d.enabled, d.kinds, d.max_per_day, d.schedule, d.hashtags], [true, KINDS.filter((k) => k !== "harmonic"), 6, [], HASHTAGS[c]]);
-    assert.deepEqual(d.kinds, ["key_levels", "pattern", "daily_recap"]);
+    // The carousel and the story (their own kinds since 2026-12-04) only on the channels they are made for, on as they
+    // were with the Key-level map.
+    const extra = { threads: ["carousel"], instagram: ["carousel", "story"] }[c] ?? [];
+    assert.deepEqual([d.enabled, d.kinds, d.max_per_day, d.schedule, d.hashtags], [true, ["key_levels", "pattern", "daily_recap", ...extra], 6, [], HASHTAGS[c]]);
   }
   assert.deepEqual(effectiveSettings({}), Object.fromEntries(CHANNELS.map((c) => [c, defaultSettings(c)])));
   // A stored row that no longer validates falls back to the defaults, never to a broken shape.
@@ -164,4 +166,29 @@ test("the schedule (owner 2026-11-25: \"slot bisa 24H sekitar 24x4 slot per hari
   assert.match(js, /if \(settingsChannel\) box\.appendChild\(channelCard\(settingsChannel, cfg\)\);/);
   for (const t of ["Every hour at", "Every 2 hours at :30", "Every 15 minutes", "Clear the grid", "Add a slot at another minute"]) assert.ok(js.includes(t), t);
   assert.match(js, /for \(const \[from, to\] of \[\[0, 12\], \[12, 24\]\]\)/, "two halves of the day");
+});
+
+test("the carousel and the story, their own kinds (owner 2026-12-04: \"Pisahkan saklarnya\"): on their channels only; a row saved before the split keeps what its Key-level map gave it", async () => {
+  const { KIND_CHANNELS, KINDS_ADDED, SETTINGS_ONLY_KINDS } = await import("../src/settings.mjs");
+  const { CAROUSEL_CHANNELS } = await import("../src/agent/carousel.mjs");
+  const { STORY_CHANNELS } = await import("../src/agent/story.mjs");
+  const { COMPOSE_KINDS } = await import("../src/compose.mjs");
+  const { MIX_KINDS } = await import("../src/marketing.mjs");
+  const { withFamily } = await import("../src/app.mjs");
+  assert.deepEqual([KIND_CHANNELS.carousel, KIND_CHANNELS.story], [CAROUSEL_CHANNELS, STORY_CHANNELS]);
+  // Ticked on a channel that never gets one: not kept.
+  assert.deepEqual(normalizeSettings("telegram", { kinds: ["pattern", "carousel", "story"] }).settings.kinds, ["pattern"]);
+  assert.deepEqual(normalizeSettings("instagram", { kinds: ["story"] }).settings.kinds, ["story"]);
+  // A row saved before the split (or with no time): the carousel and the story where it took the Key-level map...
+  const old = { threads: { kinds: ["key_levels", "pattern"] }, instagram: { kinds: ["pattern"] } };
+  const early = { threads: { updated_at: "2026-12-03T10:00:00.000Z" }, instagram: { updated_at: "2026-12-03T10:00:00.000Z" } };
+  assert.deepEqual([effectiveSettings(old, early).threads.kinds, effectiveSettings(old, early).instagram.kinds], [["key_levels", "pattern", "carousel"], ["pattern"]]);
+  assert.deepEqual(effectiveSettings(old, {}).threads.kinds, ["key_levels", "pattern", "carousel"]);
+  // ...and a person's save since: kept as saved.
+  const late = { threads: { updated_at: "2026-12-04T01:00:00.000Z" } };
+  assert.deepEqual(effectiveSettings(old, late).threads.kinds, ["key_levels", "pattern"]);
+  assert.ok(Date.parse(KINDS_ADDED.carousel.since) <= Date.parse("2026-12-04T00:40:00.000Z") && KINDS_ADDED.story.since === KINDS_ADDED.carousel.since);
+  // Not post kinds of the Create page or the content mix; the auto-approve families as before.
+  assert.ok(SETTINGS_ONLY_KINDS.every((k) => !COMPOSE_KINDS.includes(k) && !MIX_KINDS.includes(k)));
+  assert.deepEqual(withFamily(["key_levels"]), ["key_levels", "carousel", "story"]);
 });
