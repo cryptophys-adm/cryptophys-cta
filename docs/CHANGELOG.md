@@ -8,6 +8,10 @@
   - Under the confluence filter, an empty chart keeps its heading and structure line, then the neutral line.
   - A channel short of room drops the structure lines before any zone line.
   - Tests MS1 to MS5: the line itself; structure present; absent and D1 missing (byte for byte as before); event present; the short channel.
+- fix(key-levels): two issues on the owner's 16:00 H1 map ("Apa yang salah ?"; KEY_LEVEL_SET smc_ict since 15:30Z; drafted at 16:09 by ec1dd97, before #150).
+  - Taken liquidity is never printed. A high-side pool (EQH, PDH, PWH) marked below the price, a low-side pool (EQL, PDL, PWL) marked above it, or a band not on its side of the price when read is dropped, from the text and the card. The 16:00 map listed a previous-week high and an equal-highs pool "(below price)". The root fix is on xauusd.
+  - Under SMC/ICT, a chart with zones on one side only says so for the other: "No SMC/ICT supply area above price on H1 right now.", and the mirror for demand. The 16:00 map showed one far demand zone and said nothing about supply. Legacy maps are unchanged.
+  - Tests KLS10 (taken liquidity: each case, the card, all taken means no block) and KLS11 (one-sided either way, the guardian, legacy unchanged, kept on a short channel).
 
 ## 2026-12-04 (Key levels: SMC/ICT confluence under KEY_LEVEL_SET record)
 - feat(key-levels): when xauusd's public analysis carries `zone_set: "smc_ict_confluence"`, the key-level posts word the zones by their SMC/ICT basis, as under smc_ict (owner 2026-12-04, through the orchestrator: "cta post juga pakai filter supply/demmand yang bertemu smc/ict"). Example: "Supply (sell area) 3712.10–3715.60 (strong: H1 fair value gap)". Under that value, xauusd (record) keeps only the Key Level candidates that overlap an order block, breaker, FVG or confirmed supply/demand.

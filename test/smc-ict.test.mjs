@@ -215,3 +215,44 @@ test("KLS8 empty confluence: no level list, one neutral line; the map is still p
   assert.match(t, /H4:\nStructure: down \(BOS\)\n\nH1:/);
   assert.equal(guard(t).pass, true);
 });
+
+// The owner's 16:00 H1 map (2026-12-04, "Apa yang salah ?"): taken liquidity printed "(below price)", and one far demand
+// zone with nothing said about supply.
+test("KLS10 a taken liquidity level is never printed: a high-side pool below the price, a low-side pool above it, or a band on the wrong side", () => {
+  const taken = { ...SMC, liquidity_targets: [
+    { kind: "PWH", low: 3650.2, high: 3650.2, tf: "1W", side: "below" }, // a previous-week high below the price: taken
+    { kind: "EQH", low: 3660, high: 3662, tf: "1H", side: "below" }, // equal highs below the price: taken
+    { kind: "PDL", low: 3740, high: 3740, tf: "1D", side: "above" }, // a previous-day low above the price: taken
+    { kind: "PDH", low: 3690, high: 3690, tf: "1D", side: "above" }, // marked above, but below the price when read
+    { kind: "EQL", low: 3705, high: 3706, tf: "1H", side: "below" }, // marked below, but above the price when read
+    { kind: "PDH", low: 3731.25, high: 3731.25, tf: "1D", side: "above" }, // kept
+    { kind: "EQL", low: 3671.4, high: 3672.9, tf: "1H", side: "below" } // kept
+  ] };
+  assert.deepEqual(mapLiquidity(taken, { perSide: 2 }).map((l) => [l.kind, l.side]), [["PDH", "above"], ["EQL", "below"]]);
+  for (const channel of ["threads", "telegram", "instagram", "x"]) {
+    const t = chartMapText(taken, MAP, { channel }) ?? "";
+    assert.doesNotMatch(t, /Previous week high|Equal highs .*below|Previous day low .*above|3690\.00 \(above/, channel);
+  }
+  // the card draws only what the text kept
+  const t = chartMapText(taken, MAP, { channel: "telegram" });
+  assert.deepEqual(overlayOf(taken, { maxZones: 3, liquidity: shownLiquidity(taken, t, 2) }).liquidity.map((l) => l.kind), ["PDH", "EQL"]);
+  // all taken: no block at all
+  assert.doesNotMatch(chartMapText({ ...taken, liquidity_targets: taken.liquidity_targets.slice(0, 5) }, MAP, { channel: "telegram" }), /Liquidity to watch/);
+});
+
+test("KLS11 a chart with SMC/ICT zones on one side only says so for the other side; legacy maps are unchanged", () => {
+  const onlyDemand = { ...SMC, liquidity_targets: [], zones_by_chart: { ...SMC.zones_by_chart, H1: [SMC.zones_by_chart.H1[1]] } };
+  const t = chartMapText(onlyDemand, MAP, { channel: "telegram" });
+  assert.match(t, /H1:\nNo SMC\/ICT supply area above price on H1 right now\.\n• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 breaker block\)/);
+  const onlySupply = { ...CONF_NO_LIQ, zones_by_chart: { ...CONF.zones_by_chart, H1: [CONF.zones_by_chart.H1[0]] } };
+  assert.match(chartMapText(onlySupply, MAP, { channel: "telegram" }), /• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)\nNo SMC\/ICT demand area below price on H1 right now\./);
+  for (const channel of ["threads", "telegram", "instagram", "x"]) {
+    for (const a of [onlyDemand, onlySupply]) { const x = chartMapText(a, MAP, { channel }); assert.equal(guard(x).pass, true, `${channel}: ${JSON.stringify(guard(x).failures)}`); }
+    // legacy (no SMC/ICT): a one-sided chart is as before, no line
+    const legacy = { ...TODAY, zones_by_chart: { ...TODAY.zones_by_chart, H1: [TODAY.zones_by_chart.H1[1]] } };
+    assert.doesNotMatch(chartMapText(legacy, MAP, { channel }), /No SMC\/ICT/, channel);
+  }
+  // a channel short of room keeps the one-sided line with the zone lines (the structure goes first)
+  const withStructure = { ...onlyDemand, structure: { H1: { trend: "down", label: "LH/LL", event: { kind: "BOS", dir: "down", tier: "swing", bars_ago: 4 } } } };
+  for (const channel of ["threads", "telegram", "instagram", "x"]) assert.match(chartMapText(withStructure, MAP, { channel }), /No SMC\/ICT supply area above price on H1 right now\./, channel);
+});

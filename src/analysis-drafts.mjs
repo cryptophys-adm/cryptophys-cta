@@ -99,10 +99,21 @@ export const LIQUIDITY_NAME = Object.freeze({ EQH: "Equal highs", EQL: "Equal lo
  * Pure: the liquidity levels a map shows (smc_ict only): the nearest above the price and the nearest below, `perSide`
  * of each, above first (highest first) then below; [] without the set or without a readable level.
  */
+// A pool of highs is liquidity above the price, a pool of lows below it: one on the other side was already taken
+// (owner 2026-12-04, "Apa yang salah ?", on the 16:00 H1 map: a previous-week high and an equal-highs pool printed
+// "(below price)"). Such a level is never printed, nor one whose band is not on its side of the price when read.
+const HIGH_SIDE = new Set(["EQH", "PDH", "PWH"]), LOW_SIDE = new Set(["EQL", "PDL", "PWL"]);
+const untaken = (l, price) => {
+  if ((HIGH_SIDE.has(l.kind) && l.side !== "above") || (LOW_SIDE.has(l.kind) && l.side !== "below")) return false;
+  if (!Number.isFinite(price)) return true;
+  return l.side === "above" ? Number(l.low) > price : Number(l.high) < price;
+};
 export function mapLiquidity(analysis, { perSide = 1 } = {}) {
   if (!smcIct(analysis)) return [];
+  const price = analysis.price == null ? NaN : Number(analysis.price);
   const list = (Array.isArray(analysis.liquidity_targets) ? analysis.liquidity_targets : [])
-    .filter((l) => LIQUIDITY_NAME[l?.kind] && (l.side === "above" || l.side === "below") && Number.isFinite(Number(l.low)) && Number.isFinite(Number(l.high)) && Number(l.low) > 0 && Number(l.high) >= Number(l.low));
+    .filter((l) => LIQUIDITY_NAME[l?.kind] && (l.side === "above" || l.side === "below") && Number.isFinite(Number(l.low)) && Number.isFinite(Number(l.high)) && Number(l.low) > 0 && Number(l.high) >= Number(l.low))
+    .filter((l) => untaken(l, price));
   const above = list.filter((l) => l.side === "above").sort((a, b) => a.low - b.low).slice(0, perSide).sort((a, b) => b.high - a.high);
   const below = list.filter((l) => l.side === "below").sort((a, b) => b.high - a.high).slice(0, perSide);
   return [...above, ...below];
@@ -234,7 +245,12 @@ export function chartMapText(analysis, { charts, closed }, { channel = "threads"
       if (conf && st) body.push("", `${chart}:`, st);
       continue;
     }
-    const zones = [...supply.map((z) => line(z, "Supply (sell area)")), ...demand.map((z) => line(z, "Demand (buy area)"))];
+    // SMC/ICT: a chart with zones on one side only says so for the other (owner 2026-12-04 on the 16:00 H1 map, which
+    // showed one far demand zone and nothing about supply).
+    const smc = smcIct(analysis);
+    const zones = [
+      ...(supply.length ? supply.map((z) => line(z, "Supply (sell area)")) : smc ? [`No SMC/ICT supply area above price on ${chart} right now.`] : []),
+      ...(demand.length ? demand.map((z) => line(z, "Demand (buy area)")) : smc ? [`No SMC/ICT demand area below price on ${chart} right now.`] : [])];
     kept.push(...zones);
     body.push("", `${chart}:`, ...(st ? [st] : []), ...zones);
   }
