@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fresh, freshValue } from "./fresh.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, reelWords, desk, reelCheck, REEL_CHECK_KEY } from "../src/app.mjs";
+import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, reelWords, desk, reelCheck, REEL_CHECK_KEY, voiceFor } from "../src/app.mjs";
 import { PATTERN_SEEN_KEY } from "../src/analysis-drafts.mjs";
 import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
@@ -1797,6 +1797,7 @@ test("E2b fix (orchestrator, #131): the reel's words pass the guardian with the 
   assert.equal(recheck({ ...stored, reel_words: { title: "Risk-free map, 1 December 2026", lines: ok.lines } }, { delayHours: 0, now: at }).pass, false, "a stored reel word that fails, fails the draft");
 });
 
+const BRANDS_OF = (await import("../src/brands.mjs")).brandOf((await import("../src/brands.mjs")).DEFAULT_BRAND);
 test("E4 end to end: no Instagram reel before the studio's check; the check (approver) never publishes and its MP4 is public only while it runs; then a daily reel as MP4, approved by a person; a render without MP4 turns the reels off", async () => {
   resetKeyCacheForTests();
   const CLOSE = "2026-12-01T22:00:00.000Z";
@@ -1825,6 +1826,20 @@ test("E4 end to end: no Instagram reel before the studio's check; the check (app
   };
   const check = await reelCheck(e, { launch: () => ({}), now: at + 30_000, actor: "owner", fetcher, render: async () => ({ bytes: mp4, mime: "video/mp4", layout: { ok: true, boxes: ["ftyp"], fragmented: true, moov_first: true } }) });
   assert.deepEqual([check.ok, check.status, check.mime], [true, "FINISHED", "video/mp4"]);
+  assert.deepEqual([check.voice, check.voice_reason], [false, "no AI binding"], "a check without the voice keeps the reels silent");
+  // With Workers AI: the check speaks the map's own words (no model call) and records a voiced MP4.
+  const { readFileSync } = await import("node:fs");
+  const VOICE = new Uint8Array(readFileSync(new URL("./fixtures/voice.aac", import.meta.url)));
+  const said = [];
+  const voiced = await reelCheck({ ...e, AI: { run: async (m, i) => { said.push(i.text); return VOICE; } } }, { launch: () => ({}), now: at + 40_000, actor: "owner", fetcher,
+    render: async (dr, br, o) => ({ bytes: mp4, mime: "video/mp4", voiced: Boolean(o.voice?.adts), layout: { ok: true, boxes: ["ftyp", "moov", "mdat"], fragmented: false, moov_first: true } }) });
+  assert.deepEqual([voiced.ok, voiced.voice], [true, true]);
+  assert.ok(said.length >= 3 && said.at(-1) === BRANDS_OF.card_disclaimer);
+  const failing = await reelCheck({ ...e, AI: { run: async () => new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]) } }, { launch: () => ({}), now: at + 50_000, actor: "owner", fetcher,
+    render: async (dr, br, o) => ({ bytes: mp4, mime: "video/mp4", voiced: Boolean(o.voice), layout: { ok: true } }) });
+  assert.deepEqual([failing.ok, failing.voice], [true, false]);
+  assert.match(failing.voice_reason, /not ADTS AAC/);
+  seen.splice(1);
   assert.deepEqual(seen, [200], "Instagram can fetch the MP4 while the check runs");
   const checkDraft = listDrafts(d.sql, { limit: 50 }).find((x) => x.id.startsWith("reelcheck:"));
   assert.equal(checkDraft.status, "checked");
@@ -1859,6 +1874,16 @@ test("E4 end to end: no Instagram reel before the studio's check; the check (app
   const CLOSE4 = "2026-12-04T22:00:00.000Z";
   const e4 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-04T22:09:00.000Z", closed: { D1: CLOSE4, H4: CLOSE4, H1: CLOSE4 } }) } };
   assert.ok(!(await draftAnalysis(e4, { now: Date.parse("2026-12-04T22:09:30Z") })).drafts.some((x) => x.id.startsWith("reel:")), "no reel draft once the renderer gives no MP4");
+  // The hard cap (owner 2026-12-04: "kita batasi dulu 1 video per hari"): with the check passed again, a reel drafted
+  // within REEL_GAP_HOURS holds back the next close's reel; past it, the next close has its reel.
+  saveStudioSetting(d.sql, { key: REEL_CHECK_KEY, value: { ok: true }, actor: "owner" });
+  const CLOSE5 = "2026-12-05T22:00:00.000Z", at5 = Date.parse("2026-12-05T22:09:30Z");
+  addDrafts(d.sql, [{ id: "reel:D1:manual:instagram", kind: "reel", channel: "instagram", text: "x", decision_times: [], status: "needs_video" }], { now: at5 - 3 * 3_600_000 });
+  const e5 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-05T22:09:00.000Z", closed: { D1: CLOSE5, H4: CLOSE5, H1: CLOSE5 } }) } };
+  assert.ok(!(await draftAnalysis(e5, { now: at5 })).drafts.some((x) => x.id.startsWith("reel:")), "one reel a day at most");
+  const CLOSE6 = "2026-12-06T22:00:00.000Z", at6 = Date.parse("2026-12-06T22:09:30Z");
+  const e6 = { ...e, PROJECTION: { ...e.PROJECTION, analysis: async () => ({ ...reading, at: "2026-12-06T22:09:00.000Z", closed: { D1: CLOSE6, H4: CLOSE6, H1: CLOSE6 } }) } };
+  assert.deepEqual((await draftAnalysis(e6, { now: at6 })).drafts.filter((x) => x.id.startsWith("reel:")).map((x) => x.id), ["reel:D1:20261206T220000Z:instagram"]);
 });
 
 test("cta-write logs why it did not run (cta_write_status, the reason only): off, or the model skipped it", async () => {
@@ -1929,4 +1954,74 @@ test("the carousel and the story are their own kinds (owner 2026-12-04: \"Pisahk
     ["carousel:D1:20261203T220000Z:instagram", "carousel:D1:20261203T220000Z:threads", "story:D1:20261203T220000Z:instagram"]);
   assert.ok(!r.drafts.some((x) => /^levels:/.test(x.id)), "no key-level map post");
   assert.ok(r.dropped.some((x) => /^levels:D1/.test(x.id) && x.reason === "kind_off"), "the maps dropped as kind_off");
+});
+
+test("the voiced reel (owner 2026-12-04: \"dengan suara (english)\", \"tanpa musik\"): Claude's narration behind its guards and the guardian, spoken by Workers AI; the reel check records the voice; any failure leaves the reel silent", async () => {
+  const { BRANDS } = await import("../src/brands.mjs");
+  const { readFileSync } = await import("node:fs");
+  const { videoScript } = await import("../src/video.mjs");
+  const VOICE = new Uint8Array(readFileSync(new URL("./fixtures/voice.aac", import.meta.url)));
+  const brand = BRANDS.cryptophys ?? Object.values(BRANDS)[0];
+  const at = Date.parse("2026-12-01T22:09:00Z");
+  const kernel = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "paid_capped", paid_cap_usd: 10 }, global: { paid_off: false } } } : { outcome: "succeeded", result: {} }) };
+  const spoken = [];
+  const AI = { run: async (model, input) => { spoken.push(input.text); return VOICE; } };
+  const { env: e, d } = env({ ANTHROPIC_API_KEY: "sk-test", AGENTS: kernel, PUBLIC_DELAY_HOURS: "0" });
+  const ea = { ...e, AI };
+  saveStudioSetting(d.sql, { key: "agent_model_anthropic", value: { model: "test-model", models: { "test-model": { in: 4, out: 20, cache_write: 5, cache_read: 0.2 } } }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true, kinds: ["key_levels"] }, actor: "owner" }, { now: at });
+  const text = "Education · XAUUSD key-level map · Tuesday, 1 December 2026\nPrice when read: 4118.40\n\nSupply zones (sell area):\n• 4124.00–4125.00 (1H)\n\nDemand zones (buy area):\n• 4101.00–4104.50 (1H)\n\nChart by TradingView.\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
+  const draft = { id: "reel:D1:test:instagram", kind: "reel", channel: "instagram", text, decision_times: "[]", status: "needs_video" };
+  const claude = (over = {}) => async (u, init) => {
+    const lines = JSON.parse(JSON.parse(init.body).messages[1]?.content ?? JSON.parse(init.body).messages[0].content).lines;
+    const answer = { title: "Gold's levels today", hook: "Why does gold keep pausing at the same prices?", lesson: "A zone is a price area where buyers or sellers stepped in before, so traders watch how price behaves there.", lines, takeaway: "Mark these zones on your own chart and study how price reacts.", ...over };
+    return Response.json({ id: "m", type: "message", role: "assistant", model: "test-model", content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 } });
+  };
+  // Not before a reel check that carried the voice, and not without the binding.
+  assert.match((await voiceFor(ea, draft, brand, { now: at, fetcher: claude() })).why, /reel check/);
+  saveStudioSetting(d.sql, { key: REEL_CHECK_KEY, value: { ok: true, voice: true }, actor: "owner" });
+  assert.equal((await voiceFor(e, draft, brand, { now: at, fetcher: claude() })).why, "no AI binding");
+  // A beat that fails its guard, or the guardian: silent, and nothing spoken.
+  assert.match((await voiceFor(ea, draft, brand, { now: at, fetcher: claude({ takeaway: "You should buy here." }) })).why, /narration: takeaway/);
+  assert.equal((await voiceFor(ea, draft, brand, { now: at, fetcher: claude({ hook: "A risk-free way to read gold." }) })).why, "guardian");
+  assert.equal(spoken.length, 0);
+  // Every beat holds: spoken beat by beat, the outro the brand's disclaimer word for word.
+  const v = await voiceFor(ea, draft, brand, { now: at, fetcher: claude() });
+  assert.equal(v.title, "Gold's levels today");
+  const lines = videoScript(draft, brand, { disclaimers: [] }).lines;
+  assert.deepEqual(v.beats.map((b) => b.role), ["hook", "lesson", ...lines.map(() => "line"), "takeaway", "outro"]);
+  assert.equal(spoken.at(-1), brand.card_disclaimer);
+  assert.ok(v.adts.length === v.beats.length * VOICE.length && v.seconds > 0);
+  // renderImages: the voiced render when the voice is there; the silent one (as before) when it is not or it fails.
+  const mp4 = new Uint8Array(40_000); mp4.set([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70], 0);
+  const at2 = Date.parse("2026-12-02T22:09:30Z");
+  const store = (id) => addDrafts(d.sql, [{ ...draft, id, decision_times: [] }], { now: at2 });
+  store("reel:D1:a:instagram"); store("reel:D1:b:instagram");
+  const calls = [];
+  const logs = [], log = console.log;
+  console.log = (...a) => logs.push(a.join(" "));
+  try {
+    let n = 0;
+    await renderImages(ea, { launch: () => ({}), now: at2 + 60_000, limit: 10,
+      voiceOf: async () => (n++ === 0 ? { title: "T", beats: [{ role: "hook", text: "Hello there." }], seconds: 1, adts: VOICE } : { why: "model: rate" }),
+      renderMovie: async (dr, br, o) => { calls.push([dr.id, o.voice ? "voiced" : "silent", o.format]); return { bytes: mp4, mime: "video/mp4", voiced: Boolean(o.voice), seconds: 1.8 }; } });
+  } finally { console.log = log; }
+  assert.deepEqual(calls, [["reel:D1:a:instagram", "voiced", "mp4"], ["reel:D1:b:instagram", "silent", "mp4"]]);
+  assert.deepEqual(getDraft(d.sql, "reel:D1:a:instagram").reel_words, { title: "T", lines: ["Hello there."] }, "the spoken words are stored and rechecked as public words");
+  const status = logs.filter((l) => l.startsWith("cta_voice_status")).map((l) => JSON.parse(l.slice(l.indexOf("{"))));
+  assert.deepEqual(status.map((x) => x.status), ["voiced", "silent"]);
+  assert.equal(status[1].why, "model: rate");
+  // A voice that throws (Workers AI down, a bad answer) never fails the render: the silent reel, with why.
+  store("reel:D1:c:instagram");
+  const logs2 = [];
+  console.log = (...a) => logs2.push(a.join(" "));
+  let out;
+  try {
+    out = await renderImages(ea, { launch: () => ({}), now: at2 + 90_000, limit: 10, voiceOf: async () => { throw new Error("AI 503"); },
+      renderMovie: async (dr, br, o) => ({ bytes: mp4, mime: "video/mp4", voiced: Boolean(o.voice) }) });
+  } finally { console.log = log; }
+  assert.deepEqual(out.rendered.map((x) => [x.id, x.status !== "render_failed"]), [["reel:D1:c:instagram", true]]);
+  const s2 = logs2.filter((l) => l.startsWith("cta_voice_status")).map((l) => JSON.parse(l.slice(l.indexOf("{"))));
+  assert.deepEqual([s2[0].status, s2[0].why], ["silent", "error: AI 503"]);
 });

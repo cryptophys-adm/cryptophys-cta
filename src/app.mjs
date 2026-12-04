@@ -32,6 +32,8 @@ import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
 import { PROFILE_CHANNELS, profileKey, profileOf, scoreProfile, profileDue } from "./agent/profile.mjs";
 import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft, carouselText } from "./agent/carousel.mjs";
 import { STORY_KIND, STORY_CHANNELS, storyDraft, storyText } from "./agent/story.mjs";
+import { narrationPrompt, checkNarration, narrationText, NARRATE_SCHEMA, NARRATE_EFFORT } from "./agent/narrate.mjs";
+import { speakBeats } from "./agent/voice.mjs";
 import { slidesPrompt, rewordSlides, reelPrompt, rewordReel, SLIDES_SCHEMA, REEL_SCHEMA, SLIDES_EFFORT, REEL_EFFORT } from "./agent/reword.mjs";
 import { TRENDS_CHANNELS, TREND_QUERIES, trendsKey, keywordSearchMode, searchThreads, trendsOf } from "./agent/trends.mjs";
 import { COMMENT_CHANNELS, COMMENTS_KEY, COMMENT_CAPS, COMMENT_HOURS_WIB, commentMode, runComments } from "./agent/comment.mjs";
@@ -518,10 +520,13 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
     }).filter(Boolean);
   // E4: the daily close's map on Instagram also goes out as a reel (an MP4 recorded from its card), once per close,
   // approved by a person; only once the studio's reel check found Instagram takes the MP4 (agent_reel_check ok).
-  const reelOk = (await d.studioSetting(REEL_CHECK_KEY))?.value?.ok === true;
+  // A hard cap of one reel a day (owner 2026-12-04: "kita batasi dulu 1 video per hari"): none while a reel was drafted
+  // in the last REEL_GAP_HOURS, whatever its close.
+  const reelOk = (await d.studioSetting(REEL_CHECK_KEY))?.value?.ok === true
+    && !(await d.draftsSince("reel:", new Date(now - REEL_GAP_HOURS * 3_600_000).toISOString())).length;
   const knownReels = reelOk ? new Set(await d.idsWithPrefix("reel:")) : new Set();
   const reels = !reelOk ? [] : maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && m.channel === "instagram" && analysis?.closed?.D1)
-    .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id));
+    .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id)).slice(0, 1);
   stories.push(...reels);
   // cta-repurpose (src/agent/repurpose.mjs; owner 2026-12-02: "Weekly review series", "Auto-approve both"): Tuesday,
   // Wednesday and Friday at 12:00 WIB, one part of last week's review on REVIEW_CHANNELS (Threads), from our own record.
@@ -818,7 +823,7 @@ const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) 
  * draft then waits for its approval (a person's, or a channel's auto-approve rule). A card that fails (the chart did not load, the text does not fit) leaves its
  * draft waiting, with the reason in its history. `launch` opens a browser (Browser Run over BROWSER).
  */
-export async function renderImages(env, { now = Date.now(), launch, limit = 3, retry = false, render = renderCard, renderMovie = renderVideo, renderSlides = renderCarousel } = {}) {
+export async function renderImages(env, { now = Date.now(), launch, limit = 3, retry = false, render = renderCard, renderMovie = renderVideo, renderSlides = renderCarousel, voiceOf = voiceFor } = {}) {
   if (typeof launch !== "function") return { status: "no_browser" };
   const d = desk(env);
   const waiting = await d.needingImage(limit, retry);
@@ -840,11 +845,21 @@ export async function renderImages(env, { now = Date.now(), launch, limit = 3, r
       // A video channel (YouTube, TikTok): the card, then the 9:16 video made from it; otherwise the card. E2b: Claude
       // writes the reel's hook and lines first while cta-write is on for the kind (src/agent/reword.mjs); the template's
       // words otherwise, or wherever a guard or the plan refuses them.
-      const words = draft.status === "needs_video" ? await reelWords(env, draft, brand, { now, disclaimers }).catch(() => null) : null;
-      // E4: an Instagram reel is an MP4; when the browser cannot record one, the reel drafts stop (agent_reel_check off).
+      // The voiced reel (owner 2026-12-04: "faceless, dan dengan suara (english) bersifat education"; "tanpa musik"):
+      // Claude's spoken lesson and Workers AI's voice, once the reel check found Instagram takes a voiced MP4; on any
+      // failure the reel goes out silent, as before, and cta_voice_status says why.
       const format = draft.kind === "reel" ? "mp4" : "webm";
-      let video = null;
-      if (draft.status === "needs_video") {
+      let video = null, words = null;
+      if (draft.kind === "reel" && draft.status === "needs_video") {
+        const voice = await voiceOf(env, draft, brand, { now, disclaimers }).catch((e) => ({ why: `error: ${String(e?.message ?? e).slice(0, 160)}` }));
+        if (voice?.adts) {
+          try { video = await renderMovie(draft, brand, { launch, disclaimers, format, voice }); words = { title: voice.title, lines: voice.beats.map((b) => b.text) }; }
+          catch (e) { voice.why = `render: ${String(e?.message ?? e).slice(0, 160)}`; }
+        }
+        console.log("cta_voice_status", JSON.stringify({ id: draft.id, status: video ? "voiced" : "silent", ...(video ? { seconds: video.seconds, bytes: video.bytes.length } : { why: voice?.why ?? "unknown" }) }));
+      }
+      if (!video && draft.status === "needs_video") words = await reelWords(env, draft, brand, { now, disclaimers }).catch(() => null);
+      if (!video && draft.status === "needs_video") {
         try { video = await renderMovie(draft, brand, { launch, disclaimers, format, ...(words ? { words } : {}) }); }
         catch (e) {
           if (format === "mp4" && /not mp4|no codec/.test(String(e?.message ?? ""))) await d.saveStudioSetting({ key: REEL_CHECK_KEY, value: { ok: false, reason: `the renderer gave no mp4: ${String(e.message).slice(0, 120)}`, at: new Date(now).toISOString(), by: "content-engine" }, actor: "content-engine" }, now).catch(() => null);
@@ -1653,15 +1668,45 @@ export async function reelWords(env, draft, brand, { now = Date.now(), disclaime
   return r.written.length && !reverted ? { title: r.title, lines: r.lines } : null;
 }
 
+/** The reel check's word that Instagram took a voiced MP4: the daily reels are voiced only then. */
+export const voiceReady = (check) => check?.ok === true && check?.voice === true;
+/**
+ * The voiced reel's narration and voice: Claude's beats (src/agent/narrate.mjs, every beat behind its guard, then the
+ * guardian on every spoken word), each spoken by Workers AI (src/agent/voice.mjs). Returns { title, beats, seconds,
+ * adts } or { why } (the reason it is silent). Only while the reel check found the voice works and cta-write is on for
+ * key-level maps (the model-written switch).
+ */
+export async function voiceFor(env, draft, brand, { now = Date.now(), disclaimers = [], fetcher } = {}) {
+  const d = desk(env);
+  if (!env?.AI) return { why: "no AI binding" };
+  if (!voiceReady((await d.studioSetting(REEL_CHECK_KEY))?.value)) return { why: "the reel check has not passed with the voice" };
+  const ws = await d.studioSetting("agent_write");
+  const mode = writeMode(env, ws?.value ?? null, (await d.studioSetting("agent_replies"))?.value ?? null, ws?.updated_at ?? null);
+  if (mode.mode !== "on" || !mode.kinds.includes("key_levels")) return { why: "cta-write is off for key-level maps" };
+  const script = videoScript(draft, brand, { disclaimers });
+  if (!script.lines.length) return { why: "no lines" };
+  const m = await askModel(env, modelStore(env, now), { purpose: `narration:${draft.channel}`, messages: narrationPrompt(script), maxTokens: 3000, effort: NARRATE_EFFORT, schema: NARRATE_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
+  if (!m.ok) return { why: `model: ${m.skipped ?? m.error ?? "no answer"}` };
+  const n = checkNarration(script, m.json, { outro: brand.card_disclaimer });
+  if (!n.ok) { console.log("cta_narration_kept", JSON.stringify({ id: draft.id, fails: n.fails })); return { why: `narration: ${Object.keys(n.fails).join(",")}` }; }
+  // Every spoken word is public: the guardian on the caption with all of it, as on a reel's on-screen words (#131).
+  if (!recheck({ ...draft, reel_words: { title: n.title, lines: n.beats.map((b) => b.text) } }, { delayHours: delayOf(env), now }).pass) return { why: "guardian" };
+  const v = await speakBeats(env.AI, n.beats);
+  return { title: n.title, beats: v.beats, seconds: v.seconds, adts: v.adts, text: narrationText(n) };
+}
+
 const compactIsoReel = (iso) => new Date(Date.parse(iso)).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 /** E4: the reel of one daily close: "reel:D1:20261202T000000Z:instagram". */
 export const reelId = (closed, channel) => `reel:D1:${compactIsoReel(closed)}:${channel}`;
+/** At most one reel draft in this many hours: one a day (owner 2026-12-04). */
+export const REEL_GAP_HOURS = 20;
 /** E4: the reel check's result, which turns the daily Instagram reel drafts on (ok) or keeps them off. */
 export const REEL_CHECK_KEY = "agent_reel_check";
 /**
  * E4, the studio's reel check: render one MP4 from the latest Instagram key-level map, store it for Instagram to fetch
  * while the check runs, build one REELS container and wait for FINISHED or ERROR (publishInstagramReel checkOnly), then
- * close the check. Never publishes. Saves { ok, status, mime, layout, reason, at, by } as agent_reel_check.
+ * close the check. Never publishes. Saves { ok, status, mime, layout, reason, voice, voice_reason, at, by } as
+ * agent_reel_check; `voice` true when the checked MP4 carried the voice (voiceReady: the daily reels are voiced only then).
  */
 export async function reelCheck(env, { launch, now = Date.now(), actor = "studio", fetcher, render = renderVideo } = {}) {
   const d = desk(env);
@@ -1670,18 +1715,32 @@ export async function reelCheck(env, { launch, now = Date.now(), actor = "studio
   if (!source) return save({ ok: false, reason: "no Instagram key-level map to record yet" });
   const account = await accountFor(env, "instagram", { now, ...(fetcher ? { fetcher } : {}) });
   if (!account?.user_id || !account?.access_token) return save({ ok: false, reason: "Instagram is not connected" });
-  let video;
-  try { video = await render({ ...source, kind: "reel" }, brandOf(DEFAULT_BRAND), { launch, disclaimers: [DISCLAIMER, ANALYSIS_DISCLAIMER], format: "mp4" }); }
-  catch (e) { return save({ ok: false, reason: `render: ${String(e?.message ?? e).slice(0, 160)}` }); }
+  // The voiced reel (owner 2026-12-04): the check records a voiced MP4 when it can, spoken from the map's own words (no
+  // model call; never published), so Instagram's answer covers the AAC voice too; else the silent one, with why.
+  const brand = brandOf(DEFAULT_BRAND), disclaimers = [DISCLAIMER, ANALYSIS_DISCLAIMER], draft = { ...source, kind: "reel" };
+  let video = null, voiceWhy = null;
+  if (env?.AI) {
+    try {
+      const script = videoScript(draft, brand, { disclaimers });
+      const beats = [{ role: "hook", text: script.title }, ...script.lines.map((text, i) => ({ role: "line", text, line: i })), { role: "outro", text: brand.card_disclaimer }].filter((b) => b.text);
+      const v = await speakBeats(env.AI, beats);
+      video = await render(draft, brand, { launch, disclaimers, format: "mp4", voice: { title: script.title, ...v } });
+    } catch (e) { voiceWhy = String(e?.message ?? e).slice(0, 200); }
+  } else voiceWhy = "no AI binding";
+  if (!video) {
+    try { video = await render(draft, brand, { launch, disclaimers, format: "mp4" }); }
+    catch (e) { return save({ ok: false, reason: `render: ${String(e?.message ?? e).slice(0, 160)}`, voice: false, voice_reason: voiceWhy }); }
+  }
+  const voice = video.voiced === true ? { voice: true } : { voice: false, voice_reason: voiceWhy };
   const id = `reelcheck:${now}`, mediaId = randomHex(16);
   const videoUrl = `${originOf(env)}/media/${mediaId}.mp4`;
   const put = await d.putReelCheck({ id, text: source.text, mediaId, data: toBase64(video.bytes), bytes: video.bytes.length }, now);
   if (!put?.ok) return save({ ok: false, reason: put?.error ?? "could not store the check" });
   try {
     const r = await publishInstagramReel({ account, caption: source.text, videoUrl, checkOnly: true, ...(fetcher ? { fetcher } : {}) });
-    return save({ ok: r.status === "FINISHED", status: r.status, container_id: r.container_id, mime: video.mime, layout: video.layout ?? null, bytes: video.bytes.length });
+    return save({ ok: r.status === "FINISHED", status: r.status, container_id: r.container_id, mime: video.mime, layout: video.layout ?? null, bytes: video.bytes.length, ...voice });
   } catch (e) {
-    return save({ ok: false, status: "ERROR", step: e?.step ?? null, reason: String(e?.message ?? e).slice(0, 200), mime: video.mime, layout: video.layout ?? null, bytes: video.bytes.length });
+    return save({ ok: false, status: "ERROR", step: e?.step ?? null, reason: String(e?.message ?? e).slice(0, 200), mime: video.mime, layout: video.layout ?? null, bytes: video.bytes.length, ...voice });
   } finally {
     await d.endReelCheck({ id }, now).catch(() => false);
   }

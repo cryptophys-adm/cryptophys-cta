@@ -1416,6 +1416,8 @@
   function renderReelCheck(box, c, canEdit) {
     const line = make("div", c?.ok ? "meta" : "meta warn", c ? `Instagram reel check: ${c.ok ? "Instagram took the MP4" : "not passed"}${c.status ? ` (${c.status})` : ""}${c.reason ? `: ${c.reason}` : ""} · ${when(c.at)}` : "Instagram reels: not checked yet; until the check passes there is no reel draft.");
     box.appendChild(line);
+    // The voiced reel (owner 2026-12-04: "dengan suara (english)"): the daily reels are voiced once a passed check carried the voice.
+    if (c) box.appendChild(make("div", c.ok && c.voice ? "meta" : "meta warn", c.ok && c.voice ? "Voice: on (the daily reel is voiced, English, no music)" : `Voice: off, the daily reel stays silent${c.voice_reason ? `: ${c.voice_reason}` : c.voice === undefined ? ": run the check again to test the voice" : ""}`));
     if (!canEdit) return;
     const b = make("button", "btn outline sm", "Run the Instagram reel check (never publishes)"); b.type = "button";
     b.addEventListener("click", async () => { b.disabled = true; try { await call("/api/studio/agent/reel-check", "POST", {}); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });
