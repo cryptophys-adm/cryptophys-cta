@@ -429,7 +429,8 @@
     // Auto-approve (owner 2026-11-25): the kinds this channel approves by itself, as soon as a draft is ready and checked.
     const af = field("Auto-approve", "A draft of a kind ticked here is approved by itself as soon as it is ready and checked (its card made, the model's wording done), on a channel that publishes, and goes out at once or at the next slot. An edited draft waits for you. The guardian runs again. Never a custom post.");
     const autos = make("div", "checks");
-    for (const k of cfg.auto_kinds ?? []) {
+    // The carousel, story and reel only where they are made (kind_channels).
+    for (const k of (cfg.auto_kinds ?? []).filter((x) => !cfg.kind_channels?.[x] || cfg.kind_channels[x].includes(c))) {
       const l = make("label");
       const i = make("input"); i.type = "checkbox"; i.checked = (s.auto_approve ?? []).includes(k); i.disabled = !edit;
       i.addEventListener("change", () => { s.auto_approve = (cfg.auto_kinds ?? []).filter((x) => (x === k ? i.checked : (s.auto_approve ?? []).includes(x))); });
