@@ -1,0 +1,51 @@
+Live price at render: 3764.03 (levels synthetic, placed around it). Guardian: telegram true, threads true, x true
+===== telegram (1111 chars; card 233285 bytes JPEG)
+Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
+Price when read: P1
+
+H1:
+Structure: down · last BOS down (swing, 6 bars ago)
+Area to watch: premium (supply)
+• P2–P3 (strong: H1 Order Block · EQH, swing high, Camarilla H4)
+  Confirmation: price reaches the zone and is rejected (a long upper wick or an H1 close back below P2), then a 15m CHoCH down.
+  Invalidation: an H1 close above P3. The zone stops acting as supply and may act as demand on a retest.
+Area to watch: discount (demand)
+• P4–P5 (medium, equilibrium: H1 Demand Breaker · EQL, swing low)
+  Confirmation: price reaches the zone and is rejected (a long lower wick or an H1 close back above P5), then a 15m CHoCH up.
+  Invalidation: an H1 close below P4. The zone stops acting as demand and may act as supply on a retest.
+
+Liquidity to watch (levels, not trade objectives):
+• Previous day high P6 (above price)
+• Equal lows P7–P8 (below price)
+
+Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
+#XAUUSD #gold
+
+
+===== threads (469 chars; card 215385 bytes JPEG)
+Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
+Price when read: P1
+
+H1:
+Area to watch: premium (supply)
+• P2–P3 (strong: H1 Order Block)
+Area to watch: discount (demand)
+• P4–P5 (medium, equilibrium: H1 Demand Breaker)
+
+Liquidity to watch (levels, not trade objectives):
+• Previous day high P6 (above price)
+
+Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
+
+
+===== x (266 chars; card 201551 bytes JPEG)
+Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
+Price when read: P1
+
+H1:
+• P2–P3 (strong: H1 Order Block)
+• P4–P5 (medium, equilibrium: H1 Demand Breaker)
+
+Education only. Not financial advice.
+#XAUUSD #gold
+

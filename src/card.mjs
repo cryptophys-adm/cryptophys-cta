@@ -77,7 +77,9 @@ export function cardHtml(draft, brand, { disclaimers = [], footerDisclaimer } = 
   const size = chars > 520 ? 25 : chars > 380 ? 28 : chars > 240 ? 31 : 34;
   const chartHeight = chartHeightFor(body.length);
   const cfg = JSON.stringify(widgetConfig({ symbol: brand.chart_symbol, chart, height: chartHeight }));
-  const bodyHtml = body.map((l) => (l.trim() ? `<p>${esc(l)}</p>` : `<p class="gap"></p>`)).join("");
+  // a structure map's "  Confirmation:" and "  Invalidation:" lines, indented under their zone; the panel hides them only
+  // when its text cannot fit otherwise (the chart still draws each invalidation edge)
+  const bodyHtml = body.map((l) => (!l.trim() ? `<p class="gap"></p>` : /^\s+(Confirmation|Invalidation): /.test(l) ? `<p class="sc">${esc(l.trim())}</p>` : `<p>${esc(l)}</p>`)).join("");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=${CARD_WIDTH}">
 <title>${esc(title)}</title>
@@ -93,6 +95,7 @@ header{display:flex;align-items:center;justify-content:space-between;height:110p
 .panel{flex:1;padding:30px 48px 0;overflow:hidden}
 .panel h1{font-size:${size + 6}px;line-height:1.25;font-weight:700;margin-bottom:14px;color:#fff}
 .panel p{font-size:${size}px;line-height:1.38;color:#cfd5df}.panel p.gap{height:${Math.round(size * 0.55)}px}
+.panel p.sc{padding-left:1.1em;color:#a9b1bf}
 footer{height:110px;padding:14px 48px;border-top:1px solid #1d2533;font-size:20px;line-height:1.4;color:#8b93a3}
 footer b{color:#d4af37;font-weight:600}
 </style></head>
@@ -110,6 +113,11 @@ footer b{color:#d4af37;font-weight:600}
   var panel = document.querySelector(".panel"), size = ${size};
   function apply(s) { panel.style.setProperty("--s", s + "px"); panel.querySelectorAll("p").forEach(function (p) { p.style.fontSize = s + "px"; if (p.className === "gap") p.style.height = Math.round(s * 0.55) + "px"; }); panel.querySelector("h1").style.fontSize = (s + 6) + "px"; }
   while (size > 18 && panel.scrollHeight > panel.clientHeight) { size -= 1; apply(size); }
+  if (panel.scrollHeight > panel.clientHeight && panel.querySelector("p.sc")) {
+    panel.querySelectorAll("p.sc").forEach(function (p) { p.style.display = "none"; });
+    size = ${size}; apply(size);
+    while (size > 18 && panel.scrollHeight > panel.clientHeight) { size -= 1; apply(size); }
+  }
   document.body.setAttribute("data-fit", panel.scrollHeight > panel.clientHeight ? "overflow" : "ok");
 })();
 </script></body></html>`;
@@ -131,6 +139,8 @@ export function overlayPrices(overlay) {
   if (p) out.push(p.upper, p.lower, p.projection, ...(p.lines ? [p.lines.upper?.[0], p.lines.lower?.[0]] : []));
   const h = overlay?.harmonic;
   if (h) out.push(...HARMONIC_POINTS.map((k) => h.points?.[k]?.price), h.prz?.low, h.prz?.high, h.invalidation, h.t1, h.t2);
+  // a structure map: the equilibrium and the event's level (the range's own ends are not drawn, so not on the scale)
+  if (overlay?.structure) out.push(overlay.range?.eq, overlay.event?.level);
   if (overlay?.price != null) out.push(overlay.price);
   return out.filter((x) => Number.isFinite(x));
 }
@@ -139,6 +149,8 @@ export function overlayTimes(overlay) {
   // A harmonic point's time is its candle's close, which measureInChart anchors on as it does a pattern line's.
   const h = overlay?.harmonic;
   if (h) return HARMONIC_POINTS.map((k) => (Number.isFinite(Date.parse(h.points?.[k]?.time ?? "")) ? h.points[k].time : null));
+  // a structure map: the bar of its latest BOS or CHoCH
+  if (overlay?.structure) return Number.isFinite(Date.parse(overlay.event?.time ?? "")) ? [overlay.event.time] : [];
   const l = overlay?.pattern?.lines;
   return l && Number.isFinite(Date.parse(l.from)) && Number.isFinite(Date.parse(l.to)) ? [l.from, l.to] : [];
 }
@@ -272,6 +284,7 @@ export function harmonicLabels(h) {
 export function overlayLabels(overlay) {
   const out = [];
   if (overlay?.harmonic) return harmonicLabels(overlay.harmonic);
+  if (overlay?.structure) return structureLabels(overlay);
   for (const z of overlay?.zones ?? []) out.push(zoneLabel(z));
   for (const l of overlay?.liquidity ?? []) out.push(liquidityLabel(l));
   const p = overlay?.pattern;
@@ -289,6 +302,7 @@ export function overlayLabels(overlay) {
  */
 export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
   if (overlay?.harmonic) return harmonicSvg(overlay, geo, { frame });
+  if (overlay?.structure) return structureSvg(overlay, geo, { frame });
   const prices = overlayPrices(overlay);
   const yOf = new Map(prices.map((p, i) => [p, geo.ys[i]]));
   const X = (x) => frame.x + geo.pane.x + x, Y = (p) => frame.y + geo.pane.y + yOf.get(p);
@@ -351,6 +365,75 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
   }
   const shapes = parts.filter((x) => typeof x === "string");
   const labels = layoutLabels(parts.filter((x) => x?.label), { top: frame.y + geo.pane.y + 34, bottom: frame.y + geo.pane.y + geo.pane.h - 4 });
+  return shapes.join("") + labels.map(drawLabel).join("");
+}
+
+// ---- A structure map's card (owner 2026-12-04: "sesuaikan juga gambarnya"; orchestrator's card brief) -------------------
+// Each zone the text lists as a band, "H4 Order Block (supply) · strong", supply red and demand green, shaded by
+// strength; its invalidation edge (the band's far side) as a thin dashed line labelled "invalidation"; the dealing
+// range's equilibrium as a dotted "EQ" line, the area above it lightly "Premium" and below it "Discount" (only when
+// xauusd gives the range); untaken liquidity as short thin lines labelled with its code ("EQH", "PDH"); the latest BOS or
+// CHoCH as a small marker at its bar (at its level when xauusd gives one, else a short tick at the top). No arrow, no
+// BUY/SELL; every label placed clear of the others (layoutLabels).
+const STRENGTH_SHADE = Object.freeze({ strong: 0.34, moderate: 0.24, medium: 0.24, weak: 0.14 });
+const structureZoneTag = (z) => `${z.label}${z.strength ? ` · ${z.strength}` : ""}`;
+const eventTag = (e) => `${e.kind} ${e.dir} · ${e.chart}`;
+/** The words a structure map's card writes on the chart. */
+export function structureLabels(overlay) {
+  const out = (overlay?.zones ?? []).map(structureZoneTag);
+  if ((overlay?.zones ?? []).length) out.push("invalidation");
+  for (const l of overlay?.liquidity ?? []) out.push(l.kind);
+  if (overlay?.range) out.push("EQ", "Premium", "Discount");
+  if (overlay?.event) out.push(eventTag(overlay.event));
+  return out;
+}
+export function structureSvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
+  const prices = overlayPrices(overlay);
+  const yOf = new Map(prices.map((p, i) => [p, geo.ys[i]]));
+  const X = (x) => frame.x + geo.pane.x + x, Y = (p) => frame.y + geo.pane.y + yOf.get(p);
+  const left = X(0), right = X(geo.pane.w), now = X(geo.xLast), top = frame.y + geo.pane.y, bottom = top + geo.pane.h;
+  const fx = (v) => v.toFixed(1);
+  const parts = [];
+  const r = overlay.range;
+  if (r && yOf.has(r.eq)) {
+    const y = Y(r.eq);
+    parts.push(`<rect x="${fx(left)}" y="${fx(top)}" width="${fx(right - left)}" height="${fx(Math.max(0, y - top))}" fill="#f23645" fill-opacity="0.035"/>`);
+    parts.push(`<rect x="${fx(left)}" y="${fx(y)}" width="${fx(right - left)}" height="${fx(Math.max(0, bottom - y))}" fill="#089981" fill-opacity="0.035"/>`);
+    parts.push(`<line x1="${fx(left)}" y1="${fx(y)}" x2="${fx(right)}" y2="${fx(y)}" stroke="#c9ced8" stroke-width="1.5" stroke-dasharray="2 5" stroke-opacity="0.8"/>`);
+    parts.push(tag(right - 10, y, "EQ", { color: "#c9ced8", anchor: "end", size: 15, alts: [-120] }));
+    // beside the EQ line, clear of TradingView's logo in the bottom-left corner
+    parts.push(tag(left + 12, y - 16, "Premium", { color: "#e6a1a8", size: 15, alts: [300, 520] }));
+    parts.push(tag(left + 12, y + 16, "Discount", { color: "#8fd4c4", size: 15, alts: [300, 520] }));
+  }
+  for (const z of overlay.zones ?? []) {
+    const st = ZONE_STYLE[z.role] ?? ZONE_STYLE.at_price;
+    const zt = Y(z.high), zb = Y(z.low), h = Math.max(4, zb - zt);
+    parts.push(`<rect x="${fx(left)}" y="${fx(zt)}" width="${fx(right - left)}" height="${fx(h)}" fill="${st.fill}" fill-opacity="${STRENGTH_SHADE[z.strength] ?? 0.2}" stroke="${st.fill}" stroke-opacity="0.55" stroke-width="1"/>`);
+    parts.push(tag(left + 12, zt + h / 2, structureZoneTag(z), { color: "#ffffff", size: 17, alts: [380] }));
+    if (Number.isFinite(z.invalidation) && yOf.has(z.invalidation)) {
+      const y = Y(z.invalidation), off = z.role === "supply" ? -3 : 3;
+      parts.push(`<line x1="${fx(left)}" y1="${fx(y + off)}" x2="${fx(right)}" y2="${fx(y + off)}" stroke="${st.fill}" stroke-width="1.5" stroke-dasharray="6 5" stroke-opacity="0.95"/>`);
+      parts.push(tag(right - 10, y + (z.role === "supply" ? -16 : 16), "invalidation", { color: st.fill, anchor: "end", size: 14, alts: [-150] }));
+    }
+  }
+  for (const l of overlay.liquidity ?? []) {
+    const y = (Y(l.high) + Y(l.low)) / 2, x1 = Math.max(left + 10, now - 150), x2 = Math.min(right - 60, now + 40);
+    parts.push(`<line x1="${fx(x1)}" y1="${fx(y)}" x2="${fx(x2)}" y2="${fx(y)}" stroke="${LIQUIDITY}" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+    parts.push(tag(x2 + 6, y, l.kind, { color: LIQUIDITY, size: 14, alts: [40, -230] }));
+  }
+  const e = overlay.event, ex = geo.xs?.[0] == null ? null : X(geo.xs[0]);
+  if (e && ex != null) {
+    if (e.level != null && yOf.has(e.level)) {
+      const y = Y(e.level);
+      parts.push(`<line x1="${fx(ex - 30)}" y1="${fx(y)}" x2="${fx(ex + 30)}" y2="${fx(y)}" stroke="${GOLD}" stroke-width="2"/><circle cx="${fx(ex)}" cy="${fx(y)}" r="5" fill="${GOLD}"/>`);
+      parts.push(tag(ex, y + (e.dir === "up" ? -18 : 18), eventTag(e), { color: GOLD, anchor: "middle", size: 15 }));
+    } else {
+      parts.push(`<line x1="${fx(ex)}" y1="${fx(top + 58)}" x2="${fx(ex)}" y2="${fx(top + 96)}" stroke="${GOLD}" stroke-width="2" stroke-dasharray="3 3"/><circle cx="${fx(ex)}" cy="${fx(top + 96)}" r="4" fill="${GOLD}"/>`);
+      parts.push(tag(ex, top + 44, eventTag(e), { color: GOLD, anchor: "middle", size: 15 }));
+    }
+  }
+  const shapes = parts.filter((x) => typeof x === "string");
+  const labels = layoutLabels(parts.filter((x) => x?.label), { top: top + 30, bottom: bottom - 4 });
   return shapes.join("") + labels.map(drawLabel).join("");
 }
 

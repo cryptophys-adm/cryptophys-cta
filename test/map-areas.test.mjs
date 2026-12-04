@@ -1,11 +1,15 @@
 // Structure first, older key levels as validation (owner 2026-12-04, through the orchestrator: "jangan bawa nama smc/ict
 // di post. gunakan seperti di market structure supply/demand, Order Block, Demand/Supply Breaker. Area to watch
 // premium/discount. Pada area tersebut baru validasi dengan info dari key level lama"): zones named by structure term and
-// chart, grouped by premium and discount once xauusd marks them, one "Validation:" line per zone, never "SMC/ICT".
+// chart, grouped by premium and discount once xauusd marks them, the older key-level names inline (owner: "tidak perlu
+// pakai kata validation, zone atau harga harus tetap ditampilkan"), then the zone's confirmation and invalidation (owner:
+// "jangan lupa zona zona / level harganya, termasuk konfirmasi dan invalidasi"); never "SMC/ICT".
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartMapText, keyLevelsText, zoneBasis, zoneLabel, zoneValidators, validationLine, noSideLine, NO_CONFLUENCE_LINE, ZONE_SET_CONFLUENCE } from "../src/analysis-drafts.mjs";
+import { chartMapText, keyLevelsText, zoneBasis, zoneLabel, zoneValidators, zoneScenario, noSideLine, NO_CONFLUENCE_LINE, ZONE_SET_CONFLUENCE, STRUCTURE_MAP_STEPS } from "../src/analysis-drafts.mjs";
 import { carouselSlides } from "../src/agent/carousel.mjs";
+import { analysisDrafts, structureOverlay } from "../src/analysis-drafts.mjs";
+import { overlayLabels, overlayPrices, overlayTimes, overlaySvg } from "../src/card.mjs";
 import { checkContentDraft } from "../src/guardian.mjs";
 
 const CLOSE = "2026-12-04T05:00:00.000Z";
@@ -47,47 +51,61 @@ test("MA2 no post says SMC or ICT: neutral lines, one-sided lines, grouped and f
   for (const a of [CONF, PD, empty, onlyDemand]) for (const channel of CHANNELS) {
     for (const t of [chartMapText(a, H1, { channel }), keyLevelsText(a, { channel })]) {
       if (t == null) continue;
-      assert.doesNotMatch(t, /SMC|ICT|smc|ict\b/, channel);
+      assert.doesNotMatch(t, /SMC|ICT|smc|\bict\b|Validation/, channel);
       assert.equal(guard(t).pass, true, `${channel}: ${JSON.stringify(guard(t).failures)}`);
     }
   }
-  const slides = JSON.stringify(carouselSlides(PD, { now: NOW }) ?? []);
-  assert.doesNotMatch(slides, /SMC|ICT/);
+  assert.doesNotMatch(JSON.stringify(carouselSlides(PD, { now: NOW }) ?? []), /SMC|ICT/);
 });
 
-test("MA3 without pd: today's #151 layout, the new labels inside the zone line", () => {
+test("MA3 without pd: \"Area to watch: supply\" and \"…: demand\", each zone with its range, then its confirmation and invalidation", () => {
   const t = chartMapText(CONF, H1, { channel: "telegram" });
-  assert.match(t, /H1:\nStructure: down · last BOS down \(swing, 3 bars ago\)\n• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 Order Block\)\n• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 Demand Breaker\)/);
-  assert.doesNotMatch(t, /Area to watch|Validation/);
-});
-
-test("MA4 with pd: grouped by area, supply under premium and demand under discount; equilibrium marked; validation under each zone", () => {
-  const t = chartMapText(PD, H1, { channel: "telegram" });
   assert.match(t, new RegExp([
     "H1:",
     "Structure: down · last BOS down \\(swing, 3 bars ago\\)",
-    "Area to watch: premium \\(supply\\)",
-    "• H1 Order Block \\(supply\\) 3712\\.10–3715\\.60 \\(strong\\)",
-    "Validation: EQH, swing high, Camarilla H4",
-    "Area to watch: discount \\(demand\\)",
-    "• H1 Demand Breaker 3690\\.00–3693\\.30 \\(medium, equilibrium\\)",
-    "Validation: EQL"].join("\\n")));
-  // an empty side keeps its area heading and says so
-  const one = { ...PD, zones_by_chart: { H1: [PD.zones_by_chart.H1[0]], H4: [], D1: [] } };
-  assert.match(chartMapText(one, H1, { channel: "telegram" }), /Area to watch: discount \(demand\)\nNo demand area \(order block or breaker\) below price on H1 right now\./);
+    "Area to watch: supply",
+    "• 3712\\.10–3715\\.60 \\(strong: H1 Order Block\\)",
+    "  Confirmation: price reaches the zone and is rejected \\(a long upper wick or an H1 close back below 3712\\.10\\), then a 15m CHoCH down\\.",
+    "  Invalidation: an H1 close above 3715\\.60\\. The zone stops acting as supply and may act as demand on a retest\\.",
+    "Area to watch: demand",
+    "• 3690\\.00–3693\\.30 \\(medium: H1 Demand Breaker\\)",
+    "  Confirmation: price reaches the zone and is rejected \\(a long lower wick or an H1 close back above 3693\\.30\\), then a 15m CHoCH up\\.",
+    "  Invalidation: an H1 close below 3690\\.00\\. The zone stops acting as demand and may act as supply on a retest\\."].join("\\n")));
 });
 
-test("MA5 validators: names only, at most four, no price-like number, no odd character", () => {
+test("MA4 with pd: premium and discount headings, names inline, equilibrium marked; the zone nearest the price has the long form, a further one the short form", () => {
+  const t = chartMapText(PD, H1, { channel: "telegram" });
+  assert.match(t, /Area to watch: premium \(supply\)\n• 3712\.10–3715\.60 \(strong: H1 Order Block · EQH, swing high, Camarilla H4\)\n  Confirmation: /);
+  assert.match(t, /Area to watch: discount \(demand\)\n• 3690\.00–3693\.30 \(medium, equilibrium: H1 Demand Breaker · EQL\)\n  Confirmation: /);
+  // a second supply zone, further from the price: the short form; the nearer keeps the long form
+  const two = { ...PD, zones_by_chart: { H1: [...PD.zones_by_chart.H1, { ...supply, low: 3725, high: 3727.5, strength: "weak", pd: "premium", validators: ["PDH"] }], H4: [], D1: [] } };
+  const t2 = chartMapText(two, H1, { channel: "telegram" });
+  assert.match(t2, /• 3725\.00–3727\.50 \(weak: H1 Order Block · PDH\)\n  Confirmation: rejection inside the zone and an H1 close back below 3725\.00\.\n  Invalidation: an H1 close above 3727\.50\.\n• 3712\.10–3715\.60 \(strong: H1 Order Block · EQH, swing high, Camarilla H4\)\n  Confirmation: price reaches the zone and is rejected/);
+  // an empty side keeps its heading and says so
+  const one = { ...PD, zones_by_chart: { H1: [PD.zones_by_chart.H1[0]], H4: [], D1: [] } };
+  assert.match(chartMapText(one, H1, { channel: "telegram" }), /Area to watch: discount \(demand\)\nNo demand area \(order block, breaker or fair value gap\) below price on H1 right now\./);
+});
+
+test("MA5 the close is on the map's chart, the CHoCH one chart lower; the invalidation names only the zone's edge", () => {
+  assert.match(zoneScenario(supply, "H4")[0], /an H4 close back below 3712\.10\), then an H1 CHoCH down\.$/);
+  assert.match(zoneScenario(demand, "D1")[0], /a D1 close back above 3693\.30\), then an H4 CHoCH up\.$/);
+  assert.deepEqual(zoneScenario(demand, "H1", { long: false }), ["  Confirmation: rejection inside the zone and an H1 close back above 3693.30.", "  Invalidation: an H1 close below 3690.00."]);
+  for (const chart of ["H1", "H4", "D1"]) for (const z of [supply, demand]) for (const long of [true, false]) {
+    const [, inv] = zoneScenario(z, chart, { long });
+    assert.deepEqual(inv.match(/\d+\.\d{2}/g), [z.role === "supply" ? "3715.60" : "3690.00"], "one price: the far edge");
+    assert.doesNotMatch(zoneScenario(z, chart, { long }).join(" "), /\b(entry|stop[- ]?loss|SL|TP|target|take profit|lot|buy|sell)\b/i);
+  }
+  assert.deepEqual(zoneScenario({ low: 1, high: 2 }, "H1"), [], "no side: no lines");
+});
+
+test("MA6 validators: names only, at most four, no price-like number, no odd character", () => {
   assert.deepEqual(zoneValidators({ validators: ["EQH", " swing  high ", "Camarilla H4", "PDH", "Camarilla R3"] }), ["EQH", "swing high", "Camarilla H4", "PDH"]);
   assert.deepEqual(zoneValidators({ validators: ["level 3712.10", "R 3712", "<b>x</b>", "", 5, null, "EQH", "EQH"] }), ["EQH"]);
-  assert.equal(validationLine({ validators: [] }), null);
-  assert.equal(validationLine({}), null);
-  // the fallback layout shows them too when xauusd gives them without pd
-  const v = { ...CONF, zones_by_chart: { H1: [{ ...supply, validators: ["EQH"] }, demand], H4: [], D1: [] } };
-  assert.match(chartMapText(v, H1, { channel: "telegram" }), /\(strong: H1 Order Block\)\nValidation: EQH\n• Demand/);
+  assert.deepEqual(zoneValidators({ validators: ["EQH", "PDH", "PWH"] }, 2), ["EQH", "PDH"]);
 });
 
-test("MA6 a short channel drops structure lines, then validation lines, then area headings, before any zone line", () => {
+test("MA7 a short channel gives up further zones' lines, then names, structure, the long form, the lines, the headings, before any zone line", () => {
+  assert.equal(STRUCTURE_MAP_STEPS.length, 8);
   const two = { charts: ["H4", "H1"], closed: CLOSE };
   const big = {
     ...PD, closed: { ...PD.closed, H4: CLOSE },
@@ -98,23 +116,70 @@ test("MA6 a short channel drops structure lines, then validation lines, then are
   for (const channel of CHANNELS) {
     const t = chartMapText(big, two, { channel });
     assert.ok(t, channel);
-    // X's 280 characters never held four zones on a two-chart map (today's layout shows one); every other channel does
+    // X's 280 characters never held four zones on a two-chart map; every other channel does
     if (channel === "x") assert.ok(zoneLines(t).length >= 1, t); else assert.equal(zoneLines(t).length, 4, `${channel}: every zone line kept\n${t}`);
-    // validation lines go only once the structure lines are gone, area headings only after both
-    if (/^Area to watch: /m.test(t) === false) assert.doesNotMatch(t, /^(Structure|Validation): /m, channel);
-    if (/^Structure: /m.test(t)) assert.match(t, /^Validation: /m, `${channel}: structure kept means validation kept`);
+    // the order: a structure line kept means every name kept; a confirmation kept means the structure kept or gone only after
+    if (/^Structure: /m.test(t)) assert.match(t, /· (EQH|EQL)/, `${channel}: structure kept, names kept`);
+    if (/· (EQH|EQL)/.test(t)) assert.ok(/^  Confirmation: /m.test(t), `${channel}: names kept, the first zones' lines kept`);
+    if (!/^Area to watch: /m.test(t)) assert.doesNotMatch(t, /^(Structure: |  Confirmation: |  Invalidation: )/m, channel);
     assert.equal(guard(t).pass, true, `${channel}: ${JSON.stringify(guard(t).failures)}`);
   }
-  // X is the shortest: no structure, validation or area heading, zone lines only
-  const x = chartMapText(big, two, { channel: "x" });
-  assert.doesNotMatch(x, /^(Structure|Validation|Area to watch): /m);
+  assert.doesNotMatch(chartMapText(big, two, { channel: "x" }), /^(Structure|Area to watch): |Confirmation|Invalidation/m);
+  // Telegram's 4096: everything
+  const tg = chartMapText(big, two, { channel: "telegram" });
+  assert.equal((tg.match(/^  Confirmation: /gm) ?? []).length, 4);
+  assert.match(tg, /^H4:\nStructure: down · last CHoCH down \(internal, 1 bar ago\)\nArea to watch: premium \(supply\)\n• 3730\.00–3734\.50 \(strong: H4 Order Block · EQH, swing high, Camarilla H4, PWH\)\n  Confirmation: price reaches the zone and is rejected \(a long upper wick or an H4 close back below 3730\.00\), then an H1 CHoCH down\./m);
 });
 
-test("MA7 a layout is kept only whole: never a validation line cut while a structure line stays", () => {
+test("MA8 a layout is kept only whole: never a line cut at the end while an earlier step's line stays", () => {
   for (const channel of CHANNELS) {
     const t = chartMapText(PD, H1, { channel });
-    const validations = (t.match(/^Validation: /gm) ?? []).length;
-    if (/^Structure: /m.test(t)) assert.equal(validations, 2, `${channel}\n${t}`);
-    else assert.ok(validations === 2 || validations === 0, `${channel}\n${t}`);
+    const conf = (t.match(/^  Confirmation: /gm) ?? []).length, inv = (t.match(/^  Invalidation: /gm) ?? []).length;
+    assert.equal(conf, inv, `${channel}\n${t}`);
+    assert.ok(conf === 0 || conf === 2, `${channel}\n${t}`);
   }
+});
+
+test("MA9 the card draws what the text shows: each zone with its label, strength and far-side invalidation edge; EQ; liquidity codes; the event's bar", () => {
+  const A = {
+    ...PD, at: "2026-12-04T05:09:00Z",
+    structure: { H1: { trend: "down", label: "LH/LL", event: { kind: "BOS", dir: "down", tier: "swing", bars_ago: 3, level: 3698.5, protected_level: 3722.2 } } },
+    dealing_range: { H1: { low: 3660, high: 3740 } },
+    liquidity_targets: [{ kind: "PDH", low: 3731.25, high: 3731.25, tf: "1D", side: "above" }, { kind: "EQL", low: 3671.4, high: 3672.9, tf: "1H", side: "below" }]
+  };
+  // the H1 close's map (H4's 04:00 close, still fresh, has its own map with no zone)
+  const drafts = analysisDrafts(A, { now: NOW, channels: ["telegram", "threads", "x"], patternCharts: [] }).filter((d) => d.kind === "key_levels" && /^levels:H1:/.test(d.id));
+  assert.equal(drafts.length, 3);
+  for (const d of drafts) {
+    const o = d.overlay;
+    assert.equal(o.structure, true, d.channel);
+    // exactly the zones the text lists
+    assert.deepEqual(o.zones.map((z) => `• ${z.low.toFixed(2)}–${z.high.toFixed(2)}`).filter((l) => d.text.includes(l)).length, o.zones.length, d.channel);
+    assert.equal(o.zones.length, (d.text.match(/^• \d/gm) ?? []).length, d.channel);
+    for (const z of o.zones) assert.equal(z.invalidation, z.role === "supply" ? z.high : z.low, "the far side");
+    assert.equal(o.range.eq, 3700);
+    assert.deepEqual(o.event, { kind: "BOS", dir: "down", chart: "H1", time: "2026-12-04T02:00:00.000Z", level: 3698.5 });
+    assert.deepEqual(overlayTimes(o), ["2026-12-04T02:00:00.000Z"]);
+    assert.ok(!overlayPrices(o).includes(3722.2), "the protected level is never drawn");
+    const labels = overlayLabels(o);
+    assert.ok(labels.includes("H1 Order Block (supply) · strong") && labels.includes("H1 Demand Breaker · medium") && labels.includes("invalidation"), labels.join(" | "));
+    assert.ok(labels.includes("EQ") && labels.includes("Premium") && labels.includes("Discount") && labels.includes("BOS down · H1"));
+    const g = checkContentDraft({ text: `Education. Not financial advice. Chart by TradingView.\n${labels.join("\n")}`, chart: true, allowLevels: true });
+    assert.ok(g.pass, JSON.stringify(g.failures));
+    // the SVG: no arrow, no BUY/SELL; the invalidation lines dashed
+    const prices = overlayPrices(o);
+    const from = Math.min(...prices) - 10, to = Math.max(...prices) + 10, h = 600;
+    const geo = { pane: { x: 1, y: 1, w: 1000, h }, xLast: 700, xs: [640], ys: prices.map((p) => ((to - p) / (to - from)) * h), range: { from, to } };
+    const svg = overlaySvg(o, geo);
+    assert.doesNotMatch(svg, /marker-end|<marker|\b(BUY|SELL|entry|stop|target)\b/i);
+    assert.equal((svg.match(/stroke-dasharray="6 5"/g) ?? []).length, o.zones.length);
+    assert.match(svg, />EQ<\/text>/);
+  }
+  // the liquidity the text kept, no more (X keeps none)
+  const x = drafts.find((d) => d.channel === "x");
+  assert.equal("liquidity" in x.overlay, false);
+  // without the range or the event: no EQ, no marker; today's maps keep today's overlay
+  const bare = structureOverlay({ ...A, dealing_range: undefined, structure: {} }, { charts: ["H1"] }, drafts[0].text);
+  assert.ok(!("range" in bare) && !("event" in bare));
+  assert.equal(structureOverlay({ ...A, zone_set: undefined }, { charts: ["H1"] }, drafts[0].text), null);
 });
