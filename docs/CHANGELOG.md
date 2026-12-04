@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 (Instagram reel: outside the daily maximum)
+- feat(reel): the daily Instagram reel no longer counts against the channel's "Drafts per day" (owner 2026-12-04: "reel tidak termasuk batas harian"). The hourly key-level maps filled Instagram's maximum (4) before the D1 close at 22:09 UTC, so the reel was dropped as `max_per_day`. `outsideDailyMax` now covers `kind: "reel"` with a `reel:` id, and the Desk's daily count leaves `reel:` out (`DAILY_MAX_EXEMPT_PREFIXES`).
+  - Unchanged: the reel still needs a passed reel check and Instagram's Key-level map kind ticked, a person still approves it (unless the owner ticks the auto kind `reel`), and its own cap stays one in `REEL_GAP_HOURS` (20).
+  - Studio: the "Drafts per day" help now names what it leaves out: the 15m patterns, the harmonics and the daily reel.
+  - Test: a full Instagram day keeps its reel and drops the map; the reel's kind still follows Key-level map.
+
 ## 2026-12-04 (Instagram reel check: queued, run by the 5-minute tick)
 - fix(reel-check): the studio's reel check now runs on the Worker's 5-minute tick, not in the click's request (owner 2026-12-04: "Bolak balik klik tombol voice gak pernah on"). The voiced check takes 2 to 3 minutes. At 11:20 and 11:22 UTC the owner's two requests were cut at 41 and 50 seconds (outcome `canceled`), so `agent_reel_check` was never saved and the voice stayed off. The successful checks on 2026-12-02 (without voice) took 75 to 90 seconds.
   - The button saves one request, `agent_reel_check_request`, as queued. More clicks keep that one request.

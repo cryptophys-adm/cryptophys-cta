@@ -284,10 +284,13 @@ export const UNCAPPED_PATTERN_CHARTS = Object.freeze(["M15"]);
  * Its invalidated post, the recap, the maps and the other charts' patterns still count against the 32.
  */
 // The harmonic pattern alert and its follow-up too (owner 2026-12-03: "tidak terbatas waktu"; no daily cap).
+// The daily reel too (owner 2026-12-04: "reel tidak termasuk batas harian"): the hourly maps had filled Instagram's
+// max_per_day before the D1 close, so its reel was dropped; it keeps its own cap, one in REEL_GAP_HOURS (src/app.mjs).
 export const outsideDailyMax = (d) => (d?.kind === "pattern" && UNCAPPED_PATTERN_CHARTS.some((c) => String(d?.id ?? "").startsWith(`pattern:${c}:`)))
-  || ((d?.kind === "harmonic" || d?.kind === "harmonic_invalidated") && /^(harmonic|hinvalid):/.test(String(d?.id ?? "")));
+  || ((d?.kind === "harmonic" || d?.kind === "harmonic_invalidated") && /^(harmonic|hinvalid):/.test(String(d?.id ?? "")))
+  || (d?.kind === "reel" && /^reel:/.test(String(d?.id ?? "")));
 /** The id prefixes `outsideDailyMax` leaves out of the channel's daily count (the Desk's `channelCountsSince`). */
-export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze([...UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`), "harmonic:", "hinvalid:"]);
+export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze([...UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`), "harmonic:", "hinvalid:", "reel:"]);
 export const patternKey = (p) => `${p.chart}:${p.pattern}:${p.status}:${Math.round(p.upper)}:${Math.round(p.lower)}`;
 
 /**

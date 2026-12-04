@@ -441,7 +441,7 @@
     bd.appendChild(af);
 
     // Daily maximum
-    const mf = field("Drafts per day", `At most this many drafts a day (WIB), every kind together; 1 to ${cfg.max_per_day ?? 24}.`);
+    const mf = field("Drafts per day", `At most this many drafts a day (WIB), every kind together but the 15m patterns, the harmonics and the daily reel; 1 to ${cfg.max_per_day ?? 24}.`);
     const max = make("input", "num"); max.type = "number"; max.min = "1"; max.max = String(cfg.max_per_day ?? 24); max.value = String(s.max_per_day); max.disabled = !edit;
     max.setAttribute("aria-label", "Drafts per day");
     max.addEventListener("input", () => { s.max_per_day = Number(max.value); });

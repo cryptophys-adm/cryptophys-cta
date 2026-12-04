@@ -207,3 +207,18 @@ test("auto-approve: the carousel and the reel are their own choices (owner 2026-
   assert.ok(Date.parse(AUTO_SPLIT.carousel.since) <= Date.parse("2026-12-04T01:30:00.000Z") && AUTO_SPLIT.story.since === AUTO_SPLIT.carousel.since);
   assert.ok(!("reel" in AUTO_SPLIT), "the reel was never approved by itself");
 });
+
+test("the daily reel is outside the channel's daily maximum (owner 2026-12-04: \"reel tidak termasuk batas harian\"): a full Instagram day keeps its reel, and the reel uses none of the cap", async () => {
+  const { DAILY_MAX_EXEMPT_PREFIXES, outsideDailyMax } = await import("../src/analysis-drafts.mjs");
+  const s = { instagram: { ...defaultSettings("instagram"), kinds: ["key_levels"], max_per_day: 4 } };
+  const reel = { id: "reel:D1:20261207T220000Z:instagram", kind: "reel", channel: "instagram", text: "x", status: "needs_video" };
+  const map = { id: "levels:D1:20261207T220000Z:instagram", kind: "key_levels", channel: "instagram", text: "y", status: "needs_image" };
+  const dropped = [];
+  const out = applySettings([map, reel], s, { today: { instagram: 4 }, dropped });
+  assert.deepEqual(out.map((x) => x.id), [reel.id], "the map is over the cap, the reel is not");
+  assert.deepEqual(dropped.map((x) => [x.id, x.reason]), [[map.id, "max_per_day"]]);
+  assert.ok(outsideDailyMax(reel) && !outsideDailyMax({ ...reel, kind: "key_levels" }), "by its kind and id both");
+  assert.ok(DAILY_MAX_EXEMPT_PREFIXES.includes("reel:"), "the Desk's daily count leaves the reels out");
+  // The reel's kind still follows the channel's Key-level map kind (KIND_FAMILY reel → key_levels).
+  assert.deepEqual(applySettings([reel], { instagram: { ...s.instagram, kinds: ["pattern"] } }, { dropped: [] }), []);
+});
