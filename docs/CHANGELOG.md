@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04 (The voiced daily reel: English voice, no music)
+- feat(reel): the daily Instagram reel is voiced (owner 2026-12-04: "kita perlu high quality production standar digital content creator seperti influencer atau ambassador, faceless, dan dengan suara (english) bersifat education"; "setuju, langsung live saja kita batasi dulu 1 video per hari"; "tanpa musik").
+  - Narration by Claude at "high" effort (`src/agent/narrate.mjs`): hook, lesson, each map line aloud, takeaway, then the brand's card disclaimer word for word. Every beat behind its guard and the guardian on every spoken word; one failing beat refuses it all.
+  - Voice by Workers AI (`AI` binding added in `wrangler.jsonc`; Deepgram Aura-2 English, AAC), one call per beat (`src/agent/voice.mjs`).
+  - The video follows the voice: karaoke captions, a progress line, the end card on the disclaimer (`src/video.mjs` `voicedScript`).
+  - `src/mux.mjs`: Chromium's fragmented H.264 MP4 plus the ADTS voice into one plain MP4, moov first, nothing re-encoded.
+  - Still one reel per D1 close, Instagram only, no music. Voiced only after a passed reel check that carried the voice (the check now speaks the map's own words, never publishes) and while cta-write is on for key-level maps. Any failure leaves the reel silent as before, logged as `cta_voice_status`. The studio's reel check line shows "Voice: on/off" with the reason.
+  - Tests: the muxer on a Chromium and an ffmpeg fragmented MP4 (byte-exact samples, moov first), ADTS parsing, the narration's guards, the voice calls, the voiced timeline, the reel check's voice, and the silent fallback.
+
 ## 2026-12-04 (Auto-approve: Carousel and Reel boxes)
 - feat(settings): the carousel and the reel are their own auto-approve choices (owner 2026-12-04: "carousel dan reel belum ada pilihan di auto approve").
   - `AUTO_KINDS` adds `carousel` and `reel`. The studio shows Carousel on Threads and Instagram, Story and Reel on Instagram only (`KIND_CHANNELS`); a tick elsewhere is not kept.

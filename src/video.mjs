@@ -49,7 +49,7 @@ export const VIDEO_LAYOUT = Object.freeze(videoLayout());
  * The words of a video: the title, the lines shown one by one (at most six), the end card; where the card's chart sits
  * on the card (`chart`: its top and height); and its plan (cta-reel's timeline, its length and its checks).
  */
-export function videoScript(draft, brand, { disclaimers = [], words = null } = {}) {
+export function videoScript(draft, brand, { disclaimers = [], words = null, voice = null } = {}) {
   const [title = "", ...body] = panelLines(draft?.text, { disclaimers });
   const lines = body.filter((l) => l.trim() && !/^(supply|demand) zones? \(/i.test(l.trim())).slice(0, 6);
   const script = {
@@ -61,7 +61,25 @@ export function videoScript(draft, brand, { disclaimers = [], words = null } = {
     end: [brand.chart_attribution, brand.card_disclaimer, "cta.cryptophys.work"],
     chart: { top: CARD_CHART_TOP, height: chartHeightFor(body.length) }
   };
+  if (voice) return voicedScript(script, voice);
   return { ...script, plan: reelPlan(script, { layout: videoLayout(script.chart.height) }) };
+}
+
+/** The silence after the voice's last word, before the video ends. */
+export const VOICE_TAIL_SECONDS = 0.8;
+/**
+ * The voiced reel's script (owner 2026-12-04: "dengan suara (english)"): the narration's title on the hook card, each
+ * beat's words as captions for exactly as long as the voice speaks them (src/agent/voice.mjs speakBeats: start and
+ * seconds from the AAC frames), the end card while the disclaimer is spoken. `voice`: { title, beats, seconds }.
+ */
+export function voicedScript(script, voice) {
+  const beats = voice.beats ?? [];
+  const outro = beats.find((b) => b.role === "outro") ?? beats[beats.length - 1];
+  const seconds = Math.ceil((voice.seconds + VOICE_TAIL_SECONDS) * 10) / 10;
+  const spoken = beats.filter((b) => b !== outro).map((b) => ({ role: b.role, text: b.text, start: b.start, dur: b.seconds }));
+  const lines = beats.filter((b) => b.role === "line").map((b) => b.text);
+  return { ...script, title: voice.title || script.title, lines,
+    plan: { voiced: true, seconds, cover: spoken[0]?.dur ?? 0, lines: spoken, end: { start: outro.start, dur: Math.round((seconds - outro.start) * 1000) / 1000 }, checks: [] } };
 }
 
 /**
@@ -86,7 +104,7 @@ export function videoHtml(cardDataUrl, script, { seconds = script?.plan?.seconds
   const chart = script?.chart ?? { top: CARD_CHART_TOP, height: 700 };
   const plan = script?.plan ?? { cover: 2.2, lines: (script?.lines ?? []).map((text, i, a) => ({ text, start: 2.2 + i * (seconds - 5.2) / Math.max(1, a.length), dur: (seconds - 5.2) / Math.max(1, a.length) })), end: { start: seconds - 3, dur: 3 } };
   const layout = videoLayout(chart.height);
-  const data = JSON.stringify({ mimes: VIDEO_MIMES[format] ?? VIDEO_MIMES.webm, card: cardDataUrl, script: { brand: script?.brand, kind: script?.kind, title: script?.title, end: script?.end }, chart, plan, layout, seconds, fps, still: Number.isFinite(still) ? still : null, w: VIDEO_WIDTH, h: VIDEO_HEIGHT, cardW: CARD_WIDTH }).replace(/</g, "\\u003c");
+  const data = JSON.stringify({ voiced: plan.voiced === true, mimes: VIDEO_MIMES[format] ?? VIDEO_MIMES.webm, card: cardDataUrl, script: { brand: script?.brand, kind: script?.kind, title: script?.title, end: script?.end }, chart, plan, layout, seconds, fps, still: Number.isFinite(still) ? still : null, w: VIDEO_WIDTH, h: VIDEO_HEIGHT, cardW: CARD_WIDTH }).replace(/</g, "\\u003c");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>video</title>
 <style>html,body{margin:0;background:#0b0f17}canvas{display:block}</style></head>
 <body><canvas id="c" width="${VIDEO_WIDTH}" height="${VIDEO_HEIGHT}"></canvas>
@@ -119,6 +137,25 @@ export function videoHtml(cardDataUrl, script, { seconds = script?.plan?.seconds
       }
     }
   }
+  // Karaoke captions (the voiced reel): every word of the beat in its box, the words already spoken in white, the one
+  // being spoken in gold, the rest dimmed; the word spoken now is found by each word's share of the beat's letters.
+  function karaoke(text, box, p) {
+    var words = String(text).split(" "), sizes = [56, 50, 44, 40, 36], lh = 1.28, k, size;
+    for (k = 0; k < sizes.length; k++) {
+      size = sizes[k]; g.font = "700 " + size + "px " + F;
+      if (rows(text, box.w).length * Math.round(size * lh) <= box.h) break;
+    }
+    var letters = 0, i; for (i = 0; i < words.length; i++) letters += words[i].length + 1;
+    var now = p * letters, acc = 0, x = box.x, y = box.y + size, h = Math.round(size * lh), space = g.measureText(" ").width;
+    for (i = 0; i < words.length; i++) {
+      var w = g.measureText(words[i]).width;
+      if (x > box.x && x + w > box.x + box.w) { x = box.x; y += h; }
+      if (y > box.y + box.h) break;
+      var a = acc; acc += words[i].length + 1;
+      g.fillStyle = now >= acc ? "#ffffff" : now >= a ? GOLD : "rgba(230,233,239,0.45)";
+      g.fillText(words[i], x, y); x += w + space;
+    }
+  }
   var ease = function (t) { return t < 0 ? 0 : t > 1 ? 1 : 1 - Math.pow(1 - t, 3); };
   function frame(t) {
     var S = D.script, L = D.layout, P = D.plan, W = D.w, H = D.h, end = P.end.start;
@@ -127,6 +164,8 @@ export function videoHtml(cardDataUrl, script, { seconds = script?.plan?.seconds
     // The header, always.
     g.fillStyle = INK; fit(S.brand, L.brand, "700", [52, 44], 1.1);
     g.fillStyle = GOLD; fit(S.kind, L.kind, "600", [34, 28], 1.1);
+    // The voiced reel's progress: a thin line between the header and the chart.
+    if (D.voiced) { var pb = L.chart; g.fillStyle = "rgba(139,147,163,0.35)"; g.fillRect(pb.x, pb.y - 12, pb.w, 5); g.fillStyle = GOLD; g.fillRect(pb.x, pb.y - 12, pb.w * Math.min(1, t / D.seconds), 5); }
     if (t < end) {
       // The card's chart (there from the first frame, the cover), slowly closer, cut to its box.
       var z = 1 + 0.035 * Math.min(1, Math.max(0, t - 1) / Math.max(1, end - 1)), b = L.chart;
@@ -138,6 +177,7 @@ export function videoHtml(cardDataUrl, script, { seconds = script?.plan?.seconds
       for (var i = 0; i < P.lines.length; i++) {
         var x = P.lines[i];
         if (t >= x.start && t < x.start + x.dur) {
+          if (D.voiced) { karaoke(x.text, L.lines, (t - x.start) / Math.max(0.1, x.dur)); continue; }
           g.globalAlpha = ease((t - x.start) / 0.4); g.fillStyle = INK; fit(x.text, L.lines, "500", [42, 38, 34, 30], 1.25); g.globalAlpha = 1;
         }
       }

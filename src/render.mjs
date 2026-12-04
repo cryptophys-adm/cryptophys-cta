@@ -3,6 +3,7 @@
 // panel to fit; a card whose chart did not load, or whose text does not fit, is never stored. `launch` returns a
 // Puppeteer-style browser (the Worker passes `@cloudflare/puppeteer` over the BROWSER binding; the tests a fake).
 import { mp4Layout } from "./mp4.mjs";
+import { muxVoice } from "./mux.mjs";
 import { videoHtml, videoScript, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_SECONDS } from "./video.mjs";
 import { setWebmDuration, webmDuration } from "./webm.mjs";
 import { cardHtml, chartOf, CARD_WIDTH, CARD_HEIGHT, CARD_BARS, overlayPrices, overlayTimes, measureInChart, geometryProblem, harmonicGeometryProblem, overlaySvg } from "./card.mjs";
@@ -138,11 +139,13 @@ export const MAX_VIDEO_BYTES = 60_000_000;
  * Renders one draft's video: its card first (the same checks as an Instagram card), then the recording, with the
  * WebM's duration written. Returns { bytes, mime, card }. Throws with a short reason when either is not right.
  */
-export async function renderVideo(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, seconds: asked = null, sleep, card = null, words = null, format = "webm" } = {}) {
+export async function renderVideo(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, seconds: asked = null, sleep, card = null, words = null, format: wanted = "webm", voice = null } = {}) {
   if (typeof launch !== "function") throw new Error("no browser");
   const cardBytes = card ?? await renderCard(draft, brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
   // The video's length is its plan's (cta-reel, src/agent/reel.mjs reelPlan: each line held for its reading time).
-  const script = videoScript(draft, brand, { disclaimers, words });
+  // The voiced reel (owner 2026-12-04: "dengan suara (english)"): its timeline is the voice's, and it is an MP4 (AAC).
+  const format = voice ? "mp4" : wanted;
+  const script = videoScript(draft, brand, { disclaimers, words, ...(voice ? { voice } : {}) });
   const seconds = asked ?? script.plan?.seconds ?? VIDEO_SECONDS;
   const html = videoHtml(`data:image/jpeg;base64,${toBase64(cardBytes)}`, script, { seconds, format });
   const browser = await launch();
@@ -160,7 +163,13 @@ export async function renderVideo(draft, brand, { launch, disclaimers = [], time
     if (String(out.state).startsWith("ok:video/mp4")) {
       const layout = mp4Layout(raw);
       if (!layout.ok) throw new Error(`the mp4 is not well formed (${JSON.stringify(layout.boxes)})`);
-      return { bytes: raw, mime: "video/mp4", card: cardBytes, layout };
+      if (!voice) return { bytes: raw, mime: "video/mp4", card: cardBytes, layout };
+      // The voice joined to the recorded video, nothing re-encoded (src/mux.mjs): one plain MP4, its moov first.
+      const m = muxVoice(raw, voice.adts);
+      const joined = mp4Layout(m.bytes);
+      if (!joined.ok || !joined.moov_first) throw new Error(`the voiced mp4 is not well formed (${JSON.stringify(joined.boxes)})`);
+      if (m.bytes.length > MAX_VIDEO_BYTES) throw new Error(`the voiced video is too large (${m.bytes.length} bytes)`);
+      return { bytes: m.bytes, mime: "video/mp4", card: cardBytes, layout: joined, voiced: true, seconds: m.seconds };
     }
     if (format === "mp4") throw new Error(`the browser recorded ${String(out.state).slice(3, 40)}, not mp4`);
     const bytes = setWebmDuration(raw, seconds * 1000);
