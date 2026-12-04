@@ -42,7 +42,7 @@
     for (const id of VIEWS) $(`view-${id}`).hidden = id !== v;
     for (const a of $("nav").querySelectorAll("a[data-view]")) a.classList.toggle("on", a.dataset.view === v);
     if (v === "queue") load();
-    if (v === "performance") { loadPerformance(); loadGrowth(); }
+    if (v === "performance") { loadPerformance(); loadGrowth(); loadOutcomes(); }
     if (v === "channels") loadChannels();
     if (v === "create") loadCreate();
     if (v === "library") loadLibrary(true);
@@ -1623,6 +1623,44 @@
       }
       box.appendChild(table);
     } catch (e) { showErr(e); }
+  }
+
+  // The harmonic outcome log (owner 2026-12-04): its switch (an approver's) and the counts per chart and per trend.
+  async function loadOutcomes() {
+    const box = $("hout");
+    try {
+      const o = await call("/api/studio/harmonic-outcomes");
+      box.textContent = "";
+      const state = o.recording ? "Recording." : o.var_off ? "Off: the HARMONIC_OUTCOMES var is \"off\" (a deploy turns it on)." : "Off.";
+      box.appendChild(make("div", "hint", `${state} ${o.note}`));
+      if (o.can_switch) {
+        const sw = make("label", "switch");
+        const i = make("input"); i.type = "checkbox"; i.checked = o.enabled === true;
+        i.addEventListener("change", async () => { i.disabled = true; try { await call("/api/studio/harmonic-outcomes", "POST", { enabled: i.checked }); await loadOutcomes(); } catch (e) { showErr(e); i.checked = !i.checked; } finally { i.disabled = false; } });
+        sw.append(i, make("span", null, "Record harmonic outcomes"));
+        box.appendChild(sw);
+      }
+      const cols = [["Posted", "posted"], ["T1 first", "t1_first"], ["T2", "t2"], ["Invalidated before T1", "invalidated_before_t1"], ["Expired", "expired"], ["Lost", "lost"], ["Aged out", "lookback"], ["Open", "open"]];
+      const tableOf = (title, groups) => {
+        const entries = Object.entries(groups || {});
+        if (!entries.length) return null;
+        const table = make("table", "data");
+        const head = make("tr");
+        head.appendChild(make("th", null, title));
+        for (const [h] of cols) head.appendChild(make("th", "num", h));
+        table.appendChild(make("thead")).appendChild(head);
+        const body = table.appendChild(make("tbody"));
+        for (const [k, g] of entries) {
+          const tr = make("tr");
+          tr.appendChild(make("td", null, k));
+          for (const [, key] of cols) tr.appendChild(make("td", "num", String(g[key] ?? 0)));
+          body.appendChild(tr);
+        }
+        return table;
+      };
+      if (!o.summary?.all?.posted) { box.appendChild(make("div", "empty", "No harmonic post recorded yet.")); return; }
+      for (const t of [tableOf("Chart", o.summary.by_chart), tableOf("Trend at posting", o.summary.by_trend), tableOf("All", { all: o.summary.all })]) if (t) box.appendChild(t);
+    } catch (e) { box.textContent = ""; box.appendChild(make("div", "empty", "Not available.")); }
   }
 
   async function refresh() {

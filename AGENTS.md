@@ -62,6 +62,14 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    "Only confirmed"; the chart pattern kind stays "Only confirmed". The kind ships off: no channel drafts it, auto-approves
    it or makes the read until an approver ticks it in the studio (its charts per channel, 5m to daily); Telegram,
    Threads and Instagram only. A missing method or an answer it cannot read drafts nothing.
+   **The harmonic outcome log** (owner 2026-12-04: "ya, buat PR pencatat hasil harmonic"; `src/harmonic-outcomes.mjs`):
+   for each harmonic pattern whose post was published, what happened next, from xauusd's own fields only (T1 reached and
+   when, T2 reached and when, the end, invalidated or expired, and when; never re-derived), with the pattern's numbers,
+   chart and trend as posted; each time set once, never overwritten. A row closes at the end, when the pattern has been
+   gone from xauusd's answer for 3 of its chart's bars ("lost"), or after its chart's 120-bar lookback. Studio only (the
+   Performance page, `GET /api/studio/harmonic-outcomes`): never public, never posted, no model text. Off by default: the
+   var `HARMONIC_OUTCOMES` ships "off" (a kill switch: no read, no write) and an approver's studio switch decides once
+   the var allows it.
    An analysis draft (the key-level map, a pattern post) expires 2 hours after it was made from the analysis (owner
    2026-11-17: "kadaluwarsa otomatis"): it is never approved, sent again, copied or published after that; a fresh one is
    made from Create with the latest analysis. A recap is about the past and does not expire.

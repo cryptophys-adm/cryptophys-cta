@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-04 (Harmonic outcome log, studio only, off by default)
+- feat(harmonic): the owner's "ya, buat PR pencatat hasil harmonic". For each harmonic pattern whose post was published, the log records what happened next, from xauusd's own fields only:
+  - T1 reached and when;
+  - T2 reached and when;
+  - how it ended (invalidated or expired) and when;
+  - the pattern's numbers, chart and trend at posting, so results can be split by chart and by trend.
+  - Each time is set once and never overwritten. The same reading twice changes no outcome.
+  - A row closes when the pattern ends, when it has been gone for 3 bars ("lost"), or after its chart's 120-bar lookback.
+  - It uses the drafting pass's own answer (one read a pass). It reads nothing when nothing is published and nothing is open, and it keeps reading while rows are open.
+  - An answer it cannot read records nothing.
+- Storage: a new Desk table, `harmonic_outcomes`.
+- Studio only, never public or posted, no model text:
+  - a "Harmonic outcomes" block on the Performance page, with the approver's switch and the counts per chart, per trend and in all;
+  - `GET /api/studio/harmonic-outcomes` (approver or service token);
+  - `POST` for the switch (approver).
+- Off by default: the var `HARMONIC_OUTCOMES` ships "off" as a kill switch, and the studio switch is off.
+- Tests HO1 to HO7.
+
 ## 2026-12-04 (Carousel and Story: their own boxes in a channel's Content)
 - feat(settings): the daily carousel and story are their own kinds (owner 2026-12-04: "Pisahkan saklarnya"). Until now they followed the Key-level map kind, so with Key-level map off on Threads and Instagram, the D1 close's 2 carousels and the story were dropped as `kind_off` (23:09 UTC on 3 December).
   - `KINDS` adds `carousel` ("Carousel") and `story` ("Story"). `KIND_CHANNELS` limits them to Threads and Instagram (carousel) and Instagram (story). The studio shows each box only there; a tick elsewhere is not kept.

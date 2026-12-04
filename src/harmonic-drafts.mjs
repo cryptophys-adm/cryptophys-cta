@@ -131,7 +131,11 @@ export function readPattern(p) {
   if (typeof p.id !== "string" || !ID.test(p.id)) return { error: "bad_id" };
   if (!PATTERNS.includes(p.pattern) || typeof p.name !== "string" || !NAME.test(p.name)) return { error: "bad_name" };
   if (p.direction !== "bullish" && p.direction !== "bearish") return { error: "bad_direction" };
-  const out = { id: p.id, chart: c.code, pattern: p.pattern, name: p.name, direction: p.direction, state: p.state };
+  // `ended` (xauusd PR 848): null while live, { reason, at_ms } once dead; the outcome log reads it as sent.
+  const ended = p.ended === undefined || p.ended === null ? null
+    : keysOnly(p.ended, ["reason", "at_ms"]) && ["invalidated", "expired"].includes(p.ended.reason) && pos(p.ended.at_ms) ? { reason: p.ended.reason, at_ms: p.ended.at_ms } : undefined;
+  if (ended === undefined) return { error: "bad_ended" };
+  const out = { id: p.id, chart: c.code, pattern: p.pattern, name: p.name, direction: p.direction, state: p.state, ended };
   // Before D the rest is not needed (and not posted).
   if (!POSTED_STATES.includes(p.state) && p.state !== "INVALIDATED") return out;
   if (!keysOnly(p.points, POINTS) || POINTS.some((k) => !p.points[k])) return { error: "no_d" };
@@ -156,7 +160,7 @@ export function readPattern(p) {
     if (!LEG[t.leg] || !pos(t.t1) || !pos(t.t2) || typeof t.t1_reached !== "boolean" || typeof t.t2_reached !== "boolean"
       || msOrNull(t.t1_reached_ms ?? null) === undefined || msOrNull(t.t2_reached_ms ?? null) === undefined) return { error: "bad_targets" };
     if (!(up ? D < t.t1 && t.t1 < t.t2 : D > t.t1 && t.t1 > t.t2)) return { error: "levels_not_sane" };
-    targets = { leg: LEG[t.leg], t1: { price: t.t1, reached: t.t1_reached }, t2: { price: t.t2, reached: t.t2_reached } };
+    targets = { leg: LEG[t.leg], t1: { price: t.t1, reached: t.t1_reached, at_ms: t.t1_reached_ms ?? null }, t2: { price: t.t2, reached: t.t2_reached, at_ms: t.t2_reached_ms ?? null } };
   }
   const trend = readTrend(p.trend);
   if (trend?.error) return { error: trend.error };
@@ -295,7 +299,9 @@ export function harmonicOverlay(p, status = "active") {
   return { price: null, zones: [], chart: p.chart,
     harmonic: { id: p.id, chart: p.chart, pattern: p.pattern, name: p.name, direction: p.direction, status, leg: p.targets?.leg ?? null,
       points: Object.fromEntries(Object.entries(p.points).map(([k, q]) => [k, { price: q.price, time: iso(q.time) }])),
-      prz: { ...p.prz }, invalidation: p.invalidation, t1: p.targets?.t1.price ?? null, t2: p.targets?.t2.price ?? null } };
+      prz: { ...p.prz }, invalidation: p.invalidation, t1: p.targets?.t1.price ?? null, t2: p.targets?.t2.price ?? null,
+      // the trend as posted (the outcome log splits by it; the card draws nothing from it)
+      trend: p.trend ? { bias: p.trend.bias, with: p.trend.with, charts: [...p.trend.charts] } : null } };
 }
 
 /** Pure: "fresh" when D formed within HARMONIC_FRESH_BARS of the chart's last close (not after it), else "stale" or "unknown". */
