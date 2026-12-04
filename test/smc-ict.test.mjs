@@ -172,7 +172,20 @@ test("KLS7 smc_ict feed and legacy feed are unchanged by the confluence path", (
   assert.equal(chartMapText(emptyLegacy, MAP, { channel: "telegram" }), null);
   assert.equal(keyLevelsText(emptyLegacy, { channel: "telegram" }), null);
   assert.deepEqual(dueChartMaps(emptyLegacy, { now: NOW }), []);
-  assert.deepEqual(dueChartMaps({ ...SMC, zones_by_chart: { H1: [], H4: [], D1: [] } }, { now: NOW }), [], "smc_ict without zones: no map, as #148");
+  assert.deepEqual(dueChartMaps({ ...SMC, zones_by_chart: { H1: [], H4: [], D1: [] } }, { now: NOW }), [], "an smc_ict feed without zone_set (before xauusd #870): no map, as #148");
+});
+
+test("KLS9 xauusd #870's smc_ict feed (key_level_set and zone_set both): the same basis wording and liquidity; an empty chart has the neutral line", () => {
+  const both = { ...SMC, zone_set: ZONE_SET_CONFLUENCE };
+  for (const channel of ["threads", "telegram", "instagram", "x"]) assert.equal(chartMapText(both, MAP, { channel }), chartMapText(SMC, MAP, { channel }), channel);
+  const empty = { ...both, zones: [], zones_by_chart: { H1: [], H4: [], D1: [] } };
+  const known = new Set(["levels:H4:20261204T040000Z:telegram"]);
+  assert.deepEqual(dueChartMaps(empty, { now: NOW, known }), [{ charts: ["H1"], closed: CLOSE }]);
+  const t = chartMapText(empty, MAP, { channel: "telegram" });
+  assert.ok(t.includes(NO_CONFLUENCE_LINE) && t.includes("Liquidity to watch"), "the neutral line, then the liquidity xauusd gives");
+  assert.equal(guard(t).pass, true, JSON.stringify(guard(t).failures));
+  // #870 always gives every chart's list; a chart not read has no close (closed[chart] null), so no map is due for it
+  assert.deepEqual(dueChartMaps({ ...empty, closed: { ...empty.closed, H1: null } }, { now: NOW, known }), []);
 });
 
 test("KLS8 empty confluence: no level list, one neutral line; the map is still posted, passes the guardian, and has no zone to draw", () => {
