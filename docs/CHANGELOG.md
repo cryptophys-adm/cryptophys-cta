@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-04 (Harmonic outcome log, studio only, off by default)
+- feat(harmonic): the owner's "ya, buat PR pencatat hasil harmonic". For each harmonic pattern whose post was published, the log records what happened next, from xauusd's own fields only:
+  - T1 reached and when;
+  - T2 reached and when;
+  - how it ended (invalidated or expired) and when;
+  - the pattern's numbers, chart and trend at posting, so results can be split by chart and by trend.
+  - Each time is set once and never overwritten. The same reading twice changes no outcome.
+  - A row closes when the pattern ends, when it has been gone for 3 bars ("lost"), or after its chart's 120-bar lookback.
+  - It uses the drafting pass's own answer (one read a pass). It reads nothing when nothing is published and nothing is open, and it keeps reading while rows are open.
+  - An answer it cannot read records nothing.
+- Storage: a new Desk table, `harmonic_outcomes`.
+- Studio only, never public or posted, no model text:
+  - a "Harmonic outcomes" block on the Performance page, with the approver's switch and the counts per chart, per trend and in all;
+  - `GET /api/studio/harmonic-outcomes` (approver or service token);
+  - `POST` for the switch (approver).
+- Off by default. The approver's studio switch alone decides; it is off until ticked, and turning it on needs no deploy. A var `HARMONIC_OUTCOMES` set to "off" is a kill switch; it is not set in `wrangler.jsonc`.
+- Tests HO1 to HO7.
+
 ## 2026-12-04 (Auto-approve: Carousel and Reel boxes)
 - feat(settings): the carousel and the reel are their own auto-approve choices (owner 2026-12-04: "carousel dan reel belum ada pilihan di auto approve").
   - `AUTO_KINDS` adds `carousel` and `reel`. The studio shows Carousel on Threads and Instagram, Story and Reel on Instagram only (`KIND_CHANNELS`); a tick elsewhere is not kept.
