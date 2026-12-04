@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 (Chart-only images for patterns, harmonics and the daily recap)
+- feat(card): pattern, invalidated-pattern, harmonic, invalidated-harmonic and daily-recap cards are chart-only, as the key-level map's (owner 2026-12-04, through the orchestrator: "gambar baiknya tidak diisi detail penjelasan detail cukup gambar dan judulnya karena detailnya ada di caption"): a short title ("XAUUSD · H1 Falling wedge · confirmed", "XAUUSD · H4 Bat · harmonic pattern", "XAUUSD · daily recap · 4 Dec 2026"; `cardTitle`), the Education badge, the larger chart and the footer "Chart by TradingView · Education only · not financial advice". The details stay in the caption. As on the key-level map ("zones and structure only, fitted range"), a pattern card draws the pattern and its own band only, with no key-level zone (`cardZones`), and a pattern or harmonic card's price scale is fitted to its own numbers and the price. The War Room reading keeps its panel. The carousel's chart slide and the story's card frame already use the chart-only map card; their text slides and frames are unchanged here.
+- Tests: SM7; the card test reads the panel on a War Room card.
+
 ## 2026-12-04 (Key levels: the structure map, with confirmation and invalidation, and its card)
 - feat(key-levels): the key-level maps lead with market structure, and the older key levels back each zone (owner 2026-12-04, through the orchestrator):
   - Quotes: "jangan bawa nama smc/ict di post. gunakan seperti di market structure supply/demand, Order Block, Demand/Supply Breaker. Area to watch premium/discount. Pada area tersebut baru validasi dengan info dari key level lama"; then "tidak perlu pakai kata validation, zone atau harga harus tetap ditampilkan seperti versi sebelumnya"; then "jangan lupa zona zona / level harganya, termasuk konfirmasi dan invalidasi" and "sesuaikan juga gambarnya".

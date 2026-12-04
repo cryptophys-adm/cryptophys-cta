@@ -71,7 +71,7 @@ export function widgetConfig({ symbol, chart, height = 700 }) {
 // cukup gambar dan judulnya karena detailnya ada di caption. Yg penting di chart sudah jelas."): a key-level map's card
 // (and its reel) is the chart and a short title; every detail is in the caption. The footer keeps TradingView's credit and
 // "Education only · not financial advice" (rule 3).
-export const CHART_ONLY_KINDS = Object.freeze(["key_levels", "reel"]);
+export const CHART_ONLY_KINDS = Object.freeze(["key_levels", "reel", "pattern", "pattern_invalidated", "harmonic", "harmonic_invalidated", "daily_recap"]);
 export const chartOnly = (draft) => CHART_ONLY_KINDS.includes(draft?.kind);
 export const CHART_ONLY_FOOTER = "Education only · not financial advice";
 const CARD_HEADER = 110, TITLE_BAR = 76, CHART_ONLY_FOOTER_H = 96;
@@ -84,12 +84,25 @@ export function cardSize(draft) {
   return { width: CARD_WIDTH, height: chartOnly(draft) && !fullPage(draft) ? CARD_HEADER + TITLE_BAR + CHART_ONLY_CHART_H + CHART_ONLY_FOOTER_H : CARD_HEIGHT };
 }
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** A chart-only card's title: "XAUUSD · H4 + H1 key-level map · 4 Dec 2026 17:00 UTC" from the map's id. */
+/**
+ * A chart-only card's title: "XAUUSD · H4 + H1 key-level map · 4 Dec 2026 17:00 UTC" from the map's id; "XAUUSD · H1 Falling
+ * wedge · confirmed" for a pattern; "XAUUSD · H4 Gartley · harmonic pattern" for a harmonic; "XAUUSD · daily recap · 4 Dec
+ * 2026"; else the text's first line.
+ */
 export function cardTitle(draft) {
   const m = /^levels:((?:D1|H4|H1)(?:\+(?:D1|H4|H1))*):(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/.exec(String(draft?.id ?? ""));
   if (m) return `XAUUSD · ${m[1].split("+").join(" + ")} key-level map · ${Number(m[4])} ${MONTH_SHORT[Number(m[3]) - 1]} ${m[2]} ${m[5]}:${m[6]} UTC`;
+  const chart = chartOf(draft);
+  const name = (x) => String(x ?? "").replace(/<[^>]*>/g, "").replace(/[^A-Za-z0-9 ()'+/-]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const p = draft?.overlay?.pattern, h = draft?.overlay?.harmonic;
+  if ((draft?.kind === "pattern" || draft?.kind === "pattern_invalidated") && name(p?.name))
+    return `XAUUSD · ${chart} ${name(p.name)} · ${draft.kind === "pattern_invalidated" || p.status === "invalidated" ? "invalidated" : p.status === "confirmed" ? "confirmed" : "forming"}`;
+  if ((draft?.kind === "harmonic" || draft?.kind === "harmonic_invalidated") && name(h?.name))
+    return `XAUUSD · ${chart} ${name(h.name)} · ${draft.kind === "harmonic_invalidated" || h.status === "invalidated" ? "invalidated" : "harmonic pattern"}`;
+  const d = /^daily:(\d{4})-(\d{2})-(\d{2}):/.exec(String(draft?.id ?? ""));
+  if (draft?.kind === "daily_recap" && d) return `XAUUSD · daily recap · ${Number(d[3])} ${MONTH_SHORT[Number(d[2]) - 1]} ${d[1]}`;
   const [first = ""] = panelLines(draft?.text);
-  return first.replace(/^Education\s*[·-]\s*/i, "") || "XAUUSD key-level map";
+  return first.replace(/^Education\s*[·-]\s*/i, "") || `XAUUSD ${KIND_LABEL[draft?.kind] ?? "chart"}`.toLowerCase().replace(/^xauusd/, "XAUUSD");
 }
 /** Where a card's chart sits (the video cuts it from there): under the header, and under the title on a chart-only card. */
 export function cardChartBox(draft, { disclaimers = [] } = {}) {
@@ -192,10 +205,15 @@ export const CARD_BARS = Object.freeze({ M1: 90, M5: 96, M15: 96, H1: 90, H4: 70
 /** A harmonic card's points, anchored on their candles by each point's bar-close time (xauusd PR 848's `time_ms`). */
 export const HARMONIC_POINTS = Object.freeze(["X", "A", "B", "C", "D"]);
 
+/**
+ * The zones a card draws: none on a pattern card, which shows the pattern and its own band only (owner 2026-12-04,
+ * through the orchestrator: "zones and structure only, fitted range"; for a pattern, "the pattern plus its zone only").
+ */
+export const cardZones = (overlay) => (overlay?.pattern ? [] : overlay?.zones ?? []);
 /** The prices an overlay draws (for the chart's price range and its pixel mapping). */
 export function overlayPrices(overlay) {
   const out = [];
-  for (const z of overlay?.zones ?? []) out.push(z.low, z.high);
+  for (const z of cardZones(overlay)) out.push(z.low, z.high);
   // a structure map's card draws no liquidity (owner 2026-12-04: "fokus hanya zone dan smc"; the caption lists it)
   if (!overlay?.structure) for (const l of overlay?.liquidity ?? []) out.push(l.low, l.high);
   const p = overlay?.pattern;
@@ -365,7 +383,7 @@ export function overlayLabels(overlay) {
   const out = [];
   if (overlay?.harmonic) return harmonicLabels(overlay.harmonic);
   if (overlay?.structure) return structureLabels(overlay);
-  for (const z of overlay?.zones ?? []) out.push(zoneLabel(z));
+  for (const z of cardZones(overlay)) out.push(zoneLabel(z));
   for (const l of overlay?.liquidity ?? []) out.push(liquidityLabel(l));
   const p = overlay?.pattern;
   if (p) {
@@ -393,7 +411,7 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
     parts.push(`<rect x="${(now + 6).toFixed(1)}" y="${(frame.y + geo.pane.y).toFixed(1)}" width="${(right - now - 6).toFixed(1)}" height="${geo.pane.h.toFixed(1)}" fill="${GOLD}" fill-opacity="0.06"/>`);
     parts.push(tag(right - 10, frame.y + geo.pane.y + 54, "Projection area", { color: GOLD, anchor: "end", size: 17 }));
   }
-  for (const z of overlay?.zones ?? []) {
+  for (const z of cardZones(overlay)) {
     const st = ZONE_STYLE[z.role] ?? ZONE_STYLE.at_price;
     const top = Y(z.high), bottom = Y(z.low), h = Math.max(4, bottom - top);
     parts.push(`<rect x="${left.toFixed(1)}" y="${top.toFixed(1)}" width="${(right - left).toFixed(1)}" height="${h.toFixed(1)}" fill="${st.fill}" fill-opacity="0.2" stroke="${st.fill}" stroke-opacity="0.65" stroke-width="1.5"/>`);

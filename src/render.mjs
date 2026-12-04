@@ -6,7 +6,7 @@ import { mp4Layout } from "./mp4.mjs";
 import { muxVoice } from "./mux.mjs";
 import { videoHtml, videoScript, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_SECONDS } from "./video.mjs";
 import { setWebmDuration, webmDuration } from "./webm.mjs";
-import { cardHtml, cardSize, chartOf, CARD_WIDTH, CARD_BARS, STRUCTURE_BARS, overlayPrices, overlayExtraPrices, overlayTimes, measureInChart, geometryProblem, harmonicGeometryProblem, overlaySvg } from "./card.mjs";
+import { cardHtml, cardSize, chartOf, chartOnly, CARD_WIDTH, CARD_BARS, STRUCTURE_BARS, overlayPrices, overlayExtraPrices, overlayTimes, measureInChart, geometryProblem, harmonicGeometryProblem, overlaySvg } from "./card.mjs";
 import { slideHtml, SLIDE_WIDTH, SLIDE_HEIGHT } from "./agent/carousel.mjs";
 import { storyHtml, FRAME_WIDTH, FRAME_HEIGHT } from "./agent/story.mjs";
 
@@ -38,7 +38,7 @@ export async function renderCard(draft, brand, { launch, disclaimers = [], timeo
       const confirmed = draft.overlay.pattern?.status === "confirmed" && draft.overlay.pattern.projection != null;
       // A harmonic card: room on the right for the PRZ box and T1/T2.
       const future = draft.overlay.harmonic ? 0.3 : confirmed ? 0.3 : draft.overlay.pattern ? 0.22 : 0.08;
-      const geo = await frame.evaluate(measureInChart, { prices, futureShare: future, bars: (draft.overlay.structure ? STRUCTURE_BARS : CARD_BARS)[chartOf(draft)] ?? 70, times: overlayTimes(draft.overlay), extra: overlayExtraPrices(draft.overlay), fit: draft.overlay.structure === true });
+      const geo = await frame.evaluate(measureInChart, { prices, futureShare: future, bars: (draft.overlay.structure ? STRUCTURE_BARS : CARD_BARS)[chartOf(draft)] ?? 70, times: overlayTimes(draft.overlay), extra: overlayExtraPrices(draft.overlay), fit: draft.overlay.structure === true || (chartOnly(draft) && Boolean(draft.overlay.pattern || draft.overlay.harmonic)) });
       const problem = geometryProblem(geo, prices) ?? harmonicGeometryProblem(geo, draft.overlay);
       if (problem) throw new Error(`the overlay cannot be placed (${problem})`);
       const offset = await page.evaluate(() => {
