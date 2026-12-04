@@ -20,7 +20,7 @@
   - The latest BOS or CHoCH gets a marker at `event.level` (never the protected level).
   - EQ (dotted) with Premium/Discount only when `structure_map.range[chart].eq` falls inside the chart's scale.
   - No liquidity lines and no separate invalidation lines; the caption carries them. No arrows and no BUY/SELL.
-  - The price scale is fitted to the listed zones, the price and the event's level with a small pad, over the last 60 bars (2.5 days on H1; `STRUCTURE_BARS`, `measureInChart` `fit`).
+  - The price scale is fitted to the listed zones, the price, the event's level and the last 12 candles' high and low (so the recent candles are never cut), with a small pad, over the last 60 bars (2.5 days on H1; `STRUCTURE_BARS`, `measureInChart` `fit`).
 - feat(card): chart-only images for the key-level map and the reel (owner 2026-12-04, through the orchestrator: "gambar baiknya tidak diisi detail penjelasan detail cukup gambar dan judulnya karena detailnya ada di caption").
   - A short title ("XAUUSD · H1 key-level map · 4 Dec 2026 17:00 UTC", `cardTitle`), the Education badge, the earlier 700-pixel chart box (`cardChartBox`; the card is 1080 x 982, `cardSize`; the carousel's chart slide keeps the 4:5 page), and the footer "Chart by TradingView · Education only · not financial advice". No text panel.
   - The reel's frames use the same chart box, its height capped for the video.

@@ -252,8 +252,9 @@ export function measureInChart({ prices, futureShare, bars = 70, times = [], ext
   ts.setBarSpacing(spacing);
   ts.setRightOffset(Math.max(3, Math.round((ts.width() * futureShare) / spacing)));
   let lo = Math.min(...prices), hi = Math.max(...prices);
-  // `fit` (a structure map's card): the scale is the levels' own, so the zones are large; candles beyond it are cut
-  for (let i = Math.max(0, last - bars + 1); i <= last && !fit; i += 1) {
+  // `fit` (a structure map's card): the scale is the levels' own and the last 12 candles', so the zones are large and the
+  // recent candles whole; older candles beyond it are cut
+  for (let i = Math.max(0, last - (fit ? 12 : bars) + 1); i <= last; i += 1) {
     const v = s.bars().valueAt(i);
     if (v && Number.isFinite(v[2]) && Number.isFinite(v[3])) { hi = Math.max(hi, v[2]); lo = Math.min(lo, v[3]); }
   }

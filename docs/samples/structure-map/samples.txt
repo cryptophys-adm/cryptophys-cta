@@ -1,6 +1,6 @@
-Live price at render: 3762.96 (levels synthetic, placed around it). Guardian: telegram true, threads true, x true
-===== telegram (1729 chars; card 168297 bytes JPEG)
-Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
+Live price at render: 3761.8 (levels synthetic, placed around it). Guardian: telegram true, threads true, x true
+===== telegram (1729 chars; card 168878 bytes JPEG)
+Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 6:00 PM UTC
 Price when read: P1
 
 H1:
@@ -28,10 +28,10 @@ Liquidity to watch (levels, not trade objectives):
 Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
 #XAUUSD #gold
 
-overlay: {"price":3762.96,"structure":true,"zones":[{"role":"supply","low":3785.54,"high":3794.95,"strength":"strong","label":"H1 Supply Order Block","invalidation":3794.95,"chart":"H1"},{"role":"supply","low":3804.35,"high":3808.12,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3808.12,"chart":"H1"},{"role":"demand","low":3734.74,"high":3744.15,"strength":"medium","label":"H1 Demand Breaker","invalidation":3734.74,"chart":"H1"},{"role":"supply","low":3750.17,"high":3754.68,"strength":"medium","label":"H1 Supply Order Block","invalidation":3750.17,"chart":"H1","passed":true}],"range":{"eq":3768.6},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T11:00:00.000Z","level":3758.44},"chart":"H1"}
+overlay: {"price":3761.8,"structure":true,"zones":[{"role":"supply","low":3784.37,"high":3793.78,"strength":"strong","label":"H1 Supply Order Block","invalidation":3793.78,"chart":"H1"},{"role":"supply","low":3803.18,"high":3806.94,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3806.94,"chart":"H1"},{"role":"demand","low":3733.59,"high":3742.99,"strength":"medium","label":"H1 Demand Breaker","invalidation":3733.59,"chart":"H1"},{"role":"supply","low":3749.01,"high":3753.52,"strength":"medium","label":"H1 Supply Order Block","invalidation":3749.01,"chart":"H1","passed":true}],"range":{"eq":3767.44},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","level":3757.29},"chart":"H1"}
 
-===== threads (455 chars; card 156323 bytes JPEG)
-Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
+===== threads (455 chars; card 163729 bytes JPEG)
+Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 6:00 PM UTC
 Price when read: P1
 
 H1:
@@ -43,10 +43,10 @@ Area to watch, ahead (below price):
 
 Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
 
-overlay: {"price":3762.96,"structure":true,"zones":[{"role":"supply","low":3785.54,"high":3794.95,"strength":"strong","label":"H1 Supply Order Block","invalidation":3794.95,"chart":"H1"},{"role":"supply","low":3804.35,"high":3808.12,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3808.12,"chart":"H1"},{"role":"demand","low":3734.74,"high":3744.15,"strength":"medium","label":"H1 Demand Breaker","invalidation":3734.74,"chart":"H1"}],"range":{"eq":3768.6},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T11:00:00.000Z","level":3758.44},"chart":"H1"}
+overlay: {"price":3761.8,"structure":true,"zones":[{"role":"supply","low":3784.37,"high":3793.78,"strength":"strong","label":"H1 Supply Order Block","invalidation":3793.78,"chart":"H1"},{"role":"supply","low":3803.18,"high":3806.94,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3806.94,"chart":"H1"},{"role":"demand","low":3733.59,"high":3742.99,"strength":"medium","label":"H1 Demand Breaker","invalidation":3733.59,"chart":"H1"}],"range":{"eq":3767.44},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","level":3757.29},"chart":"H1"}
 
-===== x (223 chars; card 141813 bytes JPEG)
-Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
+===== x (223 chars; card 151017 bytes JPEG)
+Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 6:00 PM UTC
 Price when read: P1
 
 H1:
@@ -55,4 +55,4 @@ H1:
 Education only. Not financial advice.
 #XAUUSD #gold
 
-overlay: {"price":3762.96,"structure":true,"zones":[{"role":"supply","low":3785.54,"high":3794.95,"strength":"strong","label":"H1 Supply Order Block","invalidation":3794.95,"chart":"H1"}],"range":{"eq":3768.6},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T11:00:00.000Z","level":3758.44},"chart":"H1"}
+overlay: {"price":3761.8,"structure":true,"zones":[{"role":"supply","low":3784.37,"high":3793.78,"strength":"strong","label":"H1 Supply Order Block","invalidation":3793.78,"chart":"H1"}],"range":{"eq":3767.44},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","level":3757.29},"chart":"H1"}

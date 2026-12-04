@@ -215,6 +215,17 @@ test("the in-chart measurement: widens the view, sets the price range over the l
     const [, from, to] = calls.find((c) => c[0] === "range");
     assert.ok(from < 3820.4 && to > 3905.2, "the range covers the levels");
     assert.equal(geometryProblem(geo, [3905.2, 3820.4]), null);
+    // `fit` (a structure map's card): the levels and the last 12 candles only; an older candle's extreme is cut
+    bars[50] = [50, 0, 3990, 3700, 3875];
+    bars[95] = [95, 0, 3893, 3851, 3875];
+    calls.length = 0;
+    measureInChart({ prices: [3880, 3885], futureShare: 0.08, bars: 60, fit: true });
+    const [, fFrom, fTo] = calls.find((c) => c[0] === "range");
+    assert.ok(fFrom < 3851 && fFrom > 3840 && fTo > 3893 && fTo < 3905, `the recent candles whole, the older one cut: ${fFrom}–${fTo}`);
+    calls.length = 0;
+    measureInChart({ prices: [3880, 3885], futureShare: 0.08, bars: 60 });
+    const [, wFrom, wTo] = calls.find((c) => c[0] === "range");
+    assert.ok(wFrom < 3700 && wTo > 3990, "without fit, every shown candle");
     delete globalThis.window.chartWidget;
     assert.deepEqual(measureInChart({ prices: [1], futureShare: 0.1 }), { error: "no chart model" });
   } finally { delete globalThis.window; }
