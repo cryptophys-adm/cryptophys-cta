@@ -27,7 +27,7 @@ export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: 
  * with its Key-level map posts off. They were the Key-level map's family before. Each is made only on its channels
  * (CAROUSEL_CHANNELS, STORY_CHANNELS; a test keeps them equal), so the studio shows its box only there.
  */
-export const KIND_CHANNELS = Object.freeze({ carousel: Object.freeze(["threads", "instagram"]), story: Object.freeze(["instagram"]) });
+export const KIND_CHANNELS = Object.freeze({ carousel: Object.freeze(["threads", "instagram"]), story: Object.freeze(["instagram"]), reel: Object.freeze(["instagram"]) });
 export const kindFits = (channel, kind) => !KIND_CHANNELS[kind] || KIND_CHANNELS[kind].includes(channel);
 /** The settings' kinds that are not post kinds of their own for the Create page or the content mix. */
 export const SETTINGS_ONLY_KINDS = Object.freeze(["carousel", "story", HARMONIC]);
@@ -50,13 +50,17 @@ export { HARMONIC_CHARTS, HARMONIC_DEFAULT_CHARTS };
  * The kinds a channel may approve automatically, 15 minutes after a draft is ready (owner 2026-11-25: "Chart pattern
  * (confirmed), Key-level map, Daily recap, War Room"; src/agent/auto-approve.mjs). Never a custom post.
  */
-export const AUTO_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "story", HARMONIC]);
-export const AUTO_KIND_NAMES = Object.freeze({ ...KIND_NAMES, warroom: "War Room", story: "Story" });
+// The carousel and the reel are their own auto kinds (owner 2026-12-04: "carousel dan reel belum ada pilihan di auto
+// approve"): the carousel followed the Key-level map's auto-approve; the reel was approved by a person only (E4), and
+// stays so until a person ticks it on Instagram. Each shows only on its channels (KIND_CHANNELS, kindFits).
+export const AUTO_KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "carousel", "story", "reel", HARMONIC]);
+export const AUTO_KIND_NAMES = Object.freeze({ ...KIND_NAMES, warroom: "War Room", story: "Story", reel: "Reel" });
 /**
  * The channels that approve automatically by default: the agent's phase 1, Threads, with the four kinds the owner chose;
  * Instagram's daily story (cta-story, owner 2026-12-02: "Auto-approve both").
  */
-export const AUTO_DEFAULTS = Object.freeze({ threads: Object.freeze(["key_levels", "pattern", "daily_recap", "warroom"]), instagram: Object.freeze(["story"]) });
+// Threads' carousel, approved with its Key-level map before 2026-12-04, keeps that by default.
+export const AUTO_DEFAULTS = Object.freeze({ threads: Object.freeze(["key_levels", "pattern", "daily_recap", "warroom", "carousel"]), instagram: Object.freeze(["story"]) });
 /**
  * An auto kind added after a channel's settings were saved: a stored row saved before `since` gets it as its default did
  * (the owner chose it for those channels); a row a person saved since keeps that person's choice.
@@ -64,6 +68,15 @@ export const AUTO_DEFAULTS = Object.freeze({ threads: Object.freeze(["key_levels
 // `since` is before the change that brings the kind (PR #127, opened 2026-12-02 03:34 UTC): only a row saved under the
 // old Channels page, which never showed the kind, gets it; any later save is a person's choice (orchestrator review of #127).
 export const AUTO_ADDED = Object.freeze({ story: Object.freeze({ since: "2026-12-02T03:34:00.000Z", channels: Object.freeze(["instagram"]) }) });
+/**
+ * An auto kind split from the Key-level map's auto-approve (owner 2026-12-04): a stored row saved before `since` that
+ * approved key-level maps by itself gets the carousel and the story too, as it did then (the reel never was); a row a
+ * person saved since keeps that person's choice. `since` is the change's own time (PR opened 2026-12-04 01:30 UTC).
+ */
+export const AUTO_SPLIT = Object.freeze({
+  carousel: Object.freeze({ since: "2026-12-04T01:30:00.000Z", from: "key_levels" }),
+  story: Object.freeze({ since: "2026-12-04T01:30:00.000Z", from: "key_levels" })
+});
 export const DAYS = Object.freeze(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
 export const TIMEZONE = "Asia/Jakarta";
 const MEDIA_FORMAT = { none: "text", image: "image", video: "video" };
@@ -145,7 +158,7 @@ export function normalizeSettings(channel, input) {
   }
   if ("auto_approve" in input) {
     if (!Array.isArray(input.auto_approve) || input.auto_approve.some((k) => !AUTO_KINDS.includes(k))) return { ok: false, error: `auto_approve: kinds among ${AUTO_KINDS.join(", ")}` };
-    out.auto_approve = AUTO_KINDS.filter((k) => input.auto_approve.includes(k));
+    out.auto_approve = AUTO_KINDS.filter((k) => input.auto_approve.includes(k) && kindFits(channel, k));
   }
   if ("harmonic_charts" in input) {
     // 1m is retired (owner 2026-12-03: "TF mulai 5m saja"): a setting that still names it keeps the rest without it.
@@ -169,7 +182,8 @@ export function normalizeSettings(channel, input) {
 
 /**
  * Merges stored settings over the defaults (a stored row from an older shape keeps working). `meta`: each stored row's
- * updated_at, for AUTO_ADDED (a row saved before an auto kind existed gets it, as its default would have) and KINDS_ADDED
+ * updated_at, for AUTO_ADDED (a row saved before an auto kind existed gets it, as its default would have), AUTO_SPLIT
+ * (a row saved before the carousel and the story left the Key-level map's auto-approve gets them where it had it) and KINDS_ADDED
  * (a row saved before a kind left its family gets it where it took the family).
  */
 export function effectiveSettings(stored = {}, meta = {}) {
@@ -181,8 +195,9 @@ export function effectiveSettings(stored = {}, meta = {}) {
     const before = (since) => !Number.isFinite(saved) || saved < Date.parse(since);
     const added = Object.entries(AUTO_ADDED).filter(([k, a]) => a.channels.includes(c) && !n.settings.auto_approve.includes(k) && before(a.since)).map(([k]) => k);
     const split = "kinds" in s ? Object.entries(KINDS_ADDED).filter(([k, a]) => kindFits(c, k) && !n.settings.kinds.includes(k) && n.settings.kinds.includes(a.from) && before(a.since)).map(([k]) => k) : [];
+    const autoSplit = "auto_approve" in s ? Object.entries(AUTO_SPLIT).filter(([k, a]) => kindFits(c, k) && !n.settings.auto_approve.includes(k) && n.settings.auto_approve.includes(a.from) && before(a.since)).map(([k]) => k) : [];
     let out = n.settings;
-    if (added.length) out = { ...out, auto_approve: AUTO_KINDS.filter((k) => out.auto_approve.includes(k) || added.includes(k)) };
+    if (added.length || autoSplit.length) out = { ...out, auto_approve: AUTO_KINDS.filter((k) => out.auto_approve.includes(k) || added.includes(k) || autoSplit.includes(k)) };
     if (split.length) out = { ...out, kinds: KINDS.filter((k) => out.kinds.includes(k) || split.includes(k)) };
     return [c, out];
   }));

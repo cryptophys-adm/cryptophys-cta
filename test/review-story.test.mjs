@@ -188,7 +188,7 @@ test("the settings: the review follows the Daily recap, the story is its own kin
   assert.equal(kindFamily("story"), "story", "its own kind since 2026-12-04 (owner: \"Pisahkan saklarnya\")");
   assert.ok(AUTO_KINDS.includes("story"));
   assert.deepEqual(defaultSettings("instagram").auto_approve, ["story"]);
-  assert.deepEqual(defaultSettings("threads").auto_approve, ["key_levels", "pattern", "daily_recap", "warroom"]);
+  assert.deepEqual(defaultSettings("threads").auto_approve, ["key_levels", "pattern", "daily_recap", "warroom", "carousel"]);
   const row = { instagram: { auto_approve: [] } };
   assert.deepEqual(effectiveSettings(row, { instagram: { updated_at: "2026-11-20T00:00:00.000Z" } }).instagram.auto_approve, ["story"], "saved before the story existed: its default");
   assert.deepEqual(effectiveSettings(row, { instagram: { updated_at: "2026-12-03T00:00:00.000Z" } }).instagram.auto_approve, [], "a person's choice after it: kept");
