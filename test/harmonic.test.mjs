@@ -192,19 +192,24 @@ test("HA5 off by default in every channel (drafts, auto-approve, the invalidated
     const d = defaultSettings(c);
     assert.equal(d.kinds.includes("harmonic"), false, `${c}: not drafted by default`);
     assert.equal(d.auto_approve.includes("harmonic"), false, `${c}: not auto-approved by default`);
-    assert.deepEqual(d.harmonic_charts, ["M5", "M15", "H1", "H4", "D1"], `${c}: from 5m up`);
+    assert.deepEqual(d.harmonic_charts, ["M15", "H1", "H4", "D1"], `${c}: from 15m up (5m retired 2026-12-04)`);
     assert.equal(d.harmonic_invalidated, false, `${c}: no invalidated follow-up by default`);
   }
   assert.ok(Object.values(AUTO_DEFAULTS).every((k) => !k.includes("harmonic")));
   // a stored row (saved before the kind existed) keeps its own kinds: off there too
   const stored = effectiveSettings({ telegram: { kinds: ["key_levels", "pattern", "daily_recap"], auto_approve: ["pattern"] } }, { telegram: { updated_at: "2026-12-01T00:00:00Z" } });
   assert.deepEqual([stored.telegram.kinds.includes("harmonic"), stored.telegram.auto_approve.includes("harmonic")], [false, false]);
-  const on = normalizeSettings("telegram", { kinds: ["harmonic"], auto_approve: ["harmonic"], harmonic_charts: ["H1", "M5", "H1"], harmonic_invalidated: true });
-  assert.deepEqual([on.ok, on.settings.kinds, on.settings.auto_approve, on.settings.harmonic_charts, on.settings.harmonic_invalidated], [true, ["harmonic"], ["harmonic"], ["M5", "H1"], true]);
-  // 1m (owner 2026-12-03: "TF mulai 5m saja"): never offered; a stored setting that names it keeps the rest without it
+  const on = normalizeSettings("telegram", { kinds: ["harmonic"], auto_approve: ["harmonic"], harmonic_charts: ["H1", "M15", "H1"], harmonic_invalidated: true });
+  assert.deepEqual([on.ok, on.settings.kinds, on.settings.auto_approve, on.settings.harmonic_charts, on.settings.harmonic_invalidated], [true, ["harmonic"], ["harmonic"], ["M15", "H1"], true]);
+  // 1m (owner 2026-12-03: "TF mulai 5m saja") and 5m (owner 2026-12-04: "ternyata terlalu noise kalau harmonic 5m
+  // diposting di CTA karena terlambat 10menit. Jadi tidak perlu di post saja"): never offered; a stored setting that
+  // names one keeps the rest without it, and saving one is accepted and dropped (a stored row from before)
   assert.equal(HARMONIC_CHARTS.includes("M1"), false);
-  const old = effectiveSettings({ telegram: { kinds: ["harmonic"], harmonic_charts: ["M1", "M5", "H1"], max_per_day: 7 } });
-  assert.deepEqual([old.telegram.harmonic_charts, old.telegram.max_per_day, old.telegram.kinds], [["M5", "H1"], 7, ["harmonic"]]);
+  assert.equal(HARMONIC_CHARTS.includes("M5"), false);
+  const old = effectiveSettings({ telegram: { kinds: ["harmonic"], harmonic_charts: ["M1", "M5", "M15", "H1"], max_per_day: 7 } });
+  assert.deepEqual([old.telegram.harmonic_charts, old.telegram.max_per_day, old.telegram.kinds], [["M15", "H1"], 7, ["harmonic"]]);
+  const saved5m = normalizeSettings("telegram", { kinds: ["harmonic"], harmonic_charts: ["M5", "H1"] });
+  assert.deepEqual([saved5m.ok, saved5m.settings.harmonic_charts], [true, ["H1"]]);
   assert.equal(normalizeSettings("telegram", { harmonic_invalidated: "yes" }).ok, false);
   assert.equal(normalizeSettings("telegram", { harmonic_charts: ["2H"] }).ok, false);
   assert.equal(normalizeSettings("telegram", { harmonic_charts: "H1" }).ok, false);
@@ -288,7 +293,8 @@ test("HA8 the run: nothing, not even the read, while no channel takes the kind; 
   const one = await draftHarmonics(env, { now: NOW });
   assert.deepEqual(asked, [{}], "the first read asks for everything");
   assert.deepEqual(one.added.sort(), [`harmonic:H1:${G}:telegram`, `harmonic:M15:${CY}:telegram`]);
-  assert.deepEqual(one.dropped, [{ id: `harmonic:M5:${CRAB}:telegram`, reason: "levels_missing" }]);
+  // 5m is retired (owner 2026-12-04): a stored setting naming it drafts nothing on 5m, not even a skip
+  assert.equal(one.dropped, undefined);
   assert.equal(getDraft(sql, `harmonic:H1:${G}:telegram`).status, "needs_image", "waits for its card");
   assert.deepEqual(studioSetting(sql, HARMONIC_CLOSE_KEY).value, { at_close_ms: FIXTURE.at_close_ms });
   // the same close: xauusd answers unchanged, no draft work
@@ -576,8 +582,9 @@ test("HA15 the read-only check: does harmonics() parse, its charts and patterns,
   assert.deepEqual(c.patterns_by_chart_and_state, { "15m": { REVERSAL_CONFIRMED: 1 }, H1: { D_IN_PRZ: 1 }, "5m": { D_IN_PRZ: 1 }, H4: { PRZ_PROJECTED: 1 } });
   assert.deepEqual(c.unreadable_patterns, []);
   assert.deepEqual(c.would_draft, []);
-  assert.deepEqual(c.would_skip, { trend_missing: 2, levels_missing: 1 });
-  assert.deepEqual(c.would_skip_patterns, [{ pattern: `15m ${CY}`, reason: "trend_missing" }, { pattern: `H1 ${G}`, reason: "trend_missing" }, { pattern: `5m ${CRAB}`, reason: "levels_missing" }]);
+  // the 5m pattern is read and counted, but the pass no longer looks at 5m (retired 2026-12-04): no skip for it
+  assert.deepEqual(c.would_skip, { trend_missing: 2 });
+  assert.deepEqual(c.would_skip_patterns, [{ pattern: `15m ${CY}`, reason: "trend_missing" }, { pattern: `H1 ${G}`, reason: "trend_missing" }]);
   // with PR-H4's trend: those two would be drafted
   assert.deepEqual(harmonicCheck(fixture(), { now: NOW }).would_draft, [`15m ${CY}`, `H1 ${G}`]);
   // a pattern of another shape is listed, the rest still checked

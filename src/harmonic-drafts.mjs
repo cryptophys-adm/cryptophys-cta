@@ -42,11 +42,13 @@ const BY_CODE = Object.freeze(Object.fromEntries(Object.values(CHART_TABLE).map(
 export const HARMONIC_CHART_OF = Object.freeze(Object.fromEntries(Object.entries(CHART_TABLE).map(([k, c]) => [k, c.code])));
 /**
  * The charts this kind posts from: 5m up (owner 2026-12-03: "koreksi untuk menghindari noise content harmonic invalidated,
- * hanya posting yang didukung trend dan TF mulai 5m saja"). The RPC's 1m is read (its key is known) but never posted,
- * offered or previewed; a stored setting that still names it drops it (RETIRED_CHARTS).
+ * hanya posting yang didukung trend dan TF mulai 5m saja"), then 15m up (owner 2026-12-04: "ternyata terlalu noise kalau
+ * harmonic 5m diposting di CTA karena terlambat 10menit. Jadi tidak perlu di post saja"). The RPC's 1m and 5m are read
+ * (their keys are known) but never posted, offered or previewed; a stored setting that still names one drops it
+ * (RETIRED_CHARTS).
  */
-export const HARMONIC_CHARTS = Object.freeze(["M5", "M15", "H1", "H4", "D1"]);
-export const RETIRED_CHARTS = Object.freeze(["M1"]);
+export const HARMONIC_CHARTS = Object.freeze(["M15", "H1", "H4", "D1"]);
+export const RETIRED_CHARTS = Object.freeze(["M1", "M5"]);
 /**
  * How many a chart makes, from xauusd's study of 13 trading days (2026-11-18 to 12-02, the same detector): posts (D in the
  * PRZ or a reversal) a day, mean and max, and invalidations a day, before the trend filter (fewer pass it). Shown beside
@@ -54,6 +56,7 @@ export const RETIRED_CHARTS = Object.freeze(["M1"]);
  */
 // `with_trend`: xauusd's HMTF-TREND study, the patterns with the higher-timeframe trend (5m up together: about 8.5 a
 // day, peaking near 25). The filter's measured effect is volume only: those patterns did not show better outcomes.
+// M5 stays for the record (retired 2026-12-04): the studio lists HARMONIC_CHARTS only.
 export const HARMONIC_VOLUME = Object.freeze({
   M5: Object.freeze({ mean: 18, max: 33, invalidated: 15, with_trend: Object.freeze({ mean: 7.3, max: 22 }) }),
   M15: Object.freeze({ mean: 5, max: 21, invalidated: 4.5, with_trend: Object.freeze({ mean: 1.2, max: 5 }) }),
@@ -63,7 +66,7 @@ export const HARMONIC_VOLUME = Object.freeze({
   D1: Object.freeze({ mean: 0, max: 0, invalidated: 0, with_trend: Object.freeze({ mean: 0, max: 0 }) })
 });
 /** On by default once a channel takes the kind. */
-export const HARMONIC_DEFAULT_CHARTS = Object.freeze(["M5", "M15", "H1", "H4", "D1"]);
+export const HARMONIC_DEFAULT_CHARTS = Object.freeze(["M15", "H1", "H4", "D1"]);
 /**
  * The channels that post the card with its text: Threads and Telegram (the card as their image, whatever their format),
  * Instagram (the card). Not X: its 280 characters cannot hold the PRZ, the invalidation and both levels with the
@@ -75,6 +78,7 @@ export const HARMONIC_CHANNELS = Object.freeze(["threads", "telegram", "instagra
  * How long a harmonic draft may still be approved or published, per chart, in minutes: never longer than the analysis
  * limit (ANALYSIS_TTL_HOURS, 2 h), and on the small charts a few of its bars (a 5m pattern is old after half an hour).
  */
+// M5 stays: a 5m draft made before the retirement still expires on time.
 export const HARMONIC_TTL_MINUTES = Object.freeze({ M5: 30, M15: 60, H1: 120, H4: 120, D1: 120 });
 /** A pattern is posted only while D's forming is fresh: within this many of its chart's bars of the chart's last close. */
 export const HARMONIC_FRESH_BARS = 3;
