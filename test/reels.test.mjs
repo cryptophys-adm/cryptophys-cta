@@ -71,9 +71,13 @@ test("the reel publisher: our own https MP4 only; REELS with the caption, a boun
   assert.equal(dry.requests[0].params.media_type, "REELS");
 });
 
-test("a reel is the key-level map's family for the settings, but never auto-approved", () => {
+test("a reel is the key-level map's family for the settings; auto-approved only by its own kind, ticked by a person on Instagram (owner 2026-12-04)", async () => {
+  const { normalizeSettings, defaultSettings, AUTO_KINDS } = await import("../src/settings.mjs");
   assert.equal(KIND_FAMILY.reel, "key_levels");
   assert.ok(MANUAL_KINDS.includes("reel"));
-  assert.ok(withFamily(["key_levels"]).includes("carousel"));
-  assert.ok(!withFamily(["key_levels"]).includes("reel"));
+  assert.ok(!withFamily(["key_levels"]).includes("reel"), "never through the Key-level map's auto-approve");
+  assert.ok(AUTO_KINDS.includes("reel") && withFamily(["reel"]).includes("reel"));
+  assert.ok(!defaultSettings("instagram").auto_approve.includes("reel"), "off until a person ticks it");
+  assert.deepEqual(normalizeSettings("instagram", { auto_approve: ["reel"] }).settings.auto_approve, ["reel"]);
+  assert.deepEqual(normalizeSettings("threads", { auto_approve: ["reel", "carousel"] }).settings.auto_approve, ["carousel"], "the reel only on Instagram");
 });

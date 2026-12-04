@@ -605,7 +605,7 @@ export async function runSchedule(env, { now = Date.now(), fetcher } = {}) {
  * draft of a kind it approves automatically that is ready (AUTO_WINDOW_MINUTES, 0 since 2026-11-25) is approved as a person's approval is
  * (the guardian again; an aged analysis draft expires), then published at once or left for the channel's next slot.
  */
-/** The auto-approve kinds with their family: Chart pattern brings the invalidated post and the hourly recap (owner 2026-11-27). */
+/** The auto-approve kinds with their family: Chart pattern brings the invalidated post and the hourly recap (owner 2026-11-27); a manual kind (the reel) only by its own tick. */
 export const withFamily = (kinds) => [...new Set([...(kinds ?? []), ...Object.keys(AUTO_FAMILY).filter((k) => !MANUAL_KINDS.includes(k) && (kinds ?? []).includes(AUTO_FAMILY[k]))])];
 export async function autoApprove(env, settings, { now = Date.now(), fetcher } = {}) {
   const d = desk(env), out = [];

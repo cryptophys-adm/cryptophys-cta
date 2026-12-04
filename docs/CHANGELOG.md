@@ -18,6 +18,14 @@
 - Off by default. The approver's studio switch alone decides; it is off until ticked, and turning it on needs no deploy. A var `HARMONIC_OUTCOMES` set to "off" is a kill switch; it is not set in `wrangler.jsonc`.
 - Tests HO1 to HO7.
 
+## 2026-12-04 (Auto-approve: Carousel and Reel boxes)
+- feat(settings): the carousel and the reel are their own auto-approve choices (owner 2026-12-04: "carousel dan reel belum ada pilihan di auto approve").
+  - `AUTO_KINDS` adds `carousel` and `reel`. The studio shows Carousel on Threads and Instagram, Story and Reel on Instagram only (`KIND_CHANNELS`); a tick elsewhere is not kept.
+  - The carousel and the story no longer follow the Key-level map's auto-approve (`AUTO_FAMILY` is `KIND_FAMILY`).
+  - Nothing changes until a person saves the channel again: Threads' default now holds `carousel`, as it was approved with its Key-level map before, and `AUTO_SPLIT` gives the carousel and the story to a row saved before 2026-12-04 01:30 UTC that approved key-level maps by itself.
+  - The reel is in no default. It is approved by a person until the owner ticks Reel on Instagram, and never through the Key-level map's auto-approve (`MANUAL_KINDS`).
+  - Tests: the new kinds and defaults, the channel limits, the saved-before rule, the reel only by its own tick.
+
 ## 2026-12-04 (Carousel and Story: their own boxes in a channel's Content)
 - feat(settings): the daily carousel and story are their own kinds (owner 2026-12-04: "Pisahkan saklarnya"). Until now they followed the Key-level map kind, so with Key-level map off on Threads and Instagram, the D1 close's 2 carousels and the story were dropped as `kind_off` (23:09 UTC on 3 December).
   - `KINDS` adds `carousel` ("Carousel") and `story` ("Story"). `KIND_CHANNELS` limits them to Threads and Instagram (carousel) and Instagram (story). The studio shows each box only there; a tick elsewhere is not kept.

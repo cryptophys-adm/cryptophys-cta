@@ -43,7 +43,7 @@ test("validation: kinds, the daily maximum, schedule slots in WIB, hashtags; any
     schedule: [{ days: ["fri", "mon"], time: "19:30" }, { days: ["mon", "fri"], time: "19:30" }, { days: ["sat"], time: "08:05" }], hashtags: "  #XAUUSD   #gold_edu " });
   assert.ok(ok.ok, ok.error);
   assert.deepEqual(ok.settings, { enabled: false, format: "text", kinds: ["key_levels", "pattern"], max_per_day: 3,
-    schedule: [{ days: ["sat"], time: "08:05" }, { days: ["mon", "fri"], time: "19:30" }], hashtags: "", auto_approve: ["key_levels", "pattern", "daily_recap", "warroom"], harmonic_charts: ["M5", "M15", "H1", "H4", "D1"], harmonic_invalidated: false }, "Threads takes no hashtag line: one topic tag through the API; it approves the owner's four kinds automatically (owner 2026-11-25)");
+    schedule: [{ days: ["sat"], time: "08:05" }, { days: ["mon", "fri"], time: "19:30" }], hashtags: "", auto_approve: ["key_levels", "pattern", "daily_recap", "warroom", "carousel"], harmonic_charts: ["M5", "M15", "H1", "H4", "D1"], harmonic_invalidated: false }, "Threads takes no hashtag line: one topic tag through the API; it approves the owner's four kinds automatically (owner 2026-11-25)");
   assert.equal(normalizeSettings("telegram", { hashtags: "  #XAUUSD   #gold_edu " }).settings.hashtags, "#XAUUSD #gold_edu", "the other channels keep theirs");
   const bad = [
     ["unknown", {}], ["x", null], ["x", []], ["x", { enabled: "yes" }], ["x", { kinds: ["meme"] }], ["x", { max_per_day: 0 }], ["x", { max_per_day: 33 }],
@@ -190,5 +190,20 @@ test("the carousel and the story, their own kinds (owner 2026-12-04: \"Pisahkan 
   assert.ok(Date.parse(KINDS_ADDED.carousel.since) <= Date.parse("2026-12-04T00:40:00.000Z") && KINDS_ADDED.story.since === KINDS_ADDED.carousel.since);
   // Not post kinds of the Create page or the content mix; the auto-approve families as before.
   assert.ok(SETTINGS_ONLY_KINDS.every((k) => !COMPOSE_KINDS.includes(k) && !MIX_KINDS.includes(k)));
-  assert.deepEqual(withFamily(["key_levels"]), ["key_levels", "carousel", "story"]);
+  assert.deepEqual(withFamily(["key_levels"]), ["key_levels"], "the carousel and the story by their own auto kinds since 2026-12-04");
+});
+
+test("auto-approve: the carousel and the reel are their own choices (owner 2026-12-04: \"carousel dan reel belum ada pilihan di auto approve\"); a row saved before keeps the carousel and story its Key-level map approved", async () => {
+  const { AUTO_SPLIT } = await import("../src/settings.mjs");
+  const row = { threads: { auto_approve: ["key_levels", "pattern"] }, instagram: { auto_approve: ["key_levels"] }, telegram: { auto_approve: ["key_levels"] } };
+  const at = (t) => Object.fromEntries(["threads", "instagram", "telegram"].map((c) => [c, { updated_at: t }]));
+  const early = effectiveSettings(row, at("2026-12-04T00:00:00.000Z"));
+  assert.deepEqual([early.threads.auto_approve, early.instagram.auto_approve, early.telegram.auto_approve],
+    [["key_levels", "pattern", "carousel"], ["key_levels", "carousel", "story"], ["key_levels"]], "as before: each on its channels, never the reel");
+  const late = effectiveSettings(row, at("2026-12-04T02:00:00.000Z"));
+  assert.deepEqual([late.threads.auto_approve, late.instagram.auto_approve], [["key_levels", "pattern"], ["key_levels"]], "a person's later save: kept");
+  // No Key-level map auto-approve: nothing added; the story still by AUTO_ADDED's own rule.
+  assert.deepEqual(effectiveSettings({ threads: { auto_approve: ["pattern"] } }, at("2026-12-04T00:00:00.000Z")).threads.auto_approve, ["pattern"]);
+  assert.ok(Date.parse(AUTO_SPLIT.carousel.since) <= Date.parse("2026-12-04T01:30:00.000Z") && AUTO_SPLIT.story.since === AUTO_SPLIT.carousel.since);
+  assert.ok(!("reel" in AUTO_SPLIT), "the reel was never approved by itself");
 });

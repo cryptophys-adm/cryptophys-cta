@@ -436,12 +436,12 @@ export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP]);
 // channel's kinds (owner 2026-12-04: "Pisahkan saklarnya"; KINDS in src/settings.mjs), not the Key-level map's.
 export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", weekly_review: "daily_recap", reel: "key_levels", harmonic_invalidated: "harmonic" });
 /**
- * The kind a channel's auto-approve reads for a draft's kind: KIND_FAMILY, and the daily carousel still with the
- * Key-level map's auto-approve (owner 2026-12-02: "Auto-approve"), the story also with its own ("story": AUTO_KINDS).
- * Unchanged by the split of 2026-12-04, which is about what is drafted.
+ * The kind a channel's auto-approve reads for a draft's kind: KIND_FAMILY. The carousel, the story and the reel are
+ * approved only by their own auto kinds (owner 2026-12-04: "carousel dan reel belum ada pilihan di auto approve";
+ * AUTO_KINDS, AUTO_SPLIT in src/settings.mjs keeps what a row saved before had).
  */
-export const AUTO_FAMILY = Object.freeze({ ...KIND_FAMILY, carousel: "key_levels", story: "key_levels" });
-/** Kinds a person always approves, whatever their family's auto-approve says (E4: Instagram's reel). */
+export const AUTO_FAMILY = KIND_FAMILY;
+/** Kinds never approved through their family's auto-approve, only by their own (E4: Instagram's reel, "reel"). */
 export const MANUAL_KINDS = Object.freeze(["reel"]);
 export const kindFamily = (kind) => KIND_FAMILY[kind] ?? kind;
 /** The hourly recap goes to these channels (owner 2026-11-27: "Threads + Telegram"). */
