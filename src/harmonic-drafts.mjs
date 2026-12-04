@@ -94,14 +94,17 @@ const TREND_BIAS = Object.freeze(["up", "down", "mixed"]);
 /**
  * Pure: xauusd PR-H4's per-pattern `trend` ({ charts, bias, with }: the higher timeframes' swing bias, `with` true only
  * when it agrees with the pattern's direction), read: null when absent (optional until PR-H4 merges), { error } when its
- * shape is not that, else { charts: [codes], bias, with }.
+ * shape is not that, else { charts: [codes], bias, with, structure: { <code>: "up" | "down" | null } } (each chart's own
+ * swing trend, for the split line).
  */
 export function readTrend(t) {
   if (t === undefined || t === null) return null;
   if (!keysOnly(t, ["charts", "bias", "with"]) || !t.charts || typeof t.charts !== "object" || Array.isArray(t.charts)) return { error: "bad_trend" };
   if (Object.keys(t.charts).some((k) => !CHART_TABLE[k])) return { error: "bad_trend" };
   if (!(t.bias === null || TREND_BIAS.includes(t.bias)) || !(t.with === null || typeof t.with === "boolean")) return { error: "bad_trend" };
-  return { charts: Object.keys(t.charts).map((k) => CHART_TABLE[k].code), bias: t.bias, with: t.with };
+  const dir = (v) => (v === "up" || v === "down" ? v : null);
+  return { charts: Object.keys(t.charts).map((k) => CHART_TABLE[k].code), bias: t.bias, with: t.with,
+    structure: Object.fromEntries(Object.entries(t.charts).map(([k, v]) => [CHART_TABLE[k].code, dir(v)])) };
 }
 /** Words a harmonic post never uses (beyond the fit line's own "not a probability"): the trend is described, never sold. */
 export const TREND_WORDS_NEVER = Object.freeze(["probability", "confirmed", "strong", "high-confidence"]);
@@ -114,6 +117,21 @@ export const withTrend = (p) => p?.trend?.with === true && p.trend.bias === (p.d
  * trend"), and its freshness is the confirmation's, not D's.
  */
 export const againstTrend = (p) => p?.trend?.with === false && p.trend.bias === (p.direction === "bullish" ? "down" : "up") && p.trend.charts.length > 0;
+/**
+ * Pure: whether the higher timeframes are split: bias "mixed", `with` false, exactly two charts named, one structure up
+ * and the other down (xauusd's htfBiasOf: "mixed" only when both read and disagree). Treated as a pattern against the
+ * trend (owner 2026-12-04: "ya, buat PR-nya", to posting a mixed-trend pattern once its reversal is confirmed, with the
+ * line "Higher timeframes split (... structure down, ... structure up)"): confirmed only, fresh by its confirmation, and
+ * its line never dropped.
+ */
+export const splitTrend = (p) => {
+  const t = p?.trend;
+  if (!(t?.with === false && t.bias === "mixed" && t.charts.length === 2 && t.structure)) return false;
+  const dirs = t.charts.map((c) => t.structure[c]);
+  return dirs.every((d) => d === "up" || d === "down") && dirs[0] !== dirs[1];
+};
+/** Pure: a pattern posted only once confirmed: against the trend, or the higher timeframes split. */
+export const counterTrend = (p) => againstTrend(p) || splitTrend(p);
 export const ANSWER_FIELDS = Object.freeze(["version", "mode", "at_close_ms", "charts", "patterns", "unchanged"]);
 const TARGET_FIELDS = ["leg", "t1", "t2", "t1_reached", "t2_reached", "t1_reached_ms", "t2_reached_ms"];
 const POINTS = ["X", "A", "B", "C", "D"];
@@ -246,9 +264,10 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // The higher timeframes that carry it (owner 2026-12-03: "hanya posting yang didukung trend"): words only, no number,
   // and descriptive only: xauusd's HMTF-TREND study found no better outcome with the trend, so the line never implies a
   // higher probability, a stronger setup or a confirmation (TREND_WORDS_NEVER).
-  const against = againstTrend(p);
+  const against = counterTrend(p);
   const trendLine = withTrend(p) ? `With the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).`
-    : against ? `Against the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).` : null;
+    : againstTrend(p) ? `Against the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).`
+    : splitTrend(p) ? `Higher timeframes split (${p.trend.charts.map((c) => `${BY_CODE[c].label} structure ${p.trend.structure[c]}`).join(", ")}).` : null;
   const named = `${title(p.direction)} ${p.name} · D formed in the PRZ${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`;
   const lines = [
     `Education · Harmonic pattern · XAUUSD ${BY_CODE[p.chart].label}`,
@@ -268,7 +287,8 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // Too long (Threads): the points first, then the fit line, then the time, then the trend line, and last the name line's "D formed in the
   // PRZ" (the title and the PRZ line still say it); never the title, the PRZ, the invalidation, the levels or the
   // shift line.
-  // A pattern against the trend always says so: its trend line is never dropped for length.
+  // A pattern against the trend, or with the higher timeframes split, always says so: its trend line is never dropped
+  // for length.
   return fit(lines, [points, fitLine, when, ...(against ? [] : [trendLine]), [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
 }
 
@@ -340,15 +360,16 @@ export function harmonicDrafts(read, { channelCharts = {}, followUps = new Set()
         // Never a post without its levels (xauusd sends T1/T2 once D exists; before that, nothing).
         if (!p.targets) { skipped?.push({ id, reason: "levels_missing" }); continue; }
         // Only a pattern the higher-timeframe trend supports (owner 2026-12-03: "hanya posting yang didukung trend"), or
-        // one against it once its reversal is confirmed (owner 2026-12-04, option 2); no trend field (before xauusd
-        // PR-H4), a mixed or unknown bias, or a trend that contradicts itself: nothing.
+        // one against it, or with the higher timeframes split, once its reversal is confirmed (owner 2026-12-04, option 2,
+        // then "ya, buat PR-nya" for the split); no trend field (before xauusd PR-H4), an unknown bias, a mixed bias that
+        // is not one chart up and one down, or a trend that contradicts itself: nothing.
         if (!p.trend) { skipped?.push({ id, reason: "trend_missing" }); continue; }
-        const against = againstTrend(p);
+        const against = counterTrend(p);
         if (!withTrend(p) && !against) { skipped?.push({ id, reason: "not_with_trend" }); continue; }
-        if (against && p.state !== "REVERSAL_CONFIRMED") { skipped?.push({ id, reason: "against_trend_unconfirmed" }); continue; }
+        if (against && p.state !== "REVERSAL_CONFIRMED") { skipped?.push({ id, reason: `${splitTrend(p) ? "split" : "against"}_trend_unconfirmed` }); continue; }
         // No overtaken information (the owner's standing aim): T1 already reached, not posted.
         if (p.targets.t1.reached || p.targets.t2.reached) { skipped?.push({ id, reason: "levels_reached" }); continue; }
-        // Fresh: D formed within HARMONIC_FRESH_BARS; a pattern against the trend, its reversal confirmed within them.
+        // Fresh: D formed within HARMONIC_FRESH_BARS; a pattern against the trend or split, its reversal confirmed within them.
         const fresh = formedState(p, read.closed, now, against ? p.confirmed_at_ms : p.formed_at_ms);
         if (fresh !== "fresh") { skipped?.push({ id, reason: `${against ? "confirmed" : "formed"}_${fresh === "stale" ? "stale" : "time_unknown"}` }); continue; }
         const text = harmonicText(p, read, { channel });
