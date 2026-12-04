@@ -6,7 +6,7 @@ import { mp4Layout } from "./mp4.mjs";
 import { muxVoice } from "./mux.mjs";
 import { videoHtml, videoScript, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_SECONDS } from "./video.mjs";
 import { setWebmDuration, webmDuration } from "./webm.mjs";
-import { cardHtml, chartOf, CARD_WIDTH, CARD_HEIGHT, CARD_BARS, overlayPrices, overlayExtraPrices, overlayTimes, measureInChart, geometryProblem, harmonicGeometryProblem, overlaySvg } from "./card.mjs";
+import { cardHtml, cardSize, chartOf, CARD_WIDTH, CARD_BARS, STRUCTURE_BARS, overlayPrices, overlayExtraPrices, overlayTimes, measureInChart, geometryProblem, harmonicGeometryProblem, overlaySvg } from "./card.mjs";
 import { slideHtml, SLIDE_WIDTH, SLIDE_HEIGHT } from "./agent/carousel.mjs";
 import { storyHtml, FRAME_WIDTH, FRAME_HEIGHT } from "./agent/story.mjs";
 
@@ -21,7 +21,7 @@ export async function renderCard(draft, brand, { launch, disclaimers = [], timeo
   const browser = await launch();
   try {
     const page = await browser.newPage();
-    await page.setViewport({ width: CARD_WIDTH, height: CARD_HEIGHT, deviceScaleFactor: 1 });
+    await page.setViewport({ width: CARD_WIDTH, height: cardSize(draft).height, deviceScaleFactor: 1 });
     // "load", not "networkidle0": TradingView's widget keeps its data connections open, so the network is often never
     // idle for half a second and the card failed with "Navigation timeout of 30000 ms exceeded" (2026-11-16 to 11-19,
     // Threads, Instagram and YouTube drafts). What the card needs is waited for below: the chart's frame, then its canvas.
@@ -38,7 +38,7 @@ export async function renderCard(draft, brand, { launch, disclaimers = [], timeo
       const confirmed = draft.overlay.pattern?.status === "confirmed" && draft.overlay.pattern.projection != null;
       // A harmonic card: room on the right for the PRZ box and T1/T2.
       const future = draft.overlay.harmonic ? 0.3 : confirmed ? 0.3 : draft.overlay.pattern ? 0.22 : 0.08;
-      const geo = await frame.evaluate(measureInChart, { prices, futureShare: future, bars: CARD_BARS[chartOf(draft)] ?? 70, times: overlayTimes(draft.overlay), extra: overlayExtraPrices(draft.overlay) });
+      const geo = await frame.evaluate(measureInChart, { prices, futureShare: future, bars: (draft.overlay.structure ? STRUCTURE_BARS : CARD_BARS)[chartOf(draft)] ?? 70, times: overlayTimes(draft.overlay), extra: overlayExtraPrices(draft.overlay), fit: draft.overlay.structure === true });
       const problem = geometryProblem(geo, prices) ?? harmonicGeometryProblem(geo, draft.overlay);
       if (problem) throw new Error(`the overlay cannot be placed (${problem})`);
       const offset = await page.evaluate(() => {

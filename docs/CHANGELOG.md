@@ -15,15 +15,14 @@
   - "Liquidity to watch": xauusd's `levels_to_watch` and the untaken `liquidity_targets`, one per price, the nearest three a side, one line a side (`smLevels`).
   - Short channels give up, in order: the further zones' scenario lines, the scenarios, the passed zones, the validator names, the structure line, the liquidity lines, the headings; the ahead zones last (`SM_STEPS`).
   - Without `structure_map` the premium/discount layout above applies.
-- feat(card): a structure map's card draws what its text shows (`structureOverlay`, `smOverlay`, `structureSvg`).
+- feat(card): a structure map's card shows the zones and the structure only (owner 2026-12-04, through the orchestrator: "gambarnya terlalu luas, fokus hanya zone dan smc. Lain lain sudah ditulis detail text. Gambar seperti sebelumnya aja."; `smOverlay`, `structureSvg`).
   - Each zone in the text is a band labelled with its name and strength, supply red and demand green, shaded by strength; a passed zone is hatched and labelled "passed".
-  - The invalidation edge is a thin dashed line labelled "invalidation".
-  - EQ (dotted) with Premium/Discount only when `structure_map.range[chart].eq` is given.
-  - Liquidity levels: a short dashed line with the name; off the chart's price scale, the name at the edge ("↑ PDH", "↓ PWL") and no line.
-  - Labels stay on their own line, moved only up or down as little as needed.
-  - The latest BOS or CHoCH gets a marker at `event.level` (never the protected level). No arrows and no BUY/SELL.
+  - The latest BOS or CHoCH gets a marker at `event.level` (never the protected level).
+  - EQ (dotted) with Premium/Discount only when `structure_map.range[chart].eq` falls inside the chart's scale.
+  - No liquidity lines and no separate invalidation lines; the caption carries them. No arrows and no BUY/SELL.
+  - The price scale is fitted to the listed zones, the price and the event's level with a small pad, over the last 60 bars (2.5 days on H1; `STRUCTURE_BARS`, `measureInChart` `fit`).
 - feat(card): chart-only images for the key-level map and the reel (owner 2026-12-04, through the orchestrator: "gambar baiknya tidak diisi detail penjelasan detail cukup gambar dan judulnya karena detailnya ada di caption").
-  - A short title ("XAUUSD · H1 key-level map · 4 Dec 2026 17:00 UTC", `cardTitle`), the Education badge, a larger chart (`cardChartBox`), and the footer "Chart by TradingView · Education only · not financial advice". No text panel.
+  - A short title ("XAUUSD · H1 key-level map · 4 Dec 2026 17:00 UTC", `cardTitle`), the Education badge, the earlier 700-pixel chart box (`cardChartBox`; the card is 1080 x 982, `cardSize`; the carousel's chart slide keeps the 4:5 page), and the footer "Chart by TradingView · Education only · not financial advice". No text panel.
   - The reel's frames use the same chart box, its height capped for the video.
   - Pattern, harmonic, recap, carousel and story images keep their panel until their own change.
 - docs(AGENTS): rule 3 now lists a zone's confirmation and invalidation as information (owner: "Setuju").

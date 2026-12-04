@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chartMapText, analysisDrafts, structureOverlay, smZones, smLevels, passedScenario, SM_STEPS, NO_CONFLUENCE_LINE, ZONE_SET_CONFLUENCE } from "../src/analysis-drafts.mjs";
-import { cardHtml, cardTitle, cardChartBox, chartOnly, overlayLabels, overlayPrices, overlayExtraPrices, overlaySvg, CHART_ONLY_FOOTER } from "../src/card.mjs";
+import { cardHtml, cardTitle, cardChartBox, chartOnly, overlayLabels, overlayPrices, overlayExtraPrices, overlaySvg, CHART_ONLY_FOOTER, STRUCTURE_BARS } from "../src/card.mjs";
 import { checkContentDraft } from "../src/guardian.mjs";
 import { BRANDS } from "../src/brands.mjs";
 
@@ -100,26 +100,30 @@ test("SM4 no zone on a chart: its structure and the neutral line; xauusd's zones
   assert.deepEqual(smLevels(A).map((l) => l.name), ["1H swing high", "Previous day high", "Daily pivot S1", "Previous day low"]);
 });
 
-test("SM5 the card draws the text's zones (passed hatched), its levels, EQ from structure_map.range, the BOS at its level", () => {
+test("SM5 the card: the text's zones (passed hatched), the BOS at its level, EQ only inside the fitted scale; no liquidity, no invalidation line", () => {
   const [d] = analysisDrafts(A, { now: NOW, channels: ["telegram"], patternCharts: [] }).filter((x) => x.kind === "key_levels" && /^levels:H1:/.test(x.id));
   const o = d.overlay;
-  assert.equal(o.zones.length, 4);
-  assert.deepEqual(o.zones.map((x) => [x.label, x.invalidation, x.passed === true]), [
-    ["H1 Supply Order Block", 3796.19, false], ["H1 Supply Fair Value Gap", 3809.5, false], ["H1 Demand Breaker", 3735.96, false], ["H1 Supply Order Block", 3748.2, true]]);
+  assert.deepEqual(o.zones.map((x) => [x.label, x.passed === true]), [
+    ["H1 Supply Order Block", false], ["H1 Supply Fair Value Gap", false], ["H1 Demand Breaker", false], ["H1 Supply Order Block", true]]);
   assert.deepEqual(o.range, { eq: 3765 });
   assert.deepEqual(o.event, { kind: "BOS", dir: "down", chart: "H1", time: "2026-12-04T11:00:00.000Z", level: 3757.4 });
-  assert.deepEqual(o.liquidity.map((l) => l.label), ["1H swing high", "PDH", "Daily pivot S1", "Previous day low"]);
-  assert.ok(!overlayPrices(o).includes(3799.9) && !overlayExtraPrices(o).includes(3799.9), "never the protected level");
+  assert.equal("liquidity" in o, false);
+  // the scale: the zones, the price and the event level only; EQ placed on it without widening it
+  assert.deepEqual([...overlayPrices(o)].sort((a, b) => a - b), [3735.96, 3745.37, 3748.2, 3752.9, 3757.4, 3764.19, 3786.78, 3796.19, 3805, 3809.5]);
+  assert.deepEqual(overlayExtraPrices(o), [3765]);
+  assert.deepEqual(STRUCTURE_BARS, { H1: 60, H4: 60, D1: 60 });
   const labels = overlayLabels(o);
-  assert.ok(labels.includes("H1 Supply Order Block · medium · passed") && labels.includes("EQ") && labels.includes("BOS down · H1"), labels.join(" | "));
+  assert.ok(labels.includes("H1 Supply Order Block · medium · passed") && labels.includes("BOS down · H1") && !labels.includes("invalidation"), labels.join(" | "));
   const g = checkContentDraft({ text: `Education. Not financial advice. Chart by TradingView.\n${labels.join("\n")}`, chart: true, allowLevels: true });
   assert.ok(g.pass, JSON.stringify(g.failures));
-  // off the scale: PDH above the chart's range reads "↑ PDH" with no line
-  const prices = overlayPrices(o), extra = overlayExtraPrices(o), from = 3700, to = 3803, h = 1000, py = (p) => ((to - p) / (to - from)) * h;
-  const svg = overlaySvg(o, { pane: { x: 1, y: 1, w: 1000, h }, xLast: 800, xs: [700], ys: prices.map(py), yx: extra.map(py), range: { from, to } });
-  assert.match(svg, />↑ PDH<\/text>/);
+  const prices = overlayPrices(o), from = 3733, to = 3812, h = 700, py = (p) => ((to - p) / (to - from)) * h;
+  const geo = (eq) => ({ pane: { x: 1, y: 1, w: 1000, h }, xLast: 800, xs: [700], ys: prices.map(py), yx: [py(eq)], range: { from, to } });
+  const svg = overlaySvg(o, geo(3765));
   assert.match(svg, /url\(#passed\)/);
-  assert.doesNotMatch(svg, /marker-end|\b(BUY|SELL|entry|stop|target)\b/i);
+  assert.match(svg, />EQ<\/text>/);
+  assert.doesNotMatch(svg, /marker-end|invalidation|stroke-dasharray="6 5"|\b(BUY|SELL|entry|stop|target)\b/i);
+  // EQ outside the fitted scale: not drawn
+  assert.doesNotMatch(overlaySvg({ ...o, range: { eq: 3700 } }, geo(3700)), />EQ<\/text>|Premium|Discount/);
 });
 
 test("SM6 a key-level map's card is chart-only: a short title, no text panel, TradingView's credit and the education footer", () => {
@@ -127,7 +131,7 @@ test("SM6 a key-level map's card is chart-only: a short title, no text panel, Tr
   assert.equal(chartOnly(d), true);
   assert.equal(cardTitle(d), "XAUUSD · H1 key-level map · 4 Dec 2026 17:00 UTC");
   assert.equal(cardTitle({ id: "levels:H4+H1:20261204T160000Z:x" }), "XAUUSD · H4 + H1 key-level map · 4 Dec 2026 16:00 UTC");
-  assert.deepEqual(cardChartBox(d), { top: 186, height: 1068 });
+  assert.deepEqual(cardChartBox(d), { top: 186, height: 700 });
   const html = cardHtml(d, BRANDS["xauusd-ai-cta"]);
   assert.doesNotMatch(html, /class="panel"|Price when read|Confirmation|Liquidity to watch|3786\.78/);
   assert.match(html, /XAUUSD · H1 key-level map · 4 Dec 2026 17:00 UTC/);

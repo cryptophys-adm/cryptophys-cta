@@ -482,8 +482,6 @@ function smOverlay(analysis, charts, text) {
   });
   const chart = charts[0];
   const out = { price: analysis.price == null ? null : Number(analysis.price), structure: true, zones };
-  const levels = smLevels(analysis).filter((l) => shown.includes(levelText(l)));
-  if (levels.length) out.liquidity = levels.map((l) => ({ label: l.code ?? l.name, low: l.low, high: l.high, side: l.side }));
   const eq = Number(analysis?.structure_map?.range?.[chart]?.eq);
   if (Number.isFinite(eq) && eq > 0) out.range = { eq };
   const ev = eventMark(analysis, chart);
@@ -509,7 +507,6 @@ export function structureOverlay(analysis, { charts }, text, liquidity = []) {
       label: zoneLabel(z) ?? capital(zoneSide(z) ?? "zone"), invalidation: z.role === "supply" ? Number(z.high) : Number(z.low), chart })));
   const chart = charts[0];
   const out = { price: analysis.price == null ? null : Number(analysis.price), structure: true, zones };
-  if (liquidity.length) out.liquidity = liquidity.map((l) => ({ kind: l.kind, low: Number(l.low), high: Number(l.high), side: l.side }));
   // the EQ line and premium/discount shading come only with xauusd's structure_map (smOverlay)
   const ev = eventMark(analysis, chart);
   if (ev) out.event = ev;

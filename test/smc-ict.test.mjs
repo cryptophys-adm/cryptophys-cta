@@ -95,36 +95,20 @@ test("KLS3 the liquidity read fail closed: an unknown kind or side, a missing or
   assert.equal(liquidityLine({ kind: "PWL", low: 3600, high: 3600, side: "below" }), "• Previous week low 3600.00 (below price)");
 });
 
-test("KLS4 the card: the map's liquidity as short dashed lines labelled with their code, the same levels the text kept (a channel short of room drops them from both)", () => {
+test("KLS4 the card: no liquidity (owner 2026-12-04: \"fokus hanya zone dan smc. Lain lain sudah ditulis detail text\"); the caption keeps it", () => {
   const [tg] = analysisDrafts(SMC, { now: NOW, channels: ["telegram"] }).filter((d) => d.kind === "key_levels");
-  assert.deepEqual(tg.overlay.liquidity, [{ kind: "PWH", low: 3790, high: 3790, side: "above" }, { kind: "PDH", low: 3731.25, high: 3731.25, side: "above" },
-    { kind: "EQL", low: 3671.4, high: 3672.9, side: "below" }, { kind: "PDL", low: 3650, high: 3650, side: "below" }]);
+  assert.match(tg.text, /Liquidity to watch/);
+  assert.equal(tg.overlay.structure, true, "a structure map's card");
+  assert.equal("liquidity" in tg.overlay, false);
   assert.equal(tg.guardian.pass, true);
   const labels = overlayLabels(tg.overlay);
-  assert.ok(["PWH", "PDH", "EQL", "PDL"].every((k) => labels.includes(k)), labels.join(" | "));
-  assert.equal(tg.overlay.structure, true, "a structure map's card");
-  // the levels are placed on the chart's scale without widening it (a far one reads "↑ PWH" at the edge)
-  assert.ok(overlayExtraPrices(tg.overlay).includes(3790) && overlayExtraPrices(tg.overlay).includes(3672.9));
-  assert.ok(!overlayPrices(tg.overlay).includes(3790));
-  const g = checkContentDraft({ text: `Education. Not financial advice. Chart by TradingView.\n${labels.join("\n")}`, chart: true, allowLevels: true });
-  assert.ok(g.pass, JSON.stringify(g.failures));
-  // the SVG: a short dashed line at each level's pixel, labelled with its code
-  const prices = overlayPrices(tg.overlay), extra = overlayExtraPrices(tg.overlay);
-  const from = 3660, to = 3760, h = 670, py = (p) => ((to - p) / (to - from)) * h;
-  const geo = { pane: { x: 1, y: 1, w: 1000, h }, xLast: 700, ys: prices.map(py), yx: extra.map(py), range: { from, to } };
-  const svg = overlaySvg(tg.overlay, geo, { frame: { x: 0, y: 0 } });
-  const y = (p) => (1 + py(p)).toFixed(1);
-  assert.ok(svg.includes(`y1="${y(3731.25)}"`) && svg.includes(`y1="${y((3671.4 + 3672.9) / 2)}"`), "each level on the scale at its own pixel");
-  assert.match(svg, /stroke-dasharray="5 3"/);
-  // off the scale: no line, the code at the edge with its direction
-  assert.match(svg, />↑ PWH<\/text>/);
-  assert.match(svg, />↓ PDL<\/text>/);
-  assert.ok(!svg.includes(`y1="${y(3790)}"`));
-  // Threads (500 characters): whatever liquidity the text drops, the card does not draw
-  const [th] = analysisDrafts(SMC, { now: NOW, channels: ["threads"] }).filter((d) => d.kind === "key_levels");
-  const kept = (th.text.match(/^• (Previous|Equal)[^\n]*/gm) ?? []);
-  assert.equal((th.overlay.liquidity ?? []).length, kept.length);
-  for (const l of th.overlay.liquidity ?? []) assert.ok(th.text.includes(liquidityLine(l)));
+  assert.ok(!["PWH", "PDH", "EQL", "PDL", "invalidation"].some((k) => labels.includes(k)), labels.join(" | "));
+  assert.ok(!overlayPrices(tg.overlay).includes(3790) && overlayExtraPrices(tg.overlay).length === 0);
+  // even an overlay that still carries levels draws none of them on a structure card
+  const o = { ...tg.overlay, liquidity: [{ kind: "PDH", low: 3731.25, high: 3731.25, side: "above" }] };
+  const prices = overlayPrices(o), from = 3660, to = 3760, h = 670, py = (p) => ((to - p) / (to - from)) * h;
+  const svg = overlaySvg(o, { pane: { x: 1, y: 1, w: 1000, h }, xLast: 700, ys: prices.map(py), yx: [], range: { from, to } });
+  assert.doesNotMatch(svg, /PDH|stroke-dasharray="5 3"|↑|↓/);
   // never on a pattern card
   assert.equal("liquidity" in overlayOf(SMC, { pattern: { name: "Wedge", chart: "H1", status: "confirmed", upper: 3710, lower: 3690 }, liquidity: mapLiquidity(SMC) }), false);
 });

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { cardHtml, chartOf, panelLines, widgetConfig, chartHeightFor } from "../src/card.mjs";
+import { cardHtml, chartOf, panelLines, widgetConfig, chartHeightFor, cardSize } from "../src/card.mjs";
 import { renderCard, chartFrame, toBase64, fromBase64, MIN_CARD_BYTES } from "../src/render.mjs";
 import { BRANDS } from "../src/brands.mjs";
 import { addDrafts, getDraft, decideDraft, attachImage, mediaOf, draftsNeedingImage } from "../src/desk.mjs";
@@ -72,7 +72,12 @@ test("the screenshot: waits for TradingView's canvas and the panel's fit; refuse
   const ok = fakeBrowser();
   const bytes = await renderCard(draft, brand, { launch: ok.launch, sleep: async () => {} });
   assert.equal(bytes[0], 0xff);
-  assert.deepEqual(ok.calls, [["viewport", 1080, 1350], ["content", true, "load"], ["wait", "canvas"], ["shot", "jpeg", 85]]);
+  assert.deepEqual(ok.calls, [["viewport", 1080, 982], ["content", true, "load"], ["wait", "canvas"], ["shot", "jpeg", 85]]);
+  // a text-panel card keeps the 4:5 page; the carousel's chart slide too
+  const warroom = fakeBrowser();
+  await renderCard({ ...draft, kind: "warroom" }, brand, { launch: warroom.launch, sleep: async () => {} });
+  assert.deepEqual(warroom.calls[0], ["viewport", 1080, 1350]);
+  assert.equal(cardSize({ ...draft, id: "carousel:D1:20261204T000000Z:threads" }).height, 1350);
   assert.ok(ok.browser.closed);
   for (const [opts, re] of [[{ frame: false }, /chart did not load/], [{ fit: "overflow" }, /does not fit/], [{ shot: new Uint8Array([0xff, 0xd8, 1]) }, /too small/]]) {
     const f = fakeBrowser(opts);
