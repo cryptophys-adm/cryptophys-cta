@@ -369,9 +369,10 @@
     bd.appendChild(ff);
 
     // Content kinds
-    const kf = field("Content", "Which drafts this channel gets.");
+    const kf = field("Content", "Which drafts this channel gets. Carousel and Story come from the daily close's levels, with the Key-level map posts on or off.");
     const checks = make("div", "checks");
-    for (const k of cfg.kinds ?? []) {
+    // The daily carousel and story only where they are made (kind_channels: Threads and Instagram; Instagram).
+    for (const k of (cfg.kinds ?? []).filter((x) => !cfg.kind_channels?.[x] || cfg.kind_channels[x].includes(c))) {
       const l = make("label");
       const i = make("input"); i.type = "checkbox"; i.checked = s.kinds.includes(k); i.disabled = !edit;
       i.addEventListener("change", () => { s.kinds = (cfg.kinds ?? []).filter((x) => (x === k ? i.checked : s.kinds.includes(x))); });

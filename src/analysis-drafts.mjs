@@ -430,13 +430,17 @@ export function analysisDrafts(analysis, { now = Date.now(), channels = CHANNELS
 export const PATTERN_INVALIDATED = "pattern_invalidated";
 export const PATTERN_RECAP = "pattern_recap";
 export const TEXT_ONLY_KINDS = Object.freeze([PATTERN_RECAP]);
-/** The kind a channel's settings (kinds, auto-approve) read for a draft's kind. */
-// cta-carousel's daily carousel (owner 2026-12-02: "Daily, from the D1 close", "Auto-approve") is made from the daily
-// close's key-level map: it follows the channel's Key-level map kind and its auto-approve.
-// cta-story's daily story (owner 2026-12-02: "Instagram stories, daily") is made from the same map: it follows the channel's
-// Key-level map kind (its auto-approve is its own kind, "story": AUTO_KINDS). cta-repurpose's weekly review (owner
-// 2026-12-02: "Weekly review series", "Auto-approve both") is a review of the record: it follows the Daily recap kind.
-export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", carousel: "key_levels", story: "key_levels", weekly_review: "daily_recap", reel: "key_levels", harmonic_invalidated: "harmonic" });
+/** The kind a channel's settings' kinds read for a draft's kind. */
+// cta-repurpose's weekly review (owner 2026-12-02: "Weekly review series", "Auto-approve both") is a review of the record:
+// it follows the Daily recap kind. cta-carousel's daily carousel and cta-story's daily story are kinds of their own in a
+// channel's kinds (owner 2026-12-04: "Pisahkan saklarnya"; KINDS in src/settings.mjs), not the Key-level map's.
+export const KIND_FAMILY = Object.freeze({ [PATTERN_INVALIDATED]: "pattern", [PATTERN_RECAP]: "pattern", weekly_review: "daily_recap", reel: "key_levels", harmonic_invalidated: "harmonic" });
+/**
+ * The kind a channel's auto-approve reads for a draft's kind: KIND_FAMILY, and the daily carousel still with the
+ * Key-level map's auto-approve (owner 2026-12-02: "Auto-approve"), the story also with its own ("story": AUTO_KINDS).
+ * Unchanged by the split of 2026-12-04, which is about what is drafted.
+ */
+export const AUTO_FAMILY = Object.freeze({ ...KIND_FAMILY, carousel: "key_levels", story: "key_levels" });
 /** Kinds a person always approves, whatever their family's auto-approve says (E4: Instagram's reel). */
 export const MANUAL_KINDS = Object.freeze(["reel"]);
 export const kindFamily = (kind) => KIND_FAMILY[kind] ?? kind;

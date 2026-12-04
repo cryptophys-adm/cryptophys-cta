@@ -3,7 +3,7 @@
 import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
 import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, harmonicCheck, HARMONIC_VOLUME, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
-import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, KIND_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
+import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, AUTO_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
 import { publishTo, publishingQuota, refreshToken, tiktokAccessToken, googleAccessToken, REFRESH_AFTER_DAYS, isBusinessToken, threadsReplies, publishThreadsReply, publishInstagramReel } from "./publishers.mjs";
@@ -14,7 +14,7 @@ import { videoScript, videoLayout } from "./video.mjs";
 import { DISCLAIMER } from "./drafts.mjs";
 import { postInsights, performanceReport, insightChannelsOf, INSIGHTS_DAYS } from "./insights.mjs";
 import { ANALYSIS_DISCLAIMER } from "./analysis-drafts.mjs";
-import { effectiveSettings, normalizeSettings, draftingChannels, applySettings, withFormat, wibDayStart, FORMATS, PLANNED_FORMATS, KINDS, KIND_NAMES, DAYS, TIMEZONE, MAX_PER_DAY, MAX_SLOTS, AUTO_KINDS, AUTO_KIND_NAMES } from "./settings.mjs";
+import { effectiveSettings, normalizeSettings, draftingChannels, applySettings, withFormat, wibDayStart, FORMATS, PLANNED_FORMATS, KINDS, KIND_NAMES, DAYS, TIMEZONE, MAX_PER_DAY, MAX_SLOTS, AUTO_KINDS, AUTO_KIND_NAMES, KIND_CHANNELS } from "./settings.mjs";
 import { recheck, isStale, EXPIRED_NOTE } from "./desk.mjs";
 import { dueSlots, nextSlots } from "./scheduler.mjs";
 import { PROVIDERS, BOT_CHANNELS, CONNECT_SECRETS, appOf, newAttempt, authorizeUrl, exchangeCode, refreshX, identify, checkTelegram, telegramChatIdProblem, TELEGRAM_CHAT_NOT_FOUND, redirectUri, sealToken, openToken, encryptionReady, STATE_RE, CALLBACK_PATH } from "./oauth.mjs";
@@ -563,7 +563,7 @@ export async function runSchedule(env, { now = Date.now(), fetcher } = {}) {
  * (the guardian again; an aged analysis draft expires), then published at once or left for the channel's next slot.
  */
 /** The auto-approve kinds with their family: Chart pattern brings the invalidated post and the hourly recap (owner 2026-11-27). */
-export const withFamily = (kinds) => [...new Set([...(kinds ?? []), ...Object.keys(KIND_FAMILY).filter((k) => !MANUAL_KINDS.includes(k) && (kinds ?? []).includes(KIND_FAMILY[k]))])];
+export const withFamily = (kinds) => [...new Set([...(kinds ?? []), ...Object.keys(AUTO_FAMILY).filter((k) => !MANUAL_KINDS.includes(k) && (kinds ?? []).includes(AUTO_FAMILY[k]))])];
 export async function autoApprove(env, settings, { now = Date.now(), fetcher } = {}) {
   const d = desk(env), out = [];
   for (const channel of publishChannels(env)) {
@@ -1337,7 +1337,7 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
       }
       // The Channels page: each channel's settings, what it can take, and who changed them last. Never a token.
       if (route === "GET /api/studio/settings") {
-        return rpc(async () => ({ ...(await channelSettings(env, { strict: true })), formats: FORMATS, planned: PLANNED_FORMATS, kinds: KINDS, kind_names: KIND_NAMES, auto_kinds: AUTO_KINDS, auto_kind_names: AUTO_KIND_NAMES, harmonic_charts: HARMONIC_CHARTS, harmonic_channels: HARMONIC_CHANNELS, harmonic_volume: HARMONIC_VOLUME, days: DAYS,
+        return rpc(async () => ({ ...(await channelSettings(env, { strict: true })), formats: FORMATS, planned: PLANNED_FORMATS, kinds: KINDS, kind_names: KIND_NAMES, kind_channels: KIND_CHANNELS, auto_kinds: AUTO_KINDS, auto_kind_names: AUTO_KIND_NAMES, harmonic_charts: HARMONIC_CHARTS, harmonic_channels: HARMONIC_CHANNELS, harmonic_volume: HARMONIC_VOLUME, days: DAYS,
           timezone: TIMEZONE, max_per_day: MAX_PER_DAY, max_slots: MAX_SLOTS, can_edit: role === "approver" }), "settings_failed");
       }
       if (route === "POST /api/studio/settings") {

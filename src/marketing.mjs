@@ -9,7 +9,7 @@
 //                   published in the current WIB week.
 import { CHANNELS } from "./channels.mjs";
 import { brandOf, profileLinks, DEFAULT_BRAND } from "./brands.mjs";
-import { KINDS } from "./settings.mjs";
+import { KINDS, SETTINGS_ONLY_KINDS } from "./settings.mjs";
 
 /** A slug is 8 letters: no digits, so a link never reads as a price to the guardian. */
 export const SLUG = /^[a-z]{8}$/;
@@ -78,7 +78,7 @@ export function withHashtagLine(text, tags) {
 
 // ---- content mix (pillars) ----
 // The weekly mix's kinds are the owner's targets: the harmonic alert (2026-12-03) has none and is not counted.
-export const MIX_KINDS = Object.freeze([...KINDS.filter((k) => k !== "harmonic"), "custom"]);
+export const MIX_KINDS = Object.freeze([...KINDS.filter((k) => !SETTINGS_ONLY_KINDS.includes(k)), "custom"]);
 export const DEFAULT_MIX = Object.freeze({ key_levels: 25, pattern: 40, daily_recap: 25, custom: 10 });
 /** Validates the weekly targets: whole percents per kind that add up to 100. */
 export function normalizeMix(input) {

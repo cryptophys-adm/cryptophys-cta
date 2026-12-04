@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04 (Carousel and Story: their own boxes in a channel's Content)
+- feat(settings): the daily carousel and story are their own kinds (owner 2026-12-04: "Pisahkan saklarnya"). Until now they followed the Key-level map kind, so with Key-level map off on Threads and Instagram, the D1 close's 2 carousels and the story were dropped as `kind_off` (23:09 UTC on 3 December).
+  - `KINDS` adds `carousel` ("Carousel") and `story` ("Story"). `KIND_CHANNELS` limits them to Threads and Instagram (carousel) and Instagram (story). The studio shows each box only there; a tick elsewhere is not kept.
+  - A channel can now take them with the Key-level map posts off. They are still made from the D1 close's key-level map (unchanged).
+  - `KINDS_ADDED`: a row saved before 2026-12-04 00:40 UTC that took the Key-level map gets them, as it did; a person's later save is their choice. Today Threads and Instagram have Key-level map off, so both stay off until the owner ticks them.
+  - Auto-approve is unchanged: the carousel with the Key-level map's auto-approve, the story with its own `story` and the Key-level map's (`AUTO_FAMILY`). The Instagram reel still follows the Key-level map.
+  - The Create page and the content mix leave them out (`SETTINGS_ONLY_KINDS`), as they do the harmonic kind.
+  - Tests: the owner's case (maps off, carousel and story on: drafted, maps dropped; fails on the old code), the channel limits, the saved-before rule, the defaults per channel, auto-approve families unchanged.
+
 ## 2026-12-03 (Harmonic feed check in the studio; "rare" on H1, H4, daily)
 - feat(harmonic): a read-only check, GET /api/studio/harmonic-check, for an approver (or a service token). It makes one `harmonics()` call and shows, as readable JSON:
   - whether the answer parses, and if not, why;

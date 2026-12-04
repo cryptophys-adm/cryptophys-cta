@@ -6,7 +6,7 @@
 // channel passes; it then waits in the queue for approval like any draft. Pure, except for the data `context` holds.
 import { checkContentDraft } from "./guardian.mjs";
 import { CHANNELS, CHANNEL_SPECS, TEXT_LIMITS } from "./channels.mjs";
-import { KINDS } from "./settings.mjs";
+import { KINDS, SETTINGS_ONLY_KINDS } from "./settings.mjs";
 import { swapHashtags } from "./settings.mjs";
 import { CHART_CREDIT, SHORT_DISCLAIMER, dailyRecapText, summarizeDay, recapSpan } from "./drafts.mjs";
 import { ANALYSIS_DISCLAIMER, keyLevelsText, patternText, postablePatterns, patternKey, overlayOf, hasImage } from "./analysis-drafts.mjs";
@@ -15,7 +15,7 @@ import { initialStatus } from "./channels.mjs";
 import { WARROOM_SOURCES, WARROOM_CHART, sourceOf, warroomText } from "./warroom-drafts.mjs";
 
 // The harmonic pattern alert is the engine's only (owner 2026-12-03: a fixed template from harmonics(); not in Create).
-export const COMPOSE_KINDS = Object.freeze(["custom", ...KINDS.filter((k) => k !== "harmonic"), "warroom"]);
+export const COMPOSE_KINDS = Object.freeze(["custom", ...KINDS.filter((k) => !SETTINGS_ONLY_KINDS.includes(k)), "warroom"]);
 export const COMPOSE_KIND_NAMES = Object.freeze({ custom: "Custom post", key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap", warroom: "War Room" });
 export const MAX_COMPOSE_CHANNELS = CHANNELS.length;
 

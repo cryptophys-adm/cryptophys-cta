@@ -183,9 +183,9 @@ test("publishTo: a story goes out as its frames or not at all (never as a feed p
   assert.equal(feed.requests[0].params.caption, "t", "any other kind: the feed post, as before");
 });
 
-test("the settings: the review follows the Daily recap, the story the Key-level map; the story auto-approves on Instagram by default, and on a row saved before it existed, never over a person's later choice", () => {
+test("the settings: the review follows the Daily recap, the story is its own kind; the story auto-approves on Instagram by default, and on a row saved before it existed, never over a person's later choice", () => {
   assert.equal(kindFamily("weekly_review"), "daily_recap");
-  assert.equal(kindFamily("story"), "key_levels");
+  assert.equal(kindFamily("story"), "story", "its own kind since 2026-12-04 (owner: \"Pisahkan saklarnya\")");
   assert.ok(AUTO_KINDS.includes("story"));
   assert.deepEqual(defaultSettings("instagram").auto_approve, ["story"]);
   assert.deepEqual(defaultSettings("threads").auto_approve, ["key_levels", "pattern", "daily_recap", "warroom"]);
@@ -198,9 +198,10 @@ test("the settings: the review follows the Daily recap, the story the Key-level 
   assert.ok(Date.parse(AUTO_ADDED.story.since) <= Date.parse("2026-12-02T03:34:00.000Z"), "the cutoff is not in the future of the change");
   assert.deepEqual(effectiveSettings({ threads: { auto_approve: [] } }, { threads: { updated_at: "2026-11-20T00:00:00.000Z" } }).threads.auto_approve, [], "never on another channel");
   assert.equal(AUTO_ADDED.story.since, "2026-12-02T03:34:00.000Z");
-  // Instagram's Key-level map kind off: no story either.
-  const s = effectiveSettings({ instagram: { kinds: ["pattern", "daily_recap"] } }, {});
-  assert.deepEqual(applySettings([{ id: "story:x", kind: "story", channel: "instagram", text: "t", status: "needs_image" }], s), []);
+  // Instagram's Story kind off: no story; on, with the Key-level map off: the story.
+  const story = { id: "story:x", kind: "story", channel: "instagram", text: "t", status: "needs_image" };
+  assert.deepEqual(applySettings([story], effectiveSettings({ instagram: { kinds: ["pattern", "daily_recap"] } }, {})), []);
+  assert.deepEqual(applySettings([story], effectiveSettings({ instagram: { kinds: ["story"] } }, {})).map((x) => x.id), ["story:x"]);
   assert.deepEqual([MULTI_CARD.story, MULTI_CARD.carousel], [[1, 10], [2, 20]]);
   assert.ok(LEVEL_KINDS.includes("story"), "a story names levels and expires like the map");
   assert.ok(!LEVEL_KINDS.includes("weekly_review"), "the review names no price");

@@ -6,7 +6,8 @@
 //   enabled      the channel gets drafts (and, once publishing is on, posts); CONTENT_CHANNELS still bounds it
 //   format       text | image | video: only the formats the channel's publisher can post today (FORMATS); the others
 //                are listed as planned (PLANNED_FORMATS) and refused until their publisher is built
-//   kinds        which drafts the channel gets: key-level map, chart pattern, daily recap, harmonic pattern (off until ticked)
+//   kinds        which drafts the channel gets: key-level map, chart pattern, daily recap, carousel (Threads, Instagram),
+//                story (Instagram), harmonic pattern (off until ticked)
 //   harmonic_charts  the charts of the channel's harmonic pattern alerts (5m, 15m, H1, H4, D1; 1m never, owner 2026-12-03)
 //   harmonic_invalidated  post a follow-up when a harmonic pattern is invalidated (off until an approver ticks it)
 //   max_per_day  at most this many drafts a day for the channel (all kinds but the M15 pattern posts: outsideDailyMax)
@@ -19,8 +20,26 @@ import { CHART_CREDIT } from "./drafts.mjs";
 import { kindFamily, TEXT_ONLY_KINDS, outsideDailyMax } from "./analysis-drafts.mjs";
 import { HARMONIC, HARMONIC_CHARTS, HARMONIC_DEFAULT_CHARTS, RETIRED_CHARTS } from "./harmonic-drafts.mjs";
 
-export const KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", HARMONIC]);
-export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap", [HARMONIC]: "Harmonic pattern" });
+export const KINDS = Object.freeze(["key_levels", "pattern", "daily_recap", "carousel", "story", HARMONIC]);
+export const KIND_NAMES = Object.freeze({ key_levels: "Key-level map", pattern: "Chart pattern", daily_recap: "Daily recap", carousel: "Carousel", story: "Story", [HARMONIC]: "Harmonic pattern" });
+/**
+ * The daily carousel and story are their own kinds (owner 2026-12-04: "Pisahkan saklarnya"): a channel can take them
+ * with its Key-level map posts off. They were the Key-level map's family before. Each is made only on its channels
+ * (CAROUSEL_CHANNELS, STORY_CHANNELS; a test keeps them equal), so the studio shows its box only there.
+ */
+export const KIND_CHANNELS = Object.freeze({ carousel: Object.freeze(["threads", "instagram"]), story: Object.freeze(["instagram"]) });
+export const kindFits = (channel, kind) => !KIND_CHANNELS[kind] || KIND_CHANNELS[kind].includes(channel);
+/** The settings' kinds that are not post kinds of their own for the Create page or the content mix. */
+export const SETTINGS_ONLY_KINDS = Object.freeze(["carousel", "story", HARMONIC]);
+/**
+ * A kind split from its family after a channel's settings were saved: a stored row saved before `since` gets it where the
+ * row took the family (as it did then), so nothing changes until a person saves the channel again; a row a person saved
+ * since keeps that person's choice. `since` is the change's own time (PR opened 2026-12-04 00:40 UTC), never later.
+ */
+export const KINDS_ADDED = Object.freeze({
+  carousel: Object.freeze({ since: "2026-12-04T00:40:00.000Z", from: "key_levels" }),
+  story: Object.freeze({ since: "2026-12-04T00:40:00.000Z", from: "key_levels" })
+});
 /**
  * Kinds a channel does not take until a person ticks them (owner 2026-12-03, the harmonic pattern alert: automatic
  * publishing is the owner's click, not the merge). A stored row keeps its own kinds list, so it is off there too.
@@ -72,7 +91,7 @@ export function defaultSettings(channel) {
   return {
     enabled: true,
     format: FORMATS[channel]?.[0] ?? "text",
-    kinds: KINDS.filter((k) => !OFF_BY_DEFAULT_KINDS.includes(k)),
+    kinds: KINDS.filter((k) => !OFF_BY_DEFAULT_KINDS.includes(k) && kindFits(channel, k)),
     max_per_day: 6,
     schedule: [],
     hashtags: HASHTAGS[channel] ?? "",
@@ -105,7 +124,7 @@ export function normalizeSettings(channel, input) {
   }
   if ("kinds" in input) {
     if (!Array.isArray(input.kinds) || input.kinds.some((k) => !KINDS.includes(k))) return { ok: false, error: `kinds must be among ${KINDS.join(", ")}` };
-    out.kinds = KINDS.filter((k) => input.kinds.includes(k));
+    out.kinds = KINDS.filter((k) => input.kinds.includes(k) && kindFits(channel, k));
   }
   if ("max_per_day" in input) {
     const n = Number(input.max_per_day);
@@ -150,7 +169,8 @@ export function normalizeSettings(channel, input) {
 
 /**
  * Merges stored settings over the defaults (a stored row from an older shape keeps working). `meta`: each stored row's
- * updated_at, for AUTO_ADDED (a row saved before an auto kind existed gets it, as its default would have).
+ * updated_at, for AUTO_ADDED (a row saved before an auto kind existed gets it, as its default would have) and KINDS_ADDED
+ * (a row saved before a kind left its family gets it where it took the family).
  */
 export function effectiveSettings(stored = {}, meta = {}) {
   return Object.fromEntries(CHANNELS.map((c) => {
@@ -158,8 +178,13 @@ export function effectiveSettings(stored = {}, meta = {}) {
     const n = s ? normalizeSettings(c, s) : null;
     if (!n?.ok) return [c, defaultSettings(c)];
     const saved = Date.parse(meta?.[c]?.updated_at ?? "");
-    const added = Object.entries(AUTO_ADDED).filter(([k, a]) => a.channels.includes(c) && !n.settings.auto_approve.includes(k) && (!Number.isFinite(saved) || saved < Date.parse(a.since))).map(([k]) => k);
-    return [c, added.length ? { ...n.settings, auto_approve: AUTO_KINDS.filter((k) => n.settings.auto_approve.includes(k) || added.includes(k)) } : n.settings];
+    const before = (since) => !Number.isFinite(saved) || saved < Date.parse(since);
+    const added = Object.entries(AUTO_ADDED).filter(([k, a]) => a.channels.includes(c) && !n.settings.auto_approve.includes(k) && before(a.since)).map(([k]) => k);
+    const split = "kinds" in s ? Object.entries(KINDS_ADDED).filter(([k, a]) => kindFits(c, k) && !n.settings.kinds.includes(k) && n.settings.kinds.includes(a.from) && before(a.since)).map(([k]) => k) : [];
+    let out = n.settings;
+    if (added.length) out = { ...out, auto_approve: AUTO_KINDS.filter((k) => out.auto_approve.includes(k) || added.includes(k)) };
+    if (split.length) out = { ...out, kinds: KINDS.filter((k) => out.kinds.includes(k) || split.includes(k)) };
+    return [c, out];
   }));
 }
 
