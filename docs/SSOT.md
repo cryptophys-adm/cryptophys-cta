@@ -119,6 +119,7 @@ be its own commit's. The platform reads the tag in drift and the census, and the
 - **Instagram reels as MP4** (E4, owner 2026-12-02: "Siapkan jalur konversi MP4"):
   - **The file:** the browser records the reel as MP4/H.264, fragmented as MediaRecorder writes it. No transcoding service.
   - **The check:** an approver runs the studio's reel check. It records one MP4, builds one REELS container and polls it to FINISHED or ERROR, never publishing.
+    The button only queues the check (`agent_reel_check_request`); the next 5-minute tick runs it, because the voiced check takes 2 to 3 minutes and a browser request was cut before it finished (owner 2026-12-04).
   - **Drafts:** only while that check passed is the daily-close map made into an Instagram reel. A person approves it, unless the owner ticks Instagram's auto kind `reel` (2026-12-04, off by default; never through the Key-level map's auto-approve, `MANUAL_KINDS`). A render without MP4 stops the reels.
   - **After a failed publish:** if an Instagram carousel or reel fails, a person checks the Instagram account before pressing "Publish now" again. A failed step can still have posted, and a retry would post twice. A failed publish is never requeued by itself.
   - `AGENT_CHANNELS` is Threads, Instagram and YouTube. cta-write writes on all three, and the weekly summary covers them. Replies and comments stay Threads'.

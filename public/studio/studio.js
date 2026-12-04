@@ -1315,6 +1315,7 @@
       t.appendChild(tile("Humanizer pass", String(a.summary.human_pass), "five checks; information only"));
       if (a.topic_tag) t.appendChild(tile("Topic tag", a.topic_tag, "one per post, set through the API"));
       window.__reelCheck = a.reel_check ?? null;
+      window.__reelCheckRequest = a.reel_check_request ?? null;
       renderModel(a.model, a.can_edit);
       renderWrite(a.write, a.can_edit);
       const sk = $("agentskills"); sk.textContent = "";
@@ -1369,7 +1370,7 @@
     box.appendChild(make("div", "meta", !m.connected ? "Beam for CTA is turned on and off on the platform's Cerebrum → Command page; this Worker is not connected to it yet, so the model stays off."
       : `Command (Cerebrum → Command, CTA row): ${m.command ? `${m.command.on ? "on" : `off (${m.command.reason ?? "off"})`}, read ${when(m.command.at)}` : "not read yet"}. The switch below only stops the model here.`));
     renderClaude(box, m.anthropic, canEdit);
-    renderReelCheck(box, window.__reelCheck ?? null, canEdit);
+    renderReelCheck(box, window.__reelCheck ?? null, canEdit, window.__reelCheckRequest ?? null);
     box.appendChild(make("div", "meta", `Today (WIB): ${usd(m.today.cost_usd)} of ${usd(m.cap_usd, 2)} · ${m.today.calls} call(s) · ${m.today.tokens_in + m.today.tokens_out} tokens`));
     if (m.caps) box.appendChild(make("div", "meta", `${m.free_only ? "Free only: a payment request turns it off · " : ""}today ${m.today.tokens_in.toLocaleString("en-US")} of ${m.caps.tokens_in.toLocaleString("en-US")} input and ${m.today.tokens_out.toLocaleString("en-US")} of ${m.caps.tokens_out.toLocaleString("en-US")} output tokens · at most ${m.caps.rpm} calls a minute`));
     if (!m.has_key) box.appendChild(make("div", "meta", "The key (REFLECTION_API_KEY) is set as a Worker secret through the platform; until then the agent uses no model."));
@@ -1413,13 +1414,20 @@
   }
   // E4: Instagram's reel check (approver): one MP4 from the latest Instagram map, one REELS container polled to FINISHED
   // or ERROR, never published. Its result turns the daily Instagram reels on or keeps them off.
-  function renderReelCheck(box, c, canEdit) {
+  // Queued (owner 2026-12-04): the check runs at the next 5-minute tick, not in the click's request (it takes 2 to 3
+  // minutes with the voice and the browser cut it). While it waits or runs, the page asks again every 30 seconds.
+  let reelTimer = null;
+  function renderReelCheck(box, c, canEdit, req) {
     const line = make("div", c?.ok ? "meta" : "meta warn", c ? `Instagram reel check: ${c.ok ? "Instagram took the MP4" : "not passed"}${c.status ? ` (${c.status})` : ""}${c.reason ? `: ${c.reason}` : ""} · ${when(c.at)}` : "Instagram reels: not checked yet; until the check passes there is no reel draft.");
     box.appendChild(line);
     // The voiced reel (owner 2026-12-04: "dengan suara (english)"): the daily reels are voiced once a passed check carried the voice.
     if (c) box.appendChild(make("div", c.ok && c.voice ? "meta" : "meta warn", c.ok && c.voice ? "Voice: on (the daily reel is voiced, English, no music)" : `Voice: off, the daily reel stays silent${c.voice_reason ? `: ${c.voice_reason}` : c.voice === undefined ? ": run the check again to test the voice" : ""}`));
+    const waiting = req && (req.status === "queued" || req.status === "running");
+    if (waiting) box.appendChild(make("div", "meta warn", req.status === "running" ? `Reel check running since ${when(req.started_at)}: it takes 2 to 3 minutes; this page updates by itself.` : `Reel check queued ${when(req.at)}: it starts within 5 minutes and takes 2 to 3; you can leave this page.`));
+    clearTimeout(reelTimer);
+    if (waiting) reelTimer = setTimeout(() => loadAgent(), 30_000);
     if (!canEdit) return;
-    const b = make("button", "btn outline sm", "Run the Instagram reel check (never publishes)"); b.type = "button";
+    const b = make("button", "btn outline sm", waiting ? "Reel check queued…" : "Run the Instagram reel check (never publishes)"); b.type = "button"; b.disabled = !!waiting;
     b.addEventListener("click", async () => { b.disabled = true; try { await call("/api/studio/agent/reel-check", "POST", {}); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });
     box.appendChild(b);
   }

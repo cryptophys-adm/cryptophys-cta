@@ -18,7 +18,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import puppeteer from "@cloudflare/puppeteer";
 import { expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, draftsWithPrefixSince, putReelCheck, endReelCheck, publishedHarmonics, harmonicOutcomes, harmonicOutcomeIds, saveHarmonicOutcomes } from "./desk.mjs";
 import { editCheck } from "./compose.mjs";
-import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, agentTrends, agentComments, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn, draftHarmonics, recordHarmonicOutcomes } from "./app.mjs";
+import { handle, desk, publishOn, draftDay, draftAnalysis, refreshTokens, renderImages, collectInsights, runSchedule, agentWeekly, agentReplies, agentProfiles, agentTrends, agentComments, forgetOldReplies, ANALYSIS_CRON, PATTERN_CRON, analysisRunDue, fastPassOn, draftHarmonics, recordHarmonicOutcomes, reelCheckQueued } from "./app.mjs";
 import { SCHEDULE_CRON } from "./scheduler.mjs";
 import ORGANISM from "../organism.json" with { type: "json" };
 import { versionOf, organismDna } from "./version.mjs";
@@ -145,6 +145,9 @@ export default {
         const comments = await agentComments(env, { now: at }).catch(fail);
         if (comments?.status !== "off") console.log("cta_agent_comments", JSON.stringify(comments));
       }
+      // The studio's Instagram reel check, when an approver queued it (owner 2026-12-04): here, where it has the minutes.
+      const rc = await reelCheckQueued(env, { launch: launcher(env), now: at }).catch(fail);
+      if (rc) console.log("cta_reel_check", JSON.stringify({ ok: rc.ok ?? false, status: rc.status ?? null, reason: rc.reason ?? null, voice: rc.voice ?? null, voice_reason: rc.voice_reason ?? null, bytes: rc.bytes ?? null }));
       return;
     }
     // Patterns of every chart, every 5 minutes at minute 3, 8, … while gold trades, while PATTERN_FAST_PASS is "on" (owner

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 (Instagram reel check: queued, run by the 5-minute tick)
+- fix(reel-check): the studio's reel check now runs on the Worker's 5-minute tick, not in the click's request (owner 2026-12-04: "Bolak balik klik tombol voice gak pernah on"). The voiced check takes 2 to 3 minutes. At 11:20 and 11:22 UTC the owner's two requests were cut at 41 and 50 seconds (outcome `canceled`), so `agent_reel_check` was never saved and the voice stayed off. The successful checks on 2026-12-02 (without voice) took 75 to 90 seconds.
+  - The button saves one request, `agent_reel_check_request`, as queued. More clicks keep that one request.
+  - The next `*/5` tick runs the check, marked running, then done. A run whose tick was lost runs again after 10 minutes.
+  - The studio shows "queued" or "running" and asks again every 30 seconds until the result is in. The owner can leave the page.
+  - The check itself is unchanged: one MP4, voiced when it can be, one REELS container polled to FINISHED or ERROR, never published. Each run logs `cta_reel_check`: ok, status, reason, voice, voice_reason and bytes, never a text or token.
+  - Test: the button queues once; a tick without a browser closes the request; the tick runs it; a done request does not run again; a running one is left alone until stale; a throwing check still closes the request.
+
 ## 2026-12-04 (Harmonic: 5m no longer posted)
 - feat(harmonic): 5m harmonic patterns are no longer posted (owner 2026-12-04: "ternyata terlalu noise kalau harmonic 5m diposting di CTA karena terlambat 10menit. Jadi tidak perlu di post saja"). 5m joins 1m in `RETIRED_CHARTS`: it is never offered in the studio, never drafted or previewed, and a stored channel setting that still names 5m drops it. Saving 5m is accepted and dropped.
   - Unchanged: 15m, H1, H4 and D1. The default charts are now 15m, H1, H4 and D1.

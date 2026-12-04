@@ -1118,7 +1118,8 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
           const asked = url.searchParams.get("channel");
           const channel = CHANNELS.includes(asked) ? asked : AGENT_CHANNELS[0];
           const base = { channel, active: AGENT_CHANNELS.includes(channel), channels: agentChannels(), model: await modelStatus(env, modelStore(env, at), { now: at }), can_edit: role === "approver",
-            reel_check: (await desk(env).studioSetting(REEL_CHECK_KEY))?.value ?? null };
+            reel_check: (await desk(env).studioSetting(REEL_CHECK_KEY))?.value ?? null,
+            reel_check_request: (await desk(env).studioSetting(REEL_CHECK_REQUEST_KEY))?.value ?? null };
           // cta-trends and cta-comment (src/agent/trends.mjs, comment.mjs): the day's trends and the latest comments; their state.
           if (TRENDS_CHANNELS.includes(channel)) {
             const dd = desk(env);
@@ -1229,7 +1230,10 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
         const denied = approverOnly(role);
         if (denied) return denied;
         if (typeof launch !== "function") return json({ error: "no_browser" }, 503);
-        return rpc(() => reelCheck(env, { launch, now: now ? now * 1000 : Date.now(), actor: identity.subject }), "reel_check_failed");
+        // Queued, not run in this request (owner 2026-12-04: "Bolak balik klik tombol voice gak pernah on"): the voiced
+        // check takes 2 to 3 minutes and the browser's request was cut at 41 and 50 seconds, so nothing was saved. The
+        // next 5-minute tick runs it (reelCheckQueued); the studio shows it queued, then running, then the result.
+        return rpc(() => queueReelCheck(env, { now: now ? now * 1000 : Date.now(), actor: identity.subject }), "reel_check_failed");
       }
       // The harmonic card's look check (owner 2026-12-03, before the kind is turned on; approver): the newest harmonic
       // pattern of one chart from harmonics() now, rendered as its card in Browser Run and shown here. No draft is made,
@@ -1744,6 +1748,39 @@ export async function reelCheck(env, { launch, now = Date.now(), actor = "studio
   } finally {
     await d.endReelCheck({ id }, now).catch(() => false);
   }
+}
+
+/** E4: an approver's request for the reel check, run by the next 5-minute tick (reelCheckQueued), not by the request. */
+export const REEL_CHECK_REQUEST_KEY = "agent_reel_check_request";
+/** A "running" request older than this is taken as lost (its tick ended) and run again. */
+export const REEL_CHECK_STALE_MS = 10 * 60_000;
+/** The studio's button: one queued request, whatever the clicks; a running one stays running. */
+export async function queueReelCheck(env, { now = Date.now(), actor = "studio" } = {}) {
+  const d = desk(env);
+  const cur = (await d.studioSetting(REEL_CHECK_REQUEST_KEY))?.value ?? null;
+  if (cur?.status === "running" && now - Date.parse(cur.started_at) < REEL_CHECK_STALE_MS) return { queued: false, request: cur };
+  if (cur?.status === "queued") return { queued: true, request: cur };
+  const value = { status: "queued", at: new Date(now).toISOString(), by: actor };
+  await d.saveStudioSetting({ key: REEL_CHECK_REQUEST_KEY, value, actor }, now);
+  return { queued: true, request: value };
+}
+/**
+ * The 5-minute tick: runs a queued reel check (reelCheck, which saves agent_reel_check), marking the request running,
+ * then done. A scheduled run has the minutes the voiced check needs; the studio's request did not. Null when none waits.
+ */
+export async function reelCheckQueued(env, { launch, now = Date.now(), check = reelCheck } = {}) {
+  const d = desk(env);
+  const req = (await d.studioSetting(REEL_CHECK_REQUEST_KEY))?.value ?? null;
+  const lost = req?.status === "running" && now - Date.parse(req.started_at) >= REEL_CHECK_STALE_MS;
+  if (!(req?.status === "queued" || lost)) return null;
+  const save = (value) => d.saveStudioSetting({ key: REEL_CHECK_REQUEST_KEY, value, actor: "content-engine" }, now);
+  if (typeof launch !== "function") { await save({ ...req, status: "done", done_at: new Date(now).toISOString(), error: "no_browser" }); return { ok: false, reason: "no_browser" }; }
+  await save({ ...req, status: "running", started_at: new Date(now).toISOString() });
+  let r;
+  try { r = await check(env, { launch, now, actor: req.by ?? "studio" }); }
+  catch (e) { r = { ok: false, reason: String(e?.message ?? e).slice(0, 200) }; }
+  await save({ ...req, status: "done", started_at: new Date(now).toISOString(), done_at: new Date(Math.max(Date.now(), now)).toISOString(), ok: r?.ok === true });
+  return r;
 }
 
 /** The router's store on the Desk (src/agent/router.mjs): the switch, the call log and the spend. */
