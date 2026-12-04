@@ -132,6 +132,13 @@ test("SM5 the card: the dealing range (premium and discount halves, equilibrium 
   assert.ok(svg.includes(`<line x1="521.0" y1="${Y(3757.4)}" x2="701.0" y2="${Y(3757.4)}" stroke="#f23645" stroke-width="2" stroke-dasharray="6 4"/>`), "the BOS line");
   assert.match(svg, />BOS<\/text>/);
   assert.doesNotMatch(svg, /marker-end|invalidation|\b(BUY|SELL|entry|stop|target)\b/i);
+  // xauusd's high_kind / low_kind (kYjx, SM2): "Strong high" / "Weak low"; anything else reads "Swing"
+  const kinds = analysisDrafts({ ...A, structure_map: { ...SMAP, range: { H1: { ...SMAP.range.H1, high_kind: "strong", low_kind: "weak" } } } }, { now: NOW, channels: ["telegram"], patternCharts: [] }).find((x) => /^levels:H1:/.test(x.id)).overlay;
+  assert.deepEqual(kinds.range, { high: 3810, low: 3720, eq: 3765, high_kind: "strong", low_kind: "weak" });
+  assert.ok(overlayLabels(kinds).includes("Strong high (range)") && overlayLabels(kinds).includes("Weak low (range)"));
+  const odd = analysisDrafts({ ...A, structure_map: { ...SMAP, range: { H1: { ...SMAP.range.H1, high_kind: "<b>", low_kind: null } } } }, { now: NOW, channels: ["telegram"], patternCharts: [] }).find((x) => /^levels:H1:/.test(x.id)).overlay;
+  assert.deepEqual(odd.range, { high: 3810, low: 3720, eq: 3765 });
+  assert.match(overlaySvg(kinds, { pane: { x: 1, y: 1, w: 1000, h }, xLast: 800, xs: [700, 520], ys: overlayPrices(kinds).map(py), yx: [], range: { from, to } }), />Strong high \(range\)<\/text>/);
   // no range from xauusd: no shading, no range lines
   const bare = { ...o };
   delete bare.range;

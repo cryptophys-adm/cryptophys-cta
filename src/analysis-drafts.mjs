@@ -490,7 +490,8 @@ function smOverlay(analysis, charts, text) {
   const r = analysis?.structure_map?.range?.[chart], hi = Number(r?.high), lo = Number(r?.low), eq0 = Number(r?.eq);
   if (r && r.high != null && r.low != null && Number.isFinite(hi) && Number.isFinite(lo) && lo > 0 && hi > lo) {
     const eq = r.eq != null && Number.isFinite(eq0) && eq0 > lo && eq0 < hi ? eq0 : Math.round(((hi + lo) / 2) * 100) / 100;
-    out.range = { high: hi, low: lo, eq };
+    const kind = (k) => (k === "strong" || k === "weak" ? k : null);
+    out.range = { high: hi, low: lo, eq, ...(kind(r.high_kind) ? { high_kind: kind(r.high_kind) } : {}), ...(kind(r.low_kind) ? { low_kind: kind(r.low_kind) } : {}) };
   }
   const ev = eventMark(analysis, chart);
   if (ev) out.event = ev;

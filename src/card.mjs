@@ -458,12 +458,13 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
 const STRENGTH_SHADE = Object.freeze({ strong: 0.34, moderate: 0.24, medium: 0.24, weak: 0.14 });
 const structureZoneTag = (z) => `${z.label}${z.strength ? ` · ${z.strength}` : ""}${z.passed ? " · passed" : ""}`;
 const eventTag = (e) => e.kind;
-const RANGE_HIGH = "Swing high (range)", RANGE_LOW = "Swing low (range)";
+/** The dealing range's ends: "Strong high" / "Weak low" when xauusd says which one caused the last BOS, else "Swing …". */
+const rangeEnd = (kind, end) => `${kind === "strong" ? "Strong" : kind === "weak" ? "Weak" : "Swing"} ${end} (range)`;
 const levelTag = (l) => l.label ?? l.kind ?? "level";
 /** The words a structure map's card writes on the chart: its zones, the dealing range's ends and halves, the BOS or CHoCH. */
 export function structureLabels(overlay) {
   const out = (overlay?.zones ?? []).map(structureZoneTag);
-  if (overlay?.range?.high != null && overlay?.range?.low != null) out.push(RANGE_HIGH, RANGE_LOW, "Premium", "Discount", "Equilibrium");
+  if (overlay?.range?.high != null && overlay?.range?.low != null) out.push(rangeEnd(overlay.range.high_kind, "high"), rangeEnd(overlay.range.low_kind, "low"), "Premium", "Discount", "Equilibrium");
   if (overlay?.event) out.push(eventTag(overlay.event));
   return out;
 }
@@ -483,8 +484,8 @@ export function structureSvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
     const band = (y1, y2, fill, op) => `<rect x="${fx(left)}" y="${fx(Math.min(y1, y2))}" width="${fx(right - left)}" height="${fx(Math.abs(y2 - y1))}" fill="${fill}" fill-opacity="${op}"/>`;
     parts.push(band(yh, ye, "#f23645", 0.07), band(ye, yl, "#089981", 0.07), band(at(0.475), at(0.525), "#9aa3b2", 0.16));
     for (const y of [yh, yl]) parts.push(`<line x1="${fx(left)}" y1="${fx(y)}" x2="${fx(right)}" y2="${fx(y)}" stroke="#c9ced8" stroke-width="1.4" stroke-opacity="0.85"/>`);
-    parts.push(tag(right - 10, yh - 15, RANGE_HIGH, { color: "#c9ced8", anchor: "end", size: 16, stack: true }));
-    parts.push(tag(right - 10, yl + 15, RANGE_LOW, { color: "#c9ced8", anchor: "end", size: 16, stack: true }));
+    parts.push(tag(right - 10, yh - 15, rangeEnd(r.high_kind, "high"), { color: "#c9ced8", anchor: "end", size: 16, stack: true }));
+    parts.push(tag(right - 10, yl + 15, rangeEnd(r.low_kind, "low"), { color: "#c9ced8", anchor: "end", size: 16, stack: true }));
     parts.push(tag(left + 12, (yh + ye) / 2, "Premium", { color: "#e6a1a8", size: 18, alts: [240, 480] }));
     parts.push(tag(left + 12, (ye + yl) / 2, "Discount", { color: "#8fd4c4", size: 18, alts: [240, 480] }));
     parts.push(tag(X(geo.pane.w * 0.5), ye, "Equilibrium", { color: "#c9ced8", anchor: "middle", size: 15, stack: true }));
