@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fresh, freshValue } from "./fresh.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, reelWords, desk, reelCheck, REEL_CHECK_KEY, voiceFor } from "../src/app.mjs";
+import { handle, accountOf, accountFor, publishDraft, SECRETS, STUDIO_SECRETS, roleOf, channelsOf, renderImages, collectInsights, runSchedule, cardPathOf, agentReplies, aboutLedeLive, agentWrite, PUBLIC_MEDIA, draftAnalysis, agentTrends, agentComments, rewordCards, reelWords, desk, reelCheck, REEL_CHECK_KEY, voiceFor, queueReelCheck, reelCheckQueued, REEL_CHECK_REQUEST_KEY, REEL_CHECK_STALE_MS } from "../src/app.mjs";
 import { PATTERN_SEEN_KEY } from "../src/analysis-drafts.mjs";
 import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
@@ -1799,6 +1799,34 @@ test("E2b fix (orchestrator, #131): the reel's words pass the guardian with the 
 });
 
 const BRANDS_OF = (await import("../src/brands.mjs")).brandOf((await import("../src/brands.mjs")).DEFAULT_BRAND);
+test("E4 queued reel check (owner 2026-12-04: the click's request was cut at 41 and 50 s): the button queues once, the 5-minute tick runs it with the browser, a lost run is retried", async () => {
+  const { env: e, d } = env({});
+  const at = Date.parse("2026-12-04T11:30:00Z");
+  assert.equal(await reelCheckQueued(e, { launch: () => ({}), now: at, check: async () => { throw new Error("nothing queued"); } }), null, "nothing runs without a request");
+  const q1 = await queueReelCheck(e, { now: at, actor: "owner" });
+  const q2 = await queueReelCheck(e, { now: at + 5_000, actor: "owner" });
+  assert.deepEqual([q1.queued, q2.queued, q2.request.at], [true, true, new Date(at).toISOString()], "clicking again keeps the one request");
+  const runs = [];
+  const check = async (_env, o) => { runs.push(o.actor); assert.equal(studioSetting(d.sql, REEL_CHECK_REQUEST_KEY).value.status, "running"); return { ok: true, status: "FINISHED", voice: true }; };
+  assert.equal((await reelCheckQueued(e, { launch: null, now: at + 60_000, check })).reason, "no_browser");
+  assert.equal(studioSetting(d.sql, REEL_CHECK_REQUEST_KEY).value.status, "done");
+  await queueReelCheck(e, { now: at + 90_000, actor: "owner" });
+  const r = await reelCheckQueued(e, { launch: () => ({}), now: at + 120_000, check });
+  assert.deepEqual([r.ok, r.voice, runs], [true, true, ["owner"]]);
+  const done = studioSetting(d.sql, REEL_CHECK_REQUEST_KEY).value;
+  assert.deepEqual([done.status, done.ok], ["done", true]);
+  assert.equal(await reelCheckQueued(e, { launch: () => ({}), now: at + 420_000, check }), null, "a done request does not run again");
+  // A running request: the button does not queue a second; one whose tick was lost runs again after REEL_CHECK_STALE_MS.
+  saveStudioSetting(d.sql, { key: REEL_CHECK_REQUEST_KEY, value: { status: "running", at: new Date(at).toISOString(), by: "owner", started_at: new Date(at + 600_000).toISOString() }, actor: "owner" });
+  assert.equal((await queueReelCheck(e, { now: at + 660_000, actor: "owner" })).queued, false);
+  assert.equal(await reelCheckQueued(e, { launch: () => ({}), now: at + 660_000, check }), null, "a running check is left alone");
+  assert.equal((await reelCheckQueued(e, { launch: () => ({}), now: at + 600_000 + REEL_CHECK_STALE_MS, check })).ok, true);
+  assert.equal(runs.length, 2);
+  // A check that throws still closes the request.
+  await queueReelCheck(e, { now: at + 2_000_000, actor: "owner" });
+  const bad = await reelCheckQueued(e, { launch: () => ({}), now: at + 2_100_000, check: async () => { throw new Error("browser gone"); } });
+  assert.deepEqual([bad.ok, bad.reason, studioSetting(d.sql, REEL_CHECK_REQUEST_KEY).value.status], [false, "browser gone", "done"]);
+});
 test("E4 end to end: no Instagram reel before the studio's check; the check (approver) never publishes and its MP4 is public only while it runs; then a daily reel as MP4, approved by a person; a render without MP4 turns the reels off", async () => {
   resetKeyCacheForTests();
   const CLOSE = "2026-12-01T22:00:00.000Z";

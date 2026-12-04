@@ -10,7 +10,8 @@
 //                story (Instagram), harmonic pattern (off until ticked)
 //   harmonic_charts  the charts of the channel's harmonic pattern alerts (5m, 15m, H1, H4, D1; 1m never, owner 2026-12-03)
 //   harmonic_invalidated  post a follow-up when a harmonic pattern is invalidated (off until an approver ticks it)
-//   max_per_day  at most this many drafts a day for the channel (all kinds but the M15 pattern posts: outsideDailyMax)
+//   max_per_day  at most this many drafts a day for the channel (all kinds but the M15 pattern posts, harmonics and the
+//                daily reel: outsideDailyMax)
 //   schedule     posting slots: days of the week and times in WIB (UTC+7). The per-channel scheduler
 //                (src/scheduler.mjs) publishes the channel's oldest approved post at each slot; no slots: at approval
 //   hashtags     the hashtag line of the channel's drafts (only #words; the guardian checks the draft again)
