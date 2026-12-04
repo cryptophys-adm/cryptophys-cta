@@ -9,16 +9,25 @@
   - Each zone is one line with its range: "• 3712.10–3715.60 (strong: H1 Order Block · EQH, swing high, Camarilla H4)". It shows the strength, the structure term and chart (`zoneBasis`: Order Block, Demand/Supply Breaker, Fair Value Gap, Demand/Supply (confirmed)), and up to four of xauusd's `validators` (names only, never a price; `zoneValidators`). A zone off its side's area reads "(medium, equilibrium: …)".
   - Under each zone, its confirmation and invalidation (`zoneScenario`). The zone nearest the price gets the long form: "Confirmation: price reaches the zone and is rejected (a long upper wick or an H1 close back below [low]), then a 15m CHoCH down." and "Invalidation: an H1 close above [high]. The zone stops acting as supply and may act as demand on a retest." A further zone gets the short form. The close is on the map's chart; the CHoCH is one chart lower (H1→15m, H4→H1, D1→H4). The invalidation names only the zone's far edge.
   - Short channels give up, in order: the further zones' lines; the validator names (two, then none); the structure line; the long form; the nearest zones' lines; the area headings; then zone lines (`STRUCTURE_MAP_STEPS`). A layout counts only whole. Threads and X keep the zone lines; Telegram keeps everything.
-- feat(card): a structure map's card draws what its text shows (`structureOverlay`, `structureSvg`).
-  - Each listed zone is a band labelled "H1 Order Block (supply) · strong", supply red and demand green, shaded by strength.
+- feat(key-levels): from xauusd's `analysis.structure_map` (xauusd #874), ahead and passed zones and one liquidity line a side (owner 2026-12-04, through the orchestrator: "area to watch jangan cuma premium & discount, tapi apa yang ada di hadapannya atau apa yang sudah dilewati misal order block juga harus menjadi perhatian. apa yang tidak diantaranya cukup masuk ke liquidity to watch.").
+  - Per chart: the structure line; "Price is inside …" for a zone the price is in; "Area to watch, ahead (above price):" and "Area to watch, ahead (below price):", nearest first; "Area to watch, passed (retest):" for zones the price closed through ("closed through upward 4 bars ago").
+  - Each zone by xauusd's name: "• 3786.78–3796.19 (strong, premium: H1 Supply Order Block · 1H EQH, 1H swing high)", with its confirmation and invalidation. A passed zone's confirmation is a retest that holds and the flip it suggests; its invalidation a close back through its far edge (`passedScenario`).
+  - "Liquidity to watch": xauusd's `levels_to_watch` and the untaken `liquidity_targets`, one per price, the nearest three a side, one line a side (`smLevels`).
+  - Short channels give up, in order: the further zones' scenario lines, the scenarios, the passed zones, the validator names, the structure line, the liquidity lines, the headings; the ahead zones last (`SM_STEPS`).
+  - Without `structure_map` the premium/discount layout above applies.
+- feat(card): a structure map's card draws what its text shows (`structureOverlay`, `smOverlay`, `structureSvg`).
+  - Each zone in the text is a band labelled with its name and strength, supply red and demand green, shaded by strength; a passed zone is hatched and labelled "passed".
   - The invalidation edge is a thin dashed line labelled "invalidation".
-  - When xauusd gives `dealing_range[chart]`: a dotted "EQ" line, with Premium shaded above and Discount below.
-  - Untaken liquidity: short lines labelled "EQH", "PDH" and so on.
-  - The latest BOS or CHoCH gets a marker at its bar (at its `level` when given; never the protected level).
-  - No arrows and no BUY/SELL. The labels are laid out clear of each other.
-  - The panel hides the confirmation and invalidation lines only when its text cannot fit otherwise.
-- Field names `pd`, `validators`, `dealing_range` and `event.level` are assumed until xauusd names them. Today's maps (no basis) are unchanged.
-- Tests: MA1 to MA9 (`test/map-areas.test.mjs`). The KLS and MS expectations are updated. The rendered samples are in `docs/samples/structure-map/`.
+  - EQ (dotted) with Premium/Discount only when `structure_map.range[chart].eq` is given.
+  - Liquidity levels: a short dashed line with the name; off the chart's price scale, the name at the edge ("↑ PDH", "↓ PWL") and no line.
+  - Labels stay on their own line, moved only up or down as little as needed.
+  - The latest BOS or CHoCH gets a marker at `event.level` (never the protected level). No arrows and no BUY/SELL.
+- feat(card): chart-only images for the key-level map and the reel (owner 2026-12-04, through the orchestrator: "gambar baiknya tidak diisi detail penjelasan detail cukup gambar dan judulnya karena detailnya ada di caption").
+  - A short title ("XAUUSD · H1 key-level map · 4 Dec 2026 17:00 UTC", `cardTitle`), the Education badge, a larger chart (`cardChartBox`), and the footer "Chart by TradingView · Education only · not financial advice". No text panel.
+  - The reel's frames use the same chart box, its height capped for the video.
+  - Pattern, harmonic, recap, carousel and story images keep their panel until their own change.
+- docs(AGENTS): rule 3 now lists a zone's confirmation and invalidation as information (owner: "Setuju").
+- Tests: MA1 to MA9 (`test/map-areas.test.mjs`), SM1 to SM6 (`test/structure-map.test.mjs`). The KLS, MS and reel expectations are updated. The rendered samples are in `docs/samples/structure-map/`.
 
 ## 2026-12-04 (Key levels: market structure on every map)
 - feat(key-levels): each chart block of the hourly key-level maps (D1, H4, H1) now has its market structure, from xauusd's `analysis.structure[chart]` (owner 2026-12-04: "kenapa tidak ada market structure di key level ?"). Only the old daily map had it; the hourly maps, which are every key-level post today, never printed it.

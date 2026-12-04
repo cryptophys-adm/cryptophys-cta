@@ -67,9 +67,33 @@ export function widgetConfig({ symbol, chart, height = 700 }) {
   };
 }
 
+// ---- Chart-only cards (owner 2026-12-04, through the orchestrator: "gambar baiknya tidak diisi detail penjelasan detail
+// cukup gambar dan judulnya karena detailnya ada di caption. Yg penting di chart sudah jelas."): a key-level map's card
+// (and its reel) is the chart and a short title; every detail is in the caption. The footer keeps TradingView's credit and
+// "Education only · not financial advice" (rule 3).
+export const CHART_ONLY_KINDS = Object.freeze(["key_levels", "reel"]);
+export const chartOnly = (draft) => CHART_ONLY_KINDS.includes(draft?.kind);
+export const CHART_ONLY_FOOTER = "Education only · not financial advice";
+const CARD_HEADER = 110, TITLE_BAR = 76, CHART_ONLY_FOOTER_H = 96;
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A chart-only card's title: "XAUUSD · H4 + H1 key-level map · 4 Dec 2026 17:00 UTC" from the map's id. */
+export function cardTitle(draft) {
+  const m = /^levels:((?:D1|H4|H1)(?:\+(?:D1|H4|H1))*):(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/.exec(String(draft?.id ?? ""));
+  if (m) return `XAUUSD · ${m[1].split("+").join(" + ")} key-level map · ${Number(m[4])} ${MONTH_SHORT[Number(m[3]) - 1]} ${m[2]} ${m[5]}:${m[6]} UTC`;
+  const [first = ""] = panelLines(draft?.text);
+  return first.replace(/^Education\s*[·-]\s*/i, "") || "XAUUSD key-level map";
+}
+/** Where a card's chart sits (the video cuts it from there): under the header, and under the title on a chart-only card. */
+export function cardChartBox(draft, { disclaimers = [] } = {}) {
+  if (chartOnly(draft)) return { top: CARD_HEADER + TITLE_BAR, height: CARD_HEIGHT - CARD_HEADER - TITLE_BAR - CHART_ONLY_FOOTER_H };
+  const [, ...body] = panelLines(draft?.text, { disclaimers });
+  return { top: CARD_HEADER, height: chartHeightFor(body.length) };
+}
+
 /** Pure: the card page for one draft. `disclaimers` are the template disclaimers the footer replaces. */
 export function cardHtml(draft, brand, { disclaimers = [], footerDisclaimer } = {}) {
   const chart = chartOf(draft);
+  if (chartOnly(draft)) return chartOnlyHtml(draft, brand, chart);
   const lines = panelLines(draft?.text, { disclaimers });
   const [title = "", ...body] = lines;
   // The panel's type size follows its length, so a long recap still fits the 4:5 card.
@@ -123,6 +147,36 @@ footer b{color:#d4af37;font-weight:600}
 </script></body></html>`;
 }
 
+function chartOnlyHtml(draft, brand, chart) {
+  const box = cardChartBox(draft);
+  const cfg = JSON.stringify(widgetConfig({ symbol: brand.chart_symbol, chart, height: box.height }));
+  const title = cardTitle(draft);
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=${CARD_WIDTH}">
+<title>${esc(title)}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:${CARD_WIDTH}px;height:${CARD_HEIGHT}px;overflow:hidden;background:#0b0f17;color:#e6e9ef;font-family:"Inter","Segoe UI","Helvetica Neue",Arial,sans-serif}
+.card{display:flex;flex-direction:column;width:${CARD_WIDTH}px;height:${CARD_HEIGHT}px}
+header{display:flex;align-items:center;justify-content:space-between;height:${CARD_HEADER}px;padding:0 48px;border-bottom:1px solid #1d2533}
+.brand{font-size:34px;font-weight:700;letter-spacing:.3px}.brand span{color:#d4af37}
+.kind{font-size:24px;font-weight:600;color:#0b0f17;background:#d4af37;border-radius:999px;padding:10px 22px}
+.title{height:${TITLE_BAR}px;display:flex;align-items:center;padding:0 48px;font-size:31px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden}
+.chart{position:relative;width:${CARD_WIDTH}px;height:${box.height}px;background:#131722}
+#overlay{position:absolute;left:0;top:0;width:${CARD_WIDTH}px;height:${box.height}px;pointer-events:none;overflow:visible}
+footer{height:${CHART_ONLY_FOOTER_H}px;display:flex;align-items:center;justify-content:space-between;padding:0 48px;border-top:1px solid #1d2533;font-size:23px;color:#8b93a3}
+footer b{color:#d4af37;font-weight:600}
+</style></head>
+<body data-fit="ok"><div class="card">
+<header><div class="brand">${esc(brand.name).replace("·", "<span>·</span>")}</div><div class="kind">Education · ${esc(KIND_LABEL[draft?.kind] ?? "Analysis")}</div></header>
+<div class="title">${esc(title)}</div>
+<div class="chart" id="chart"><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div>
+<script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>${cfg.replace(/</g, "\\u003c")}</script></div>
+<svg id="overlay" xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="${box.height}" viewBox="0 0 ${CARD_WIDTH} ${box.height}"></svg></div>
+<footer><div><b>${esc(brand.chart_attribution)}</b> · ${esc(CHART_ONLY_FOOTER)}</div><div>cta.cryptophys.work</div></footer>
+</div></body></html>`;
+}
+
 // ---- The overlay -------------------------------------------------------------------------------------------------
 
 /** How many candles the card shows per timeframe (enough context, levels still readable). */
@@ -134,7 +188,9 @@ export const HARMONIC_POINTS = Object.freeze(["X", "A", "B", "C", "D"]);
 export function overlayPrices(overlay) {
   const out = [];
   for (const z of overlay?.zones ?? []) out.push(z.low, z.high);
-  for (const l of overlay?.liquidity ?? []) out.push(l.low, l.high);
+  // a structure map's liquidity is placed on the chart's scale without widening it (overlayExtraPrices): a far level is
+  // shown at the chart's edge instead
+  if (!overlay?.structure) for (const l of overlay?.liquidity ?? []) out.push(l.low, l.high);
   const p = overlay?.pattern;
   if (p) out.push(p.upper, p.lower, p.projection, ...(p.lines ? [p.lines.upper?.[0], p.lines.lower?.[0]] : []));
   const h = overlay?.harmonic;
@@ -143,6 +199,10 @@ export function overlayPrices(overlay) {
   if (overlay?.structure) out.push(overlay.range?.eq, overlay.event?.level);
   if (overlay?.price != null) out.push(overlay.price);
   return out.filter((x) => Number.isFinite(x));
+}
+/** The prices an overlay places on the chart's scale without widening it (a structure map's liquidity). */
+export function overlayExtraPrices(overlay) {
+  return overlay?.structure ? (overlay.liquidity ?? []).flatMap((l) => [l.low, l.high]).filter((x) => Number.isFinite(x)) : [];
 }
 /** The times an overlay anchors on (a pattern's lines: its start bar and its last bar, ISO close times). */
 export function overlayTimes(overlay) {
@@ -160,7 +220,7 @@ export function overlayTimes(overlay) {
  * own price scale and time scale, widens the view so every price is visible with a future area on the right, and
  * returns the pixel mapping. Changes only the view (right offset, price range), never the data; draws nothing.
  */
-export function measureInChart({ prices, futureShare, bars = 70, times = [] }) {
+export function measureInChart({ prices, futureShare, bars = 70, times = [], extra = [] }) {
   const w = window.chartWidget;
   if (!w || typeof w.model !== "function") return { error: "no chart model" };
   const m = w.model(), s = m.mainSeries(), ps = s.priceScale(), ts = m.timeScale();
@@ -198,6 +258,7 @@ export function measureInChart({ prices, futureShare, bars = 70, times = [] }) {
     xLast: ts.indexToCoordinate(last),
     xs: idx.map((i) => (i == null ? null : ts.indexToCoordinate(i))),
     ys: prices.map((p) => ps.priceToCoordinate(p, fv)),
+    yx: extra.map((p) => ps.priceToCoordinate(p, fv)),
     range: { from: lo, to: hi }
   };
 }
@@ -257,9 +318,17 @@ const overlaps = (a, b) => a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b
  */
 export function layoutLabels(labels, { top, bottom }) {
   const placed = [];
-  const free = (c) => c.y >= top && c.y + c.h <= bottom && !placed.some((p) => overlaps(c, p));
   for (const l of labels) {
-    const base = Math.min(Math.max(l.y, top), bottom - l.h);
+    // a label may sit higher than the others (`top`: clear of TradingView's legend only on the left)
+    const t = Number.isFinite(l.top) ? l.top : top;
+    const free = (c) => c.y >= t && c.y + c.h <= bottom && !placed.some((p) => overlaps(c, p));
+    const base = Math.min(Math.max(l.y, t), bottom - l.h);
+    // `stack`: on its own level, moved only up or down by the least needed (2 px steps), never sideways
+    if (l.stack) {
+      const steps = Array.from({ length: 200 }, (_, i) => i).flatMap((s) => (s ? [s, -s] : [0])).map((s) => ({ ...l, y: base + s * 2 }));
+      placed.push(steps.find(free) ?? { ...l, y: base });
+      continue;
+    }
     const near = [0, ...(l.alts ?? [])].flatMap((dx) => [0, 1, 2, 3, 4, 5, 6].flatMap((s) => (s ? [s, -s] : [0])).map((s) => ({ ...l, x: l.x + dx, y: base + s * 8 })));
     const far = Array.from({ length: 40 }, (_, i) => i + 7).flatMap((s) => [s, -s]).map((s) => ({ ...l, y: base + s * 8 }));
     placed.push([...near, ...far].find(free) ?? { ...l, y: base });
@@ -376,60 +445,74 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
 // CHoCH as a small marker at its bar (at its level when xauusd gives one, else a short tick at the top). No arrow, no
 // BUY/SELL; every label placed clear of the others (layoutLabels).
 const STRENGTH_SHADE = Object.freeze({ strong: 0.34, moderate: 0.24, medium: 0.24, weak: 0.14 });
-const structureZoneTag = (z) => `${z.label}${z.strength ? ` · ${z.strength}` : ""}`;
+const structureZoneTag = (z) => `${z.label}${z.strength ? ` · ${z.strength}` : ""}${z.passed ? " · passed" : ""}`;
 const eventTag = (e) => `${e.kind} ${e.dir} · ${e.chart}`;
-/** The words a structure map's card writes on the chart. */
+const levelTag = (l) => l.label ?? l.kind ?? "level";
+/** The words a structure map's card writes on the chart (an off-axis level reads "↑ PDH" or "↓ PWL" at the edge). */
 export function structureLabels(overlay) {
   const out = (overlay?.zones ?? []).map(structureZoneTag);
   if ((overlay?.zones ?? []).length) out.push("invalidation");
-  for (const l of overlay?.liquidity ?? []) out.push(l.kind);
-  if (overlay?.range) out.push("EQ", "Premium", "Discount");
+  for (const l of overlay?.liquidity ?? []) out.push(levelTag(l));
+  if (overlay?.range?.eq != null) out.push("EQ", "Premium", "Discount");
   if (overlay?.event) out.push(eventTag(overlay.event));
   return out;
 }
 export function structureSvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
-  const prices = overlayPrices(overlay);
+  const prices = overlayPrices(overlay), extra = overlayExtraPrices(overlay);
   const yOf = new Map(prices.map((p, i) => [p, geo.ys[i]]));
+  const yExtra = new Map(extra.map((p, i) => [p, geo.yx?.[i]]));
   const X = (x) => frame.x + geo.pane.x + x, Y = (p) => frame.y + geo.pane.y + yOf.get(p);
   const left = X(0), right = X(geo.pane.w), now = X(geo.xLast), top = frame.y + geo.pane.y, bottom = top + geo.pane.h;
   const fx = (v) => v.toFixed(1);
-  const parts = [];
+  const parts = [`<defs><pattern id="passed" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#c9ced8" stroke-width="2" stroke-opacity="0.35"/></pattern></defs>`];
   const r = overlay.range;
-  if (r && yOf.has(r.eq)) {
+  if (r?.eq != null && yOf.has(r.eq)) {
     const y = Y(r.eq);
     parts.push(`<rect x="${fx(left)}" y="${fx(top)}" width="${fx(right - left)}" height="${fx(Math.max(0, y - top))}" fill="#f23645" fill-opacity="0.035"/>`);
     parts.push(`<rect x="${fx(left)}" y="${fx(y)}" width="${fx(right - left)}" height="${fx(Math.max(0, bottom - y))}" fill="#089981" fill-opacity="0.035"/>`);
     parts.push(`<line x1="${fx(left)}" y1="${fx(y)}" x2="${fx(right)}" y2="${fx(y)}" stroke="#c9ced8" stroke-width="1.5" stroke-dasharray="2 5" stroke-opacity="0.8"/>`);
-    parts.push(tag(right - 10, y, "EQ", { color: "#c9ced8", anchor: "end", size: 15, alts: [-120] }));
-    // beside the EQ line, clear of TradingView's logo in the bottom-left corner
-    parts.push(tag(left + 12, y - 16, "Premium", { color: "#e6a1a8", size: 15, alts: [300, 520] }));
-    parts.push(tag(left + 12, y + 16, "Discount", { color: "#8fd4c4", size: 15, alts: [300, 520] }));
+    parts.push(tag(X(geo.pane.w * 0.36), y, "EQ", { color: "#c9ced8", size: 17, stack: true }));
+    parts.push(tag(left + 12, y - 18, "Premium", { color: "#e6a1a8", size: 17, alts: [300, 520] }));
+    parts.push(tag(left + 12, y + 18, "Discount", { color: "#8fd4c4", size: 17, alts: [300, 520] }));
   }
   for (const z of overlay.zones ?? []) {
     const st = ZONE_STYLE[z.role] ?? ZONE_STYLE.at_price;
     const zt = Y(z.high), zb = Y(z.low), h = Math.max(4, zb - zt);
-    parts.push(`<rect x="${fx(left)}" y="${fx(zt)}" width="${fx(right - left)}" height="${fx(h)}" fill="${st.fill}" fill-opacity="${STRENGTH_SHADE[z.strength] ?? 0.2}" stroke="${st.fill}" stroke-opacity="0.55" stroke-width="1"/>`);
-    parts.push(tag(left + 12, zt + h / 2, structureZoneTag(z), { color: "#ffffff", size: 17, alts: [380] }));
+    parts.push(z.passed
+      ? `<rect x="${fx(left)}" y="${fx(zt)}" width="${fx(right - left)}" height="${fx(h)}" fill="${st.fill}" fill-opacity="0.08"/><rect x="${fx(left)}" y="${fx(zt)}" width="${fx(right - left)}" height="${fx(h)}" fill="url(#passed)" stroke="${st.fill}" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3"/>`
+      : `<rect x="${fx(left)}" y="${fx(zt)}" width="${fx(right - left)}" height="${fx(h)}" fill="${st.fill}" fill-opacity="${STRENGTH_SHADE[z.strength] ?? 0.2}" stroke="${st.fill}" stroke-opacity="0.55" stroke-width="1"/>`);
+    parts.push(tag(left + 12, zt + h / 2, structureZoneTag(z), { color: "#ffffff", size: 20, alts: [380] }));
     if (Number.isFinite(z.invalidation) && yOf.has(z.invalidation)) {
-      const y = Y(z.invalidation), off = z.role === "supply" ? -3 : 3;
-      parts.push(`<line x1="${fx(left)}" y1="${fx(y + off)}" x2="${fx(right)}" y2="${fx(y + off)}" stroke="${st.fill}" stroke-width="1.5" stroke-dasharray="6 5" stroke-opacity="0.95"/>`);
-      parts.push(tag(right - 10, y + (z.role === "supply" ? -16 : 16), "invalidation", { color: st.fill, anchor: "end", size: 14, alts: [-150] }));
+      const above = z.invalidation === z.high, y = Y(z.invalidation) + (above ? -3 : 3);
+      parts.push(`<line x1="${fx(left)}" y1="${fx(y)}" x2="${fx(right)}" y2="${fx(y)}" stroke="${st.fill}" stroke-width="1.5" stroke-dasharray="6 5" stroke-opacity="0.95"/>`);
+      // in the middle of the chart, so the right-hand column stays for the levels
+      parts.push(tag(X(geo.pane.w * 0.5), y + (above ? -14 : 14), "invalidation", { color: st.fill, size: 16, stack: true }));
     }
   }
+  // the levels to watch: a short line at the level with its name beside it on the right; a level off the chart's scale
+  // has no line, only "↑ NAME" or "↓ NAME" at that edge
   for (const l of overlay.liquidity ?? []) {
-    const y = (Y(l.high) + Y(l.low)) / 2, x1 = Math.max(left + 10, now - 150), x2 = Math.min(right - 60, now + 40);
-    parts.push(`<line x1="${fx(x1)}" y1="${fx(y)}" x2="${fx(x2)}" y2="${fx(y)}" stroke="${LIQUIDITY}" stroke-width="1.5" stroke-dasharray="4 3"/>`);
-    parts.push(tag(x2 + 6, y, l.kind, { color: LIQUIDITY, size: 14, alts: [40, -230] }));
+    const ya = yExtra.get(l.high), yb = yExtra.get(l.low);
+    if (!Number.isFinite(ya) || !Number.isFinite(yb)) continue;
+    const y = frame.y + geo.pane.y + (ya + yb) / 2;
+    const x2 = Math.min(right - 150, now + 30), x1 = Math.max(left + 10, x2 - 170);
+    if (y < top + 6 || y > bottom - 6) {
+      const up = y < top + 6;
+      parts.push(tag(right - 10, up ? top + 18 : bottom - 18, `${up ? "↑" : "↓"} ${levelTag(l)}`, { color: LIQUIDITY, anchor: "end", size: 17, stack: true, top: top + 4 }));
+      continue;
+    }
+    parts.push(`<line x1="${fx(x1)}" y1="${fx(y)}" x2="${fx(x2)}" y2="${fx(y)}" stroke="${LIQUIDITY}" stroke-width="1.6" stroke-dasharray="5 3"/>`);
+    parts.push(tag(x2 + 8, y, levelTag(l), { color: LIQUIDITY, size: 17, stack: true, top: top + 4 }));
   }
   const e = overlay.event, ex = geo.xs?.[0] == null ? null : X(geo.xs[0]);
   if (e && ex != null) {
     if (e.level != null && yOf.has(e.level)) {
       const y = Y(e.level);
-      parts.push(`<line x1="${fx(ex - 30)}" y1="${fx(y)}" x2="${fx(ex + 30)}" y2="${fx(y)}" stroke="${GOLD}" stroke-width="2"/><circle cx="${fx(ex)}" cy="${fx(y)}" r="5" fill="${GOLD}"/>`);
-      parts.push(tag(ex, y + (e.dir === "up" ? -18 : 18), eventTag(e), { color: GOLD, anchor: "middle", size: 15 }));
+      parts.push(`<line x1="${fx(ex - 34)}" y1="${fx(y)}" x2="${fx(ex + 34)}" y2="${fx(y)}" stroke="${GOLD}" stroke-width="2.5"/><circle cx="${fx(ex)}" cy="${fx(y)}" r="5" fill="${GOLD}"/>`);
+      parts.push(tag(ex, y + (e.dir === "up" ? -20 : 20), eventTag(e), { color: GOLD, anchor: "middle", size: 17, stack: true }));
     } else {
       parts.push(`<line x1="${fx(ex)}" y1="${fx(top + 58)}" x2="${fx(ex)}" y2="${fx(top + 96)}" stroke="${GOLD}" stroke-width="2" stroke-dasharray="3 3"/><circle cx="${fx(ex)}" cy="${fx(top + 96)}" r="4" fill="${GOLD}"/>`);
-      parts.push(tag(ex, top + 44, eventTag(e), { color: GOLD, anchor: "middle", size: 15 }));
+      parts.push(tag(ex, top + 44, eventTag(e), { color: GOLD, anchor: "middle", size: 17 }));
     }
   }
   const shapes = parts.filter((x) => typeof x === "string");

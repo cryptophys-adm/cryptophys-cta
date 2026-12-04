@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chartMapText, keyLevelsText, analysisDrafts, overlayOf, zoneBasis, mapLiquidity, liquidityLine, smcIct, shownLiquidity, smcConfluence, dueChartMaps, NO_CONFLUENCE_LINE, ZONE_SET_CONFLUENCE } from "../src/analysis-drafts.mjs";
-import { overlayPrices, overlayLabels, overlaySvg } from "../src/card.mjs";
+import { overlayPrices, overlayExtraPrices, overlayLabels, overlaySvg } from "../src/card.mjs";
 import { carouselSlides, carouselDraft } from "../src/agent/carousel.mjs";
 import { videoScript } from "../src/video.mjs";
 import { checkContentDraft } from "../src/guardian.mjs";
@@ -103,18 +103,23 @@ test("KLS4 the card: the map's liquidity as short dashed lines labelled with the
   const labels = overlayLabels(tg.overlay);
   assert.ok(["PWH", "PDH", "EQL", "PDL"].every((k) => labels.includes(k)), labels.join(" | "));
   assert.equal(tg.overlay.structure, true, "a structure map's card");
-  assert.ok(overlayPrices(tg.overlay).includes(3790) && overlayPrices(tg.overlay).includes(3672.9));
+  // the levels are placed on the chart's scale without widening it (a far one reads "↑ PWH" at the edge)
+  assert.ok(overlayExtraPrices(tg.overlay).includes(3790) && overlayExtraPrices(tg.overlay).includes(3672.9));
+  assert.ok(!overlayPrices(tg.overlay).includes(3790));
   const g = checkContentDraft({ text: `Education. Not financial advice. Chart by TradingView.\n${labels.join("\n")}`, chart: true, allowLevels: true });
   assert.ok(g.pass, JSON.stringify(g.failures));
   // the SVG: a short dashed line at each level's pixel, labelled with its code
-  const prices = overlayPrices(tg.overlay);
-  const from = Math.min(...prices) - 10, to = Math.max(...prices) + 10, h = 670;
-  const geo = { pane: { x: 1, y: 1, w: 1000, h }, xLast: 700, ys: prices.map((p) => ((to - p) / (to - from)) * h), range: { from, to } };
+  const prices = overlayPrices(tg.overlay), extra = overlayExtraPrices(tg.overlay);
+  const from = 3660, to = 3760, h = 670, py = (p) => ((to - p) / (to - from)) * h;
+  const geo = { pane: { x: 1, y: 1, w: 1000, h }, xLast: 700, ys: prices.map(py), yx: extra.map(py), range: { from, to } };
   const svg = overlaySvg(tg.overlay, geo, { frame: { x: 0, y: 0 } });
-  const y = (p) => (1 + ((to - p) / (to - from)) * h).toFixed(1);
-  assert.ok(svg.includes(`y1="${y(3731.25)}"`) && svg.includes(`y1="${y(3650)}"`), "each level at its own pixel");
-  assert.match(svg, /stroke-dasharray="4 3"/);
-  assert.match(svg, />PWH<\/text>/);
+  const y = (p) => (1 + py(p)).toFixed(1);
+  assert.ok(svg.includes(`y1="${y(3731.25)}"`) && svg.includes(`y1="${y((3671.4 + 3672.9) / 2)}"`), "each level on the scale at its own pixel");
+  assert.match(svg, /stroke-dasharray="5 3"/);
+  // off the scale: no line, the code at the edge with its direction
+  assert.match(svg, />↑ PWH<\/text>/);
+  assert.match(svg, />↓ PDL<\/text>/);
+  assert.ok(!svg.includes(`y1="${y(3790)}"`));
   // Threads (500 characters): whatever liquidity the text drops, the card does not draw
   const [th] = analysisDrafts(SMC, { now: NOW, channels: ["threads"] }).filter((d) => d.kind === "key_levels");
   const kept = (th.text.match(/^• (Previous|Equal)[^\n]*/gm) ?? []);

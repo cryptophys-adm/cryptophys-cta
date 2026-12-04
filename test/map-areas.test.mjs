@@ -144,7 +144,6 @@ test("MA9 the card draws what the text shows: each zone with its label, strength
   const A = {
     ...PD, at: "2026-12-04T05:09:00Z",
     structure: { H1: { trend: "down", label: "LH/LL", event: { kind: "BOS", dir: "down", tier: "swing", bars_ago: 3, level: 3698.5, protected_level: 3722.2 } } },
-    dealing_range: { H1: { low: 3660, high: 3740 } },
     liquidity_targets: [{ kind: "PDH", low: 3731.25, high: 3731.25, tf: "1D", side: "above" }, { kind: "EQL", low: 3671.4, high: 3672.9, tf: "1H", side: "below" }]
   };
   // the H1 close's map (H4's 04:00 close, still fresh, has its own map with no zone)
@@ -157,13 +156,13 @@ test("MA9 the card draws what the text shows: each zone with its label, strength
     assert.deepEqual(o.zones.map((z) => `• ${z.low.toFixed(2)}–${z.high.toFixed(2)}`).filter((l) => d.text.includes(l)).length, o.zones.length, d.channel);
     assert.equal(o.zones.length, (d.text.match(/^• \d/gm) ?? []).length, d.channel);
     for (const z of o.zones) assert.equal(z.invalidation, z.role === "supply" ? z.high : z.low, "the far side");
-    assert.equal(o.range.eq, 3700);
+    assert.equal("range" in o, false, "no EQ without xauusd's structure_map range");
     assert.deepEqual(o.event, { kind: "BOS", dir: "down", chart: "H1", time: "2026-12-04T02:00:00.000Z", level: 3698.5 });
     assert.deepEqual(overlayTimes(o), ["2026-12-04T02:00:00.000Z"]);
     assert.ok(!overlayPrices(o).includes(3722.2), "the protected level is never drawn");
     const labels = overlayLabels(o);
     assert.ok(labels.includes("H1 Order Block (supply) · strong") && labels.includes("H1 Demand Breaker · medium") && labels.includes("invalidation"), labels.join(" | "));
-    assert.ok(labels.includes("EQ") && labels.includes("Premium") && labels.includes("Discount") && labels.includes("BOS down · H1"));
+    assert.ok(labels.includes("BOS down · H1") && !labels.includes("EQ"));
     const g = checkContentDraft({ text: `Education. Not financial advice. Chart by TradingView.\n${labels.join("\n")}`, chart: true, allowLevels: true });
     assert.ok(g.pass, JSON.stringify(g.failures));
     // the SVG: no arrow, no BUY/SELL; the invalidation lines dashed
@@ -173,13 +172,12 @@ test("MA9 the card draws what the text shows: each zone with its label, strength
     const svg = overlaySvg(o, geo);
     assert.doesNotMatch(svg, /marker-end|<marker|\b(BUY|SELL|entry|stop|target)\b/i);
     assert.equal((svg.match(/stroke-dasharray="6 5"/g) ?? []).length, o.zones.length);
-    assert.match(svg, />EQ<\/text>/);
   }
   // the liquidity the text kept, no more (X keeps none)
   const x = drafts.find((d) => d.channel === "x");
   assert.equal("liquidity" in x.overlay, false);
   // without the range or the event: no EQ, no marker; today's maps keep today's overlay
-  const bare = structureOverlay({ ...A, dealing_range: undefined, structure: {} }, { charts: ["H1"] }, drafts[0].text);
+  const bare = structureOverlay({ ...A, structure: {} }, { charts: ["H1"] }, drafts[0].text);
   assert.ok(!("range" in bare) && !("event" in bare));
   assert.equal(structureOverlay({ ...A, zone_set: undefined }, { charts: ["H1"] }, drafts[0].text), null);
 });

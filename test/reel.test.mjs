@@ -91,7 +91,8 @@ test("videoScript carries the card's chart and the plan; the plan's lines are th
   const brand = BRANDS["xauusd-ai-cta"];
   const draft = { kind: "key_levels", text: `Education · Key-level map · XAUUSD H4\nGold trades at 4,118.40.\n\nSupport 4,092.10 held twice on H4.\n\nChart by TradingView.\n${ANALYSIS_DISCLAIMER}\n#XAUUSD #gold` };
   const s = videoScript(draft, brand, { disclaimers: [ANALYSIS_DISCLAIMER] });
-  assert.deepEqual(s.chart, { top: 110, height: 700 });
+  // a key-level map's card is chart-only (owner 2026-12-04): its chart under the header and the title bar
+  assert.deepEqual(s.chart, { top: 186, height: 1068 });
   assert.deepEqual(s.plan.lines.map((x) => x.text), s.lines);
   assert.equal(s.plan.checks.find((c) => c.id === "safe_zone").verdict, "PASS");
 });

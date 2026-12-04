@@ -1,51 +1,58 @@
-Live price at render: 3764.03 (levels synthetic, placed around it). Guardian: telegram true, threads true, x true
-===== telegram (1111 chars; card 233285 bytes JPEG)
+Live price at render: 3762.325 (levels synthetic, placed around it). Guardian: telegram true, threads true, x true
+===== telegram (1729 chars; card 226081 bytes JPEG)
 Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
 Price when read: P1
 
 H1:
 Structure: down · last BOS down (swing, 6 bars ago)
-Area to watch: premium (supply)
-• P2–P3 (strong: H1 Order Block · EQH, swing high, Camarilla H4)
+Area to watch, ahead (above price):
+• P2–P3 (strong, premium: H1 Supply Order Block · 1H EQH, 1H swing high, daily Camarilla H4)
   Confirmation: price reaches the zone and is rejected (a long upper wick or an H1 close back below P2), then a 15m CHoCH down.
   Invalidation: an H1 close above P3. The zone stops acting as supply and may act as demand on a retest.
-Area to watch: discount (demand)
-• P4–P5 (medium, equilibrium: H1 Demand Breaker · EQL, swing low)
-  Confirmation: price reaches the zone and is rejected (a long lower wick or an H1 close back above P5), then a 15m CHoCH up.
-  Invalidation: an H1 close below P4. The zone stops acting as demand and may act as supply on a retest.
+• P4–P5 (weak, premium: H1 Supply Fair Value Gap)
+  Confirmation: rejection inside the zone and an H1 close back below P4.
+  Invalidation: an H1 close above P5.
+Area to watch, ahead (below price):
+• P6–P7 (medium, discount: H1 Demand Breaker · 1H EQL)
+  Confirmation: price reaches the zone and is rejected (a long lower wick or an H1 close back above P7), then a 15m CHoCH up.
+  Invalidation: an H1 close below P6. The zone stops acting as demand and may act as supply on a retest.
+Area to watch, passed (retest):
+• P8–P9 (medium, discount: H1 Supply Order Block, closed through upward 4 bars ago)
+  Confirmation: a retest from above that holds (an H1 close back above P9) suggests the zone has flipped to demand.
+  Invalidation: an H1 close back below P8.
 
 Liquidity to watch (levels, not trade objectives):
-• Previous day high P6 (above price)
-• Equal lows P7–P8 (below price)
+• 1H swing high P10 (above price) · Previous day high P11 (above price)
+• Previous day low P12 (below price) · Equal lows P13–P14 (below price) · Daily pivot S1 P15 (below price)
 
 Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
 #XAUUSD #gold
 
+overlay: {"price":3762.33,"structure":true,"zones":[{"role":"supply","low":3784.9,"high":3794.3,"strength":"strong","label":"H1 Supply Order Block","invalidation":3794.3,"chart":"H1"},{"role":"supply","low":3803.71,"high":3807.47,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3807.47,"chart":"H1"},{"role":"demand","low":3734.11,"high":3743.51,"strength":"medium","label":"H1 Demand Breaker","invalidation":3734.11,"chart":"H1"},{"role":"supply","low":3749.53,"high":3754.05,"strength":"medium","label":"H1 Supply Order Block","invalidation":3749.53,"chart":"H1","passed":true}],"liquidity":[{"label":"1H swing high","low":3799.95,"high":3799.95,"side":"above"},{"label":"PDH","low":3912.82,"high":3912.82,"side":"above"},{"label":"Previous day low","low":3728.46,"high":3728.46,"side":"below"},{"label":"EQL","low":3717.18,"high":3718.68,"side":"below"},{"label":"Daily pivot S1","low":3649.46,"high":3649.46,"side":"below"}],"range":{"eq":3767.97},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T11:00:00.000Z","level":3757.81},"chart":"H1"}
 
-===== threads (469 chars; card 215385 bytes JPEG)
+===== threads (455 chars; card 208756 bytes JPEG)
 Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
 Price when read: P1
 
 H1:
-Area to watch: premium (supply)
-• P2–P3 (strong: H1 Order Block)
-Area to watch: discount (demand)
-• P4–P5 (medium, equilibrium: H1 Demand Breaker)
-
-Liquidity to watch (levels, not trade objectives):
-• Previous day high P6 (above price)
+Area to watch, ahead (above price):
+• P2–P3 (strong, premium: H1 Supply Order Block)
+• P4–P5 (weak, premium: H1 Supply Fair Value Gap)
+Area to watch, ahead (below price):
+• P6–P7 (medium, discount: H1 Demand Breaker)
 
 Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
 
+overlay: {"price":3762.33,"structure":true,"zones":[{"role":"supply","low":3784.9,"high":3794.3,"strength":"strong","label":"H1 Supply Order Block","invalidation":3794.3,"chart":"H1"},{"role":"supply","low":3803.71,"high":3807.47,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3807.47,"chart":"H1"},{"role":"demand","low":3734.11,"high":3743.51,"strength":"medium","label":"H1 Demand Breaker","invalidation":3734.11,"chart":"H1"}],"range":{"eq":3767.97},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T11:00:00.000Z","level":3757.81},"chart":"H1"}
 
-===== x (266 chars; card 201551 bytes JPEG)
+===== x (223 chars; card 195835 bytes JPEG)
 Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 5:00 PM UTC
 Price when read: P1
 
 H1:
-• P2–P3 (strong: H1 Order Block)
-• P4–P5 (medium, equilibrium: H1 Demand Breaker)
+• P2–P3 (strong, premium: H1 Supply Order Block)
 
 Education only. Not financial advice.
 #XAUUSD #gold
 
+overlay: {"price":3762.33,"structure":true,"zones":[{"role":"supply","low":3784.9,"high":3794.3,"strength":"strong","label":"H1 Supply Order Block","invalidation":3794.3,"chart":"H1"}],"range":{"eq":3767.97},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T11:00:00.000Z","level":3757.81},"chart":"H1"}
