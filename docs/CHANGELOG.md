@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-04 (Key levels: structure terms, premium/discount areas, validation)
+- feat(key-levels): the posts never name SMC/ICT (owner 2026-12-04, through the orchestrator: "jangan bawa nama smc/ict di post. gunakan seperti di market structure supply/demand, Order Block, Demand/Supply Breaker. Area to watch premium/discount. Pada area tersebut baru validasi dengan info dari key level lama: eqh, eql, swing high low, camarilla dan lainnya").
+  - Zones are named by structure term and chart: "H4 Order Block", "H4 Demand Breaker", "H1 Fair Value Gap", "D1 Demand (confirmed)" (`zoneBasis`); on a grouped map with the side, "H1 Order Block (supply)" (`zoneLabel`).
+  - The neutral lines: "No supply or demand area (order block, breaker or fair value gap) near price right now." (and "… on H4 …"); one side empty: "No supply area (order block or breaker) above price on H1 right now.", and the demand mirror.
+  - Once xauusd marks each zone's `pd` (premium, discount, equilibrium): each chart's zones are grouped under "Area to watch: premium (supply)" and "Area to watch: discount (demand)"; a zone off its side's area says so, "(medium, equilibrium)".
+  - Each zone may add "Validation: EQH, swing high, Camarilla H4" from xauusd's `validators`: names only, at most four, none with a price-like number.
+  - Without `pd`, the maps keep the side lists ("Supply (sell area) … (strong: H1 Order Block)").
+  - A channel short of room drops the structure lines, then the validation lines, then the area headings, before any zone line.
+  - No confirm or invalidate scenario lines (not approved). Rule 3 is unchanged.
+  - Field names `pd` and `validators` are assumed until xauusd's PR names them.
+  - Tests MA1 to MA6 (`test/map-areas.test.mjs`); KLS and MS expectations updated to the new wording.
+
 ## 2026-12-04 (Key levels: market structure on every map)
 - feat(key-levels): each chart block of the hourly key-level maps (D1, H4, H1) now has its market structure, from xauusd's `analysis.structure[chart]` (owner 2026-12-04: "kenapa tidak ada market structure di key level ?"). Only the old daily map had it; the hourly maps, which are every key-level post today, never printed it.
   - Examples: "Structure: up (HH/HL)". When xauusd gives the last event: "Structure: down · last BOS down (swing, 3 bars ago)" (BOS, CHoCH, CHoCH+; internal or swing).
@@ -10,7 +22,7 @@
   - Tests MS1 to MS5: the line itself; structure present; absent and D1 missing (byte for byte as before); event present; the short channel.
 - fix(key-levels): two issues on the owner's 16:00 H1 map ("Apa yang salah ?"; KEY_LEVEL_SET smc_ict since 15:30Z; drafted at 16:09 by ec1dd97, before #150).
   - Taken liquidity is never printed. A high-side pool (EQH, PDH, PWH) marked below the price, a low-side pool (EQL, PDL, PWL) marked above it, or a band not on its side of the price when read is dropped, from the text and the card. The 16:00 map listed a previous-week high and an equal-highs pool "(below price)". The root fix is on xauusd.
-  - Under SMC/ICT, a chart with zones on one side only says so for the other: "No SMC/ICT supply area above price on H1 right now.", and the mirror for demand. The 16:00 map showed one far demand zone and said nothing about supply. Legacy maps are unchanged.
+  - Under SMC/ICT, a chart with zones on one side only says so for the other: "No SMC/ICT supply area above price on H1 right now." (reworded below, no SMC/ICT name), and the mirror for demand. The 16:00 map showed one far demand zone and said nothing about supply. Legacy maps are unchanged.
   - Tests KLS10 (taken liquidity: each case, the card, all taken means no block) and KLS11 (one-sided either way, the guardian, legacy unchanged, kept on a short channel).
 
 ## 2026-12-04 (Key levels: SMC/ICT confluence under KEY_LEVEL_SET record)

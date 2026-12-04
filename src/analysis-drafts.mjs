@@ -75,24 +75,65 @@ export const ZONE_SET_CONFLUENCE = "smc_ict_confluence";
 export const smcConfluence = (analysis) => analysis?.zone_set === ZONE_SET_CONFLUENCE;
 /** Whether the zones are worded by their SMC/ICT basis: xauusd's SMC/ICT set, or its confluence filter. */
 export const smcIct = (analysis) => analysis?.key_level_set === "smc_ict" || smcConfluence(analysis);
+// The posts never name SMC/ICT (owner 2026-12-04, through the orchestrator: "jangan bawa nama smc/ict di post. gunakan
+// seperti di market structure supply/demand, Order Block, Demand/Supply Breaker"): each zone is named by its structure
+// term and chart, and the neutral lines say what is missing in the same words.
 /** A map's line when the confluence filter leaves no supply or demand near the price: no level list then. */
-export const NO_CONFLUENCE_LINE = "No supply/demand area meets SMC/ICT confluence near price right now.";
-const noConfluenceOn = (charts) => `No supply/demand area meets SMC/ICT confluence near price on ${charts.join(", ")} right now.`;
+export const NO_CONFLUENCE_LINE = "No supply or demand area (order block, breaker or fair value gap) near price right now.";
+const noConfluenceOn = (charts) => `No supply or demand area (order block, breaker or fair value gap) near price on ${charts.join(", ")} right now.`;
+/** A chart with zones on one side only: the line for the other side. */
+export const noSideLine = (side, chart) => side === "supply"
+  ? `No supply area (order block or breaker) above price on ${chart} right now.`
+  : `No demand area (order block or breaker) below price on ${chart} right now.`;
 /** A zone's basis in words: what the zone is, not how to trade it. */
-export const BASIS_NAME = Object.freeze({ ob: "order block", breaker: "breaker block", fvg: "fair value gap" });
+export const BASIS_NAME = Object.freeze({ ob: "Order Block", breaker: "Breaker", fvg: "Fair Value Gap" });
 /** xauusd's chart names as the posts write them (the map's "H1:", "H4:", "D1:"). */
 const TF_LABEL = Object.freeze({ "15m": "15m", "1H": "H1", "4H": "H4", "1D": "D1" });
+const zoneSide = (z) => z?.side === "demand" || z?.side === "supply" ? z.side : z?.role === "demand" || z?.role === "supply" ? z.role : null;
+const capital = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+const withTf = (z, name) => { const tf = TF_LABEL[z?.tf]; return tf ? `${tf} ${name}` : name; };
 /**
- * Pure: an SMC/ICT zone's basis line, "H4 order block", "D1 confirmed demand", or null when the zone has no basis xauusd
- * names (today's zones).
+ * Pure: a zone's basis in structure terms, "H4 Order Block", "H4 Demand Breaker", "H1 Fair Value Gap", "D1 Demand
+ * (confirmed)", or null when the zone has no basis xauusd names (today's zones). The side only where it is the name.
  */
 export function zoneBasis(z) {
-  const side = z?.side === "demand" || z?.side === "supply" ? z.side : z?.role === "demand" || z?.role === "supply" ? z.role : null;
-  const name = BASIS_NAME[z?.basis] ?? (z?.basis === "sd_confirmed" && side ? `confirmed ${side}` : null);
-  if (!name) return null;
-  const tf = TF_LABEL[z.tf];
-  return tf ? `${tf} ${name}` : name;
+  const side = zoneSide(z);
+  const name = z?.basis === "breaker" ? (side ? `${capital(side)} Breaker` : BASIS_NAME.breaker)
+    : z?.basis === "sd_confirmed" ? (side ? `${capital(side)} (confirmed)` : null)
+    : BASIS_NAME[z?.basis] ?? null;
+  return name ? withTf(z, name) : null;
 }
+/**
+ * Pure: a zone's label on a map grouped by area, "H1 Order Block (supply)", "H1 Fair Value Gap (demand)", "H4 Demand
+ * Breaker", "D1 Supply (confirmed)"; null without a named basis.
+ */
+export function zoneLabel(z) {
+  const basis = zoneBasis(z), side = zoneSide(z);
+  if (!basis) return null;
+  return (z.basis === "ob" || z.basis === "fvg") && side ? `${basis} (${side})` : basis;
+}
+// Premium and discount (owner 2026-12-04: "Area to watch premium/discount. Pada area tersebut baru validasi dengan info
+// dari key level lama"): xauusd marks each zone's place in the dealing range (`pd`: premium | discount | equilibrium)
+// and the older key levels that agree with it (`validators`: names such as "EQH", "swing high", "Camarilla H4"). A map
+// whose zones carry `pd` is grouped by area, supply under premium and demand under discount; each zone may have one
+// "Validation:" line. Names only, never a price: a name holding a price-like number is not printed.
+export const PD_AREAS = Object.freeze(["premium", "discount", "equilibrium"]);
+const AREA_OF = Object.freeze({ supply: "premium", demand: "discount" });
+export const VALIDATORS_PER_ZONE = 4;
+/** Pure: a zone's validation names, at most four, or [] (names only: no price-like number, no odd character). */
+export function zoneValidators(z) {
+  const list = Array.isArray(z?.validators) ? z.validators : [];
+  const out = [];
+  for (const v of list) {
+    const n = typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
+    if (!/^[A-Za-z][A-Za-z0-9 /().+-]{0,29}$/.test(n) || /\d{2,}|\d[.,]\d/.test(n) || out.includes(n)) continue;
+    out.push(n);
+    if (out.length === VALIDATORS_PER_ZONE) break;
+  }
+  return out;
+}
+/** "Validation: EQH, swing high, Camarilla H4", or null. */
+export const validationLine = (z) => { const v = zoneValidators(z); return v.length ? `Validation: ${v.join(", ")}` : null; };
 /** A liquidity level's kind in words. */
 export const LIQUIDITY_NAME = Object.freeze({ EQH: "Equal highs", EQL: "Equal lows", PDH: "Previous day high", PDL: "Previous day low", PWH: "Previous week high", PWL: "Previous week low" });
 /**
@@ -126,7 +167,7 @@ const liquidityBlock = (analysis, perSide) => {
   return list.length ? ["", "Liquidity to watch (levels, not trade objectives):", ...list.map(liquidityLine)] : [];
 };
 
-/** "• 3898.00–3902.40 (strong: 4H Camarilla H4, daily pivot)"; under smc_ict, "• 3898.00–3902.40 (strong: H4 order block)". */
+/** "• 3898.00–3902.40 (strong: 4H Camarilla H4, daily pivot)"; under smc_ict, "• 3898.00–3902.40 (strong: H4 Order Block)". */
 export function zoneLine(z, { channel = "threads", smc = false } = {}) {
   const basis = smc ? zoneBasis(z) : null;
   const names = basis ? [basis] : (Array.isArray(z.metrics) ? z.metrics : []).filter((n) => typeof n === "string" && n.trim()).slice(0, METRICS_PER_ZONE[channel] ?? 2);
@@ -229,15 +270,36 @@ export function structureLine(s) {
   return `Structure: ${trend ? `${trend} · ` : ""}last ${e.kind} ${e.dir}${meta ? ` (${meta})` : ""}`;
 }
 
+/** Whether a zone carries xauusd's premium/discount place. */
+const hasPd = (z) => PD_AREAS.includes(z?.pd);
+/** "• H1 Order Block (supply) 3712.10–3715.60 (strong)"; an equilibrium zone "(strong, equilibrium)". */
+const areaZoneLine = (z) => {
+  const side = zoneSide(z);
+  const label = zoneLabel(z) ?? (side ? capital(side) : "Zone");
+  const meta = [STRENGTH_ID[z.strength] ?? null, hasPd(z) && z.pd !== AREA_OF[side] ? z.pd : null].filter(Boolean).join(", ");
+  return `• ${label} ${zoneRange(z.low, z.high)}${meta ? ` (${meta})` : ""}`;
+};
+const CHART_HEADING = /^(D1|H4|H1):$/;
+/** A map body without the lines `drop` matches; a chart heading left with nothing under it goes too, and double blanks. */
+const stripLines = (body, drop) => {
+  const kept = body.filter((l) => !drop.test(l));
+  const tidy = kept.filter((l, i) => !(CHART_HEADING.test(l) && (kept[i + 1] === undefined || kept[i + 1] === "")));
+  return tidy.filter((l, i) => !(l === "" && tidy[i + 1] === ""));
+};
+
 /** Pure: a chart map's text (one chart, or the charts that closed together) for one channel, or null without a zone. */
 export function chartMapText(analysis, { charts, closed }, { channel = "threads" } = {}) {
   const perSide = charts.length > 1 ? 1 : 2;
-  const line = (z, side) => zoneLine(z, { channel, smc: smcIct(analysis) }).replace(/^• /, `• ${side} `);
+  const smc = smcIct(analysis);
+  const line = (z, side) => zoneLine(z, { channel, smc }).replace(/^• /, `• ${side} `);
   const conf = smcConfluence(analysis);
   const structureOf = (chart) => structureLine(analysis?.structure?.[chart]);
+  const picked = charts.map((chart) => [chart, mapZones(analysis?.zones_by_chart?.[chart], analysis?.price, perSide)]);
+  // Grouped by premium and discount once xauusd marks the zones (smc only); until then the side lists as before.
+  const grouped = smc && picked.some(([, { supply, demand }]) => [...supply, ...demand].some(hasPd));
   const body = [], empty = [], kept = [];
-  for (const chart of charts) {
-    const { supply, demand } = mapZones(analysis?.zones_by_chart?.[chart], analysis?.price, perSide);
+  const withValidation = (zl, z) => { const v = validationLine(z); return v ? [zl, v] : [zl]; };
+  for (const [chart, { supply, demand }] of picked) {
     const st = structureOf(chart);
     if (!supply.length && !demand.length) {
       empty.push(chart);
@@ -245,13 +307,21 @@ export function chartMapText(analysis, { charts, closed }, { channel = "threads"
       if (conf && st) body.push("", `${chart}:`, st);
       continue;
     }
-    // SMC/ICT: a chart with zones on one side only says so for the other (owner 2026-12-04 on the 16:00 H1 map, which
-    // showed one far demand zone and nothing about supply).
-    const smc = smcIct(analysis);
-    const zones = [
-      ...(supply.length ? supply.map((z) => line(z, "Supply (sell area)")) : smc ? [`No SMC/ICT supply area above price on ${chart} right now.`] : []),
-      ...(demand.length ? demand.map((z) => line(z, "Demand (buy area)")) : smc ? [`No SMC/ICT demand area below price on ${chart} right now.`] : [])];
-    kept.push(...zones);
+    // A chart with zones on one side only says so for the other (owner 2026-12-04 on the 16:00 H1 map, which showed one
+    // far demand zone and nothing about supply).
+    let zones;
+    if (grouped) {
+      const area = (side, list) => {
+        const lines = list.length ? list.flatMap((z) => withValidation(areaZoneLine(z), z)) : [noSideLine(side, chart)];
+        kept.push(...lines.filter((l) => !/^Validation: /.test(l)));
+        return [`Area to watch: ${AREA_OF[side]} (${side})`, ...lines];
+      };
+      zones = [...area("supply", supply), ...area("demand", demand)];
+    } else {
+      const side = (list, s, name) => list.length ? list.flatMap((z) => withValidation(line(z, name), z)) : smc ? [noSideLine(s, chart)] : [];
+      zones = [...side(supply, "supply", "Supply (sell area)"), ...side(demand, "demand", "Demand (buy area)")];
+      kept.push(...zones.filter((l) => !/^Validation: /.test(l)));
+    }
     body.push("", `${chart}:`, ...(st ? [st] : []), ...zones);
   }
   // The confluence filter: no level list for a chart without a zone, one neutral line instead.
@@ -260,15 +330,13 @@ export function chartMapText(analysis, { charts, closed }, { channel = "threads"
   const lines = [`Education · XAUUSD key-level map · ${charts.join(" + ")} close · ${dateId(closed)} ${clock12(closed)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
   // smc_ict: the nearest liquidity above and below, after the zones (the first lines dropped when a channel runs short).
-  const full = finish([...lines, ...body, ...liquidityBlock(analysis, perSide)], channel);
-  // A channel short of room loses the structure lines before any zone line (orchestrator brief 2026-12-04).
-  if (full && kept.every((l) => full.split("\n").includes(l))) return full;
-  const bare = [...body];
-  for (let i = bare.length - 1; i >= 0; i -= 1) if (/^Structure: /.test(bare[i])) bare.splice(i, 1);
-  // an empty chart's heading left with nothing under it goes too
-  const tidy = bare.filter((l, i) => !(/^(D1|H4|H1):$/.test(l) && (bare[i + 1] === undefined || bare[i + 1] === "")));
-  const squeezed = tidy.filter((l, i) => !(l === "" && tidy[i + 1] === ""));
-  return finish([...lines, ...squeezed, ...liquidityBlock(analysis, perSide)], channel);
+  const text = (b) => finish([...lines, ...b, ...liquidityBlock(analysis, perSide)], channel);
+  const whole = (t) => t && kept.every((l) => t.split("\n").includes(l));
+  // A channel short of room loses the structure lines first, then the validation lines, then the area headings (each zone
+  // line still says its side), before any zone line (orchestrator briefs 2026-12-04).
+  const variants = [body, stripLines(body, /^Structure: /), stripLines(body, /^(Structure|Validation): /), stripLines(body, /^(Structure: |Validation: |Area to watch: )/)];
+  for (const b of variants) { const t = text(b); if (whole(t)) return t; }
+  return text(variants.at(-1));
 }
 
 // saneProjection and PROJECTION_MAX_SHARE live in the guardian (src/guardian.mjs), so the drafter and the guardian's

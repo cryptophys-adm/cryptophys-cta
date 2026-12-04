@@ -60,13 +60,13 @@ test("KLS1 without key_level_set every map, overlay and slide is today's, byte f
 
 test("KLS2 smc_ict: each zone says its chart and basis in place of the metric names, and the nearest liquidity above and below follows as levels to watch", () => {
   assert.deepEqual([zoneBasis(SMC.zones[0]), zoneBasis(SMC.zones[1]), zoneBasis(SMC.zones_by_chart.H1[0]), zoneBasis(SMC.zones_by_chart.H1[1])],
-    ["H4 order block", "D1 confirmed demand", "H1 fair value gap", "H1 breaker block"]);
-  assert.equal(zoneBasis({ role: "supply", basis: "sd_confirmed", tf: "15m" }), "15m confirmed supply", "the side from the role when xauusd gives none");
-  assert.equal(zoneBasis({ role: "supply", basis: "ob", tf: null }), "order block", "no chart: the basis alone");
+    ["H4 Order Block", "D1 Demand (confirmed)", "H1 Fair Value Gap", "H1 Demand Breaker"]);
+  assert.equal(zoneBasis({ role: "supply", basis: "sd_confirmed", tf: "15m" }), "15m Supply (confirmed)", "the side from the role when xauusd gives none");
+  assert.equal(zoneBasis({ role: "supply", basis: "ob", tf: null }), "Order Block", "no chart: the basis alone");
   assert.equal(zoneBasis({ role: "supply", basis: "camarilla", tf: "4H" }), null, "a basis xauusd does not name: none");
   const text = chartMapText(SMC, MAP, { channel: "telegram" });
-  assert.match(text, /^• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)$/m);
-  assert.match(text, /^• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 breaker block\)$/m);
+  assert.match(text, /^• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 Fair Value Gap\)$/m);
+  assert.match(text, /^• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 Demand Breaker\)$/m);
   assert.doesNotMatch(text, /swing high|swing low/, "the metric names give way to the basis");
   // the liquidity: two a side on a single chart, nearest first, above then below; the week's high is the further one
   assert.match(text, /\nLiquidity to watch \(levels, not trade objectives\):\n• Previous week high 3790\.00 \(above price\)\n• Previous day high 3731\.25 \(above price\)\n• Equal lows 3671\.40–3672\.90 \(below price\)\n• Previous day low 3650\.00 \(below price\)\n/);
@@ -79,8 +79,8 @@ test("KLS2 smc_ict: each zone says its chart and basis in place of the metric na
   assert.deepEqual(merged.match(/^• (Previous|Equal).*$/gm), ["• Previous day high 3731.25 (above price)", "• Equal lows 3671.40–3672.90 (below price)"]);
   // the daily map (before KM1) too
   const daily = keyLevelsText(SMC, { channel: "telegram" });
-  assert.match(daily, /• 3720\.20–3724\.80 \(strong: H4 order block\)/);
-  assert.match(daily, /• 3680\.50–3684\.00 \(medium: D1 confirmed demand\)/);
+  assert.match(daily, /• 3720\.20–3724\.80 \(strong: H4 Order Block\)/);
+  assert.match(daily, /• 3680\.50–3684\.00 \(medium: D1 Demand \(confirmed\)\)/);
   assert.match(daily, /Liquidity to watch/);
   assert.equal(guard(daily).pass, true);
 });
@@ -127,7 +127,7 @@ test("KLS5 the carousel and the reel: the zones say their basis; the reel does n
   const A = { ...SMC, closed: { D1: CLOSE, H4: CLOSE, H1: CLOSE }, zones_by_chart: { D1: [SMC.zones[0], SMC.zones[1]], H4: [], H1: SMC.zones_by_chart.H1 } };
   const slides = carouselSlides(A, CLOSE);
   const d1 = slides.find((s) => s.title === "D1: supply and demand");
-  assert.deepEqual(d1.body, ["Supply (sell area) 3720.20–3724.80 (H4 order block)", "Demand (buy area) 3680.50–3684.00 (D1 confirmed demand)"]);
+  assert.deepEqual(d1.body, ["Supply (sell area) 3720.20–3724.80 (H4 Order Block)", "Demand (buy area) 3680.50–3684.00 (D1 Demand (confirmed))"]);
   const d = carouselDraft(A, CLOSE, "threads", { mapText: chartMapText(A, { charts: ["D1", "H1"], closed: CLOSE }, { channel: "threads" }), check: guardChart });
   assert.ok(d && d.guardian.pass, JSON.stringify(d?.guardian?.failures));
   const text = chartMapText(SMC, MAP, { channel: "instagram" });
@@ -150,8 +150,8 @@ test("KLS6 confluence feed: the zones are worded by their basis as under smc_ict
     assert.equal(keyLevelsText(CONF, { channel }), keyLevelsText(SMC, { channel }), channel);
   }
   const tg = chartMapText(CONF_NO_LIQ, MAP, { channel: "telegram" });
-  assert.match(tg, /• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)/);
-  assert.match(tg, /• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 breaker block\)/);
+  assert.match(tg, /• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 Fair Value Gap\)/);
+  assert.match(tg, /• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 Demand Breaker\)/);
   assert.doesNotMatch(tg, /Liquidity|swing/);
   assert.deepEqual(mapLiquidity(CONF_NO_LIQ, { perSide: 2 }), []);
   assert.equal("liquidity" in overlayOf(CONF_NO_LIQ, { maxZones: 3, liquidity: shownLiquidity(CONF_NO_LIQ, tg, 2) }), false);
@@ -165,7 +165,7 @@ test("KLS7 smc_ict feed and legacy feed are unchanged by the confluence path", (
   for (const channel of ["threads", "telegram", "instagram", "x"]) {
     assert.match(chartMapText(SMC, MAP, { channel: "telegram" }), /Liquidity to watch/);
     assert.doesNotMatch(chartMapText(SMC, MAP, { channel }) ?? "", /confluence/);
-    assert.doesNotMatch(chartMapText(TODAY, MAP, { channel }) ?? "", /confluence|fair value gap/);
+    assert.doesNotMatch(chartMapText(TODAY, MAP, { channel }) ?? "", /confluence|Fair Value Gap|SMC|ICT/);
   }
   // legacy: a chart without zones has no map, the empty daily map is null, as before
   const emptyLegacy = { ...TODAY, zones: [], zones_by_chart: { H1: [], H4: [], D1: [] } };
@@ -202,15 +202,15 @@ test("KLS8 empty confluence: no level list, one neutral line; the map is still p
     assert.ok(daily.includes(NO_CONFLUENCE_LINE) && !/zones \(/.test(daily), channel);
     assert.equal(guard(daily).pass, true, channel);
   }
-  assert.equal(NO_CONFLUENCE_LINE, "No supply/demand area meets SMC/ICT confluence near price right now.");
+  assert.equal(NO_CONFLUENCE_LINE, "No supply or demand area (order block, breaker or fair value gap) near price right now.");
   const out = analysisDrafts(empty, { now: NOW, channels: ["telegram", "instagram"], patternCharts: [], knownLevels: known }).filter((d) => d.kind === "key_levels");
   assert.deepEqual(out.map((d) => d.id), ["levels:H1:20261204T050000Z:telegram", "levels:H1:20261204T050000Z:instagram"]);
   assert.ok(out.every((d) => d.guardian.pass && d.overlay.zones.length === 0 && !("liquidity" in d.overlay)), "no zone on the card: the reel skips such a map");
   // charts closing together, one with zones and one without: the list for the one, the line names the other
   const mixed = { ...CONF_NO_LIQ, closed: { ...CONF.closed, H4: CLOSE }, zones_by_chart: { ...CONF.zones_by_chart, H4: [] } };
   const t = chartMapText(mixed, { charts: ["H4", "H1"], closed: CLOSE }, { channel: "telegram" });
-  assert.match(t, /H1:\n• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)/);
-  assert.match(t, /No supply\/demand area meets SMC\/ICT confluence near price on H4 right now\./);
+  assert.match(t, /H1:\n• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 Fair Value Gap\)/);
+  assert.match(t, /No supply or demand area \(order block, breaker or fair value gap\) near price on H4 right now\./);
   // the empty H4 keeps its structure under its heading (no zone line there)
   assert.match(t, /H4:\nStructure: down \(BOS\)\n\nH1:/);
   assert.equal(guard(t).pass, true);
@@ -243,16 +243,16 @@ test("KLS10 a taken liquidity level is never printed: a high-side pool below the
 test("KLS11 a chart with SMC/ICT zones on one side only says so for the other side; legacy maps are unchanged", () => {
   const onlyDemand = { ...SMC, liquidity_targets: [], zones_by_chart: { ...SMC.zones_by_chart, H1: [SMC.zones_by_chart.H1[1]] } };
   const t = chartMapText(onlyDemand, MAP, { channel: "telegram" });
-  assert.match(t, /H1:\nNo SMC\/ICT supply area above price on H1 right now\.\n• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 breaker block\)/);
+  assert.match(t, /H1:\nNo supply area \(order block or breaker\) above price on H1 right now\.\n• Demand \(buy area\) 3690\.00–3693\.30 \(medium: H1 Demand Breaker\)/);
   const onlySupply = { ...CONF_NO_LIQ, zones_by_chart: { ...CONF.zones_by_chart, H1: [CONF.zones_by_chart.H1[0]] } };
-  assert.match(chartMapText(onlySupply, MAP, { channel: "telegram" }), /• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)\nNo SMC\/ICT demand area below price on H1 right now\./);
+  assert.match(chartMapText(onlySupply, MAP, { channel: "telegram" }), /• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 Fair Value Gap\)\nNo demand area \(order block or breaker\) below price on H1 right now\./);
   for (const channel of ["threads", "telegram", "instagram", "x"]) {
     for (const a of [onlyDemand, onlySupply]) { const x = chartMapText(a, MAP, { channel }); assert.equal(guard(x).pass, true, `${channel}: ${JSON.stringify(guard(x).failures)}`); }
     // legacy (no SMC/ICT): a one-sided chart is as before, no line
     const legacy = { ...TODAY, zones_by_chart: { ...TODAY.zones_by_chart, H1: [TODAY.zones_by_chart.H1[1]] } };
-    assert.doesNotMatch(chartMapText(legacy, MAP, { channel }), /No SMC\/ICT/, channel);
+    assert.doesNotMatch(chartMapText(legacy, MAP, { channel }), /No (supply|demand) area/, channel);
   }
   // a channel short of room keeps the one-sided line with the zone lines (the structure goes first)
   const withStructure = { ...onlyDemand, structure: { H1: { trend: "down", label: "LH/LL", event: { kind: "BOS", dir: "down", tier: "swing", bars_ago: 4 } } } };
-  for (const channel of ["threads", "telegram", "instagram", "x"]) assert.match(chartMapText(withStructure, MAP, { channel }), /No SMC\/ICT supply area above price on H1 right now\./, channel);
+  for (const channel of ["threads", "telegram", "instagram", "x"]) assert.match(chartMapText(withStructure, MAP, { channel }), /No supply area \(order block or breaker\) above price on H1 right now\./, channel);
 });
