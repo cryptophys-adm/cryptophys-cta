@@ -197,23 +197,61 @@ export function mapZones(zones, price, perSide) {
   const demand = list.filter((z) => z.role === "demand").sort((a, b) => rank(a, b) || (Number.isFinite(p) ? Math.abs(a.high - p) - Math.abs(b.high - p) : b.high - a.high)).slice(0, perSide);
   return { supply: supply.sort((a, b) => b.low - a.low), demand: demand.sort((a, b) => b.high - a.high) };
 }
+// ---- The chart's market structure on its map (owner 2026-12-04: "kenapa tidak ada market structure di key level ?"):
+// xauusd's analysis.structure[chart] ({ trend up | down | range, label "HH/HL"…, and, when xauusd gives it, event
+// { kind BOS | CHoCH | CHoCH+, dir up | down, tier internal | swing, bars_ago } }) as one line under the chart's heading.
+// A description of what the chart did, never a call: no bias, BUY/SELL, entry, stop or target. A chart without a
+// readable trend or event has no line.
+const EVENT_KINDS = new Set(["BOS", "CHoCH", "CHoCH+"]);
+const EVENT_TIERS = new Set(["internal", "swing"]);
+/** Pure: "Structure: up (HH/HL)", "Structure: up · last BOS up (swing, 3 bars ago)", or null. */
+export function structureLine(s) {
+  if (!s || typeof s !== "object") return null;
+  const trend = TREND_ID[s.trend] ?? null;
+  const e = s.event && EVENT_KINDS.has(s.event.kind) && (s.event.dir === "up" || s.event.dir === "down") ? s.event : null;
+  const label = typeof s.label === "string" && /^[A-Za-z/+ -]{1,20}$/.test(s.label.trim()) ? s.label.trim() : null;
+  if (!trend && !e) return null;
+  if (!e) return `Structure: ${trend}${label ? ` (${label})` : ""}`;
+  const ago = Number.isInteger(e.bars_ago) && e.bars_ago >= 0 ? (e.bars_ago === 0 ? "this bar" : `${e.bars_ago} bar${e.bars_ago === 1 ? "" : "s"} ago`) : null;
+  const meta = [EVENT_TIERS.has(e.tier) ? e.tier : null, ago].filter(Boolean).join(", ");
+  return `Structure: ${trend ? `${trend} · ` : ""}last ${e.kind} ${e.dir}${meta ? ` (${meta})` : ""}`;
+}
+
 /** Pure: a chart map's text (one chart, or the charts that closed together) for one channel, or null without a zone. */
 export function chartMapText(analysis, { charts, closed }, { channel = "threads" } = {}) {
   const perSide = charts.length > 1 ? 1 : 2;
   const line = (z, side) => zoneLine(z, { channel, smc: smcIct(analysis) }).replace(/^• /, `• ${side} `);
-  const body = [], empty = [];
+  const conf = smcConfluence(analysis);
+  const structureOf = (chart) => structureLine(analysis?.structure?.[chart]);
+  const body = [], empty = [], kept = [];
   for (const chart of charts) {
     const { supply, demand } = mapZones(analysis?.zones_by_chart?.[chart], analysis?.price, perSide);
-    if (!supply.length && !demand.length) { empty.push(chart); continue; }
-    body.push("", `${chart}:`, ...supply.map((z) => line(z, "Supply (sell area)")), ...demand.map((z) => line(z, "Demand (buy area)")));
+    const st = structureOf(chart);
+    if (!supply.length && !demand.length) {
+      empty.push(chart);
+      // the confluence filter's empty chart still shows its structure under its heading
+      if (conf && st) body.push("", `${chart}:`, st);
+      continue;
+    }
+    const zones = [...supply.map((z) => line(z, "Supply (sell area)")), ...demand.map((z) => line(z, "Demand (buy area)"))];
+    kept.push(...zones);
+    body.push("", `${chart}:`, ...(st ? [st] : []), ...zones);
   }
   // The confluence filter: no level list for a chart without a zone, one neutral line instead.
-  if (smcConfluence(analysis) && empty.length) body.push("", body.length ? noConfluenceOn(empty) : NO_CONFLUENCE_LINE);
+  if (conf && empty.length) { const n = body.some((l) => /^• /.test(l)) ? noConfluenceOn(empty) : NO_CONFLUENCE_LINE; kept.push(n); body.push("", n); }
   if (!body.length) return null;
   const lines = [`Education · XAUUSD key-level map · ${charts.join(" + ")} close · ${dateId(closed)} ${clock12(closed)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
   // smc_ict: the nearest liquidity above and below, after the zones (the first lines dropped when a channel runs short).
-  return finish([...lines, ...body, ...liquidityBlock(analysis, perSide)], channel);
+  const full = finish([...lines, ...body, ...liquidityBlock(analysis, perSide)], channel);
+  // A channel short of room loses the structure lines before any zone line (orchestrator brief 2026-12-04).
+  if (full && kept.every((l) => full.split("\n").includes(l))) return full;
+  const bare = [...body];
+  for (let i = bare.length - 1; i >= 0; i -= 1) if (/^Structure: /.test(bare[i])) bare.splice(i, 1);
+  // an empty chart's heading left with nothing under it goes too
+  const tidy = bare.filter((l, i) => !(/^(D1|H4|H1):$/.test(l) && (bare[i + 1] === undefined || bare[i + 1] === "")));
+  const squeezed = tidy.filter((l, i) => !(l === "" && tidy[i + 1] === ""));
+  return finish([...lines, ...squeezed, ...liquidityBlock(analysis, perSide)], channel);
 }
 
 // saneProjection and PROJECTION_MAX_SHARE live in the guardian (src/guardian.mjs), so the drafter and the guardian's

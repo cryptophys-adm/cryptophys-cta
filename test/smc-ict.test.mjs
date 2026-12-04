@@ -211,6 +211,7 @@ test("KLS8 empty confluence: no level list, one neutral line; the map is still p
   const t = chartMapText(mixed, { charts: ["H4", "H1"], closed: CLOSE }, { channel: "telegram" });
   assert.match(t, /H1:\n• Supply \(sell area\) 3712\.10–3715\.60 \(strong: H1 fair value gap\)/);
   assert.match(t, /No supply\/demand area meets SMC\/ICT confluence near price on H4 right now\./);
-  assert.doesNotMatch(t, /^H4:$/m);
+  // the empty H4 keeps its structure under its heading (no zone line there)
+  assert.match(t, /H4:\nStructure: down \(BOS\)\n\nH1:/);
   assert.equal(guard(t).pass, true);
 });
