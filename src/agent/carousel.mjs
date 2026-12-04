@@ -14,7 +14,7 @@
 // Numbered (3/8), the brand and site on every slide, alt text on each. The words are a fixed template of the map's facts;
 // no model writes them. The caption is ig-caption's Job B (line one is the hook, one ask). The guardian checks the caption
 // and every slide's words together (`carouselText`), at drafting and again when the cards are attached.
-import { mapZones, zoneRange, MAP_CHARTS, ANALYSIS_DISCLAIMER, finish } from "../analysis-drafts.mjs";
+import { mapZones, zoneRange, zoneBasis, smcIct, MAP_CHARTS, ANALYSIS_DISCLAIMER, finish } from "../analysis-drafts.mjs";
 import { CHART_CREDIT, dateId } from "../drafts.mjs";
 
 export const CAROUSEL_KIND = "carousel";
@@ -55,6 +55,8 @@ export function carouselSlides(analysis, closed, { mapText = null } = {}) {
     return list.sort((a, b) => (role === "supply" ? a.low - b.low : b.high - a.high))[0] ?? null;
   };
   const up = nearest("supply"), down = nearest("demand");
+  // KEY_LEVEL_SET smc_ict (xauusd #864): each zone also says what it is, "(H4 order block)"; today's zones as before.
+  const basis = (z) => { const b = smcIct(analysis) ? zoneBasis(z) : null; return b ? ` (${b})` : ""; };
   const day = dateId(closed).replace(/^\w+, /, "");
   const slides = [
     { role: "cover", title: "Gold levels after the daily close", body: [`XAUUSD · ${day}`, "Supply and demand on D1, H4 and H1."] },
@@ -64,8 +66,8 @@ export function carouselSlides(analysis, closed, { mapText = null } = {}) {
       ...(down ? [`Nearest demand: ${zoneRange(down.low, down.high)} (${down.chart}).`] : [])] },
     { role: "chart", title: "The map on the chart", body: [`${charts.map((c) => c.chart).join(", ")} zones on TradingView's chart.`], ...(mapText ? { card_text: mapText } : {}) },
     ...charts.map((c) => ({ role: "point", title: `${c.chart}: supply and demand`, body: [
-      ...c.supply.map((z) => `Supply (sell area) ${zoneRange(z.low, z.high)}`),
-      ...c.demand.map((z) => `Demand (buy area) ${zoneRange(z.low, z.high)}`)] })),
+      ...c.supply.map((z) => `Supply (sell area) ${zoneRange(z.low, z.high)}${basis(z)}`),
+      ...c.demand.map((z) => `Demand (buy area) ${zoneRange(z.low, z.high)}${basis(z)}`)] })),
     { role: "recap", title: "Every level in one list", body: charts.flatMap((c) => [...c.supply.map((z) => `${c.chart} supply ${zoneRange(z.low, z.high)}`), ...c.demand.map((z) => `${c.chart} demand ${zoneRange(z.low, z.high)}`)]) },
     { role: "cta", title: "Save this for the week", body: ["Levels are information, not a call to buy or sell.", "Education. Not financial advice."] }
   ];

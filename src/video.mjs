@@ -51,7 +51,7 @@ export const VIDEO_LAYOUT = Object.freeze(videoLayout());
  */
 export function videoScript(draft, brand, { disclaimers = [], words = null, voice = null } = {}) {
   const [title = "", ...body] = panelLines(draft?.text, { disclaimers });
-  const lines = body.filter((l) => l.trim() && !/^(supply|demand) zones? \(/i.test(l.trim())).slice(0, 6);
+  const lines = body.filter((l) => l.trim() && !/^((supply|demand) zones? \(|liquidity to watch\b)/i.test(l.trim())).slice(0, 6);
   const script = {
     brand: brand.name,
     kind: `Education · ${KIND_LABEL[draft?.kind] ?? "Analysis"}`,

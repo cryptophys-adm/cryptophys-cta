@@ -126,6 +126,7 @@ export const HARMONIC_POINTS = Object.freeze(["X", "A", "B", "C", "D"]);
 export function overlayPrices(overlay) {
   const out = [];
   for (const z of overlay?.zones ?? []) out.push(z.low, z.high);
+  for (const l of overlay?.liquidity ?? []) out.push(l.low, l.high);
   const p = overlay?.pattern;
   if (p) out.push(p.upper, p.lower, p.projection, ...(p.lines ? [p.lines.upper?.[0], p.lines.lower?.[0]] : []));
   const h = overlay?.harmonic;
@@ -223,6 +224,10 @@ const ZONE_STYLE = {
   at_price: { fill: "#d4af37", label: "Price is in this zone" }
 };
 const GOLD = "#d4af37";
+/** KEY_LEVEL_SET smc_ict: a liquidity level to watch (xauusd's EQH, EQL, PDH, PDL, PWH, PWL), as the map's text names it. */
+const LIQUIDITY = "#8ab4f8";
+const LIQUIDITY_LABEL = Object.freeze({ EQH: "Equal highs", EQL: "Equal lows", PDH: "Previous day high", PDL: "Previous day low", PWH: "Previous week high", PWL: "Previous week low" });
+const liquidityLabel = (l) => `${LIQUIDITY_LABEL[l.kind] ?? "Liquidity"} ${f2(l.low) === f2(l.high) ? f2(l.low) : `${f2(l.low)}–${f2(l.high)}`}`;
 /** "Supply zone · sell area 3898.00–3902.40": on the chart the zone only (owner 2026-11-15: "di chart cukup zone tidak
  * perlu membawa metrics"); the metric names stay in the text. */
 // One price for a zero-width zone, as in the post's text (src/analysis-drafts.mjs zoneRange; owner 2026-11-25: "1. Yes").
@@ -268,6 +273,7 @@ export function overlayLabels(overlay) {
   const out = [];
   if (overlay?.harmonic) return harmonicLabels(overlay.harmonic);
   for (const z of overlay?.zones ?? []) out.push(zoneLabel(z));
+  for (const l of overlay?.liquidity ?? []) out.push(liquidityLabel(l));
   const p = overlay?.pattern;
   if (p) {
     out.push(patternTitle(p), `Upper line ${f2(p.upper)}`, `Lower line ${f2(p.lower)}`);
@@ -298,6 +304,14 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
     const top = Y(z.high), bottom = Y(z.low), h = Math.max(4, bottom - top);
     parts.push(`<rect x="${left.toFixed(1)}" y="${top.toFixed(1)}" width="${(right - left).toFixed(1)}" height="${h.toFixed(1)}" fill="${st.fill}" fill-opacity="0.2" stroke="${st.fill}" stroke-opacity="0.65" stroke-width="1.5"/>`);
     parts.push(tag(left + 12, top + h / 2, zoneLabel(z), { color: st.fill === GOLD ? GOLD : "#ffffff", size: 18, alts: [430] }));
+  }
+  // smc_ict: each liquidity level as a dashed line (a thin band when xauusd gives a range), labelled at the right.
+  for (const l of overlay?.liquidity ?? []) {
+    const top = Y(l.high), bottom = Y(l.low);
+    if (bottom - top > 2) parts.push(`<rect x="${left.toFixed(1)}" y="${top.toFixed(1)}" width="${(right - left).toFixed(1)}" height="${(bottom - top).toFixed(1)}" fill="${LIQUIDITY}" fill-opacity="0.08"/>`);
+    const y = (top + bottom) / 2;
+    parts.push(`<line x1="${left.toFixed(1)}" y1="${y.toFixed(1)}" x2="${right.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${LIQUIDITY}" stroke-width="2" stroke-dasharray="10 6" stroke-opacity="0.9"/>`);
+    parts.push(tag(right - 10, y, liquidityLabel(l), { color: LIQUIDITY, anchor: "end", size: 17, alts: [-430] }));
   }
   if (p) {
     // The pattern's lines (owner 2026-11-15: "gambar juga garis pattern di chart"): from its start candle to its last,

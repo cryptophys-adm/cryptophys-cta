@@ -61,9 +61,54 @@ export function finish(lines, channel) {
  * cukup nama metrics sumbernya"): the names, not a count; fewer where the text limit is short.
  */
 export const METRICS_PER_ZONE = Object.freeze({ threads: 1, instagram: 3, x: 0, telegram: 3, youtube: 3, tiktok: 3 });
-/** "• 3898.00–3902.40 (strong: 4H Camarilla H4, daily pivot)". */
-export function zoneLine(z, { channel = "threads" } = {}) {
-  const names = (Array.isArray(z.metrics) ? z.metrics : []).filter((n) => typeof n === "string" && n.trim()).slice(0, METRICS_PER_ZONE[channel] ?? 2);
+// ---- KEY_LEVEL_SET smc_ict (xauusd #864; orchestrator 2026-12-04: the owner wants only SMC/ICT supply and demand key
+// levels in posts and charts once KEY_LEVEL_SET is "smc_ict"). Under it, xauusd's public analysis carries
+// `key_level_set: "smc_ict"`, each zone's basis (ob | breaker | fvg | sd_confirmed), tf (15m | 1H | 4H | 1D) and side
+// (demand | supply), and `liquidity_targets` (EQH, EQL, PDH, PDL, PWH, PWL; low, high, tf, side above | below): levels
+// to watch, never an entry reference. Without the field every post and card is what it was, byte for byte.
+/** Whether the analysis is xauusd's SMC/ICT set. */
+export const smcIct = (analysis) => analysis?.key_level_set === "smc_ict";
+/** A zone's basis in words: what the zone is, not how to trade it. */
+export const BASIS_NAME = Object.freeze({ ob: "order block", breaker: "breaker block", fvg: "fair value gap" });
+/** xauusd's chart names as the posts write them (the map's "H1:", "H4:", "D1:"). */
+const TF_LABEL = Object.freeze({ "15m": "15m", "1H": "H1", "4H": "H4", "1D": "D1" });
+/**
+ * Pure: an SMC/ICT zone's basis line, "H4 order block", "D1 confirmed demand", or null when the zone has no basis xauusd
+ * names (today's zones).
+ */
+export function zoneBasis(z) {
+  const side = z?.side === "demand" || z?.side === "supply" ? z.side : z?.role === "demand" || z?.role === "supply" ? z.role : null;
+  const name = BASIS_NAME[z?.basis] ?? (z?.basis === "sd_confirmed" && side ? `confirmed ${side}` : null);
+  if (!name) return null;
+  const tf = TF_LABEL[z.tf];
+  return tf ? `${tf} ${name}` : name;
+}
+/** A liquidity level's kind in words. */
+export const LIQUIDITY_NAME = Object.freeze({ EQH: "Equal highs", EQL: "Equal lows", PDH: "Previous day high", PDL: "Previous day low", PWH: "Previous week high", PWL: "Previous week low" });
+/**
+ * Pure: the liquidity levels a map shows (smc_ict only): the nearest above the price and the nearest below, `perSide`
+ * of each, above first (highest first) then below; [] without the set or without a readable level.
+ */
+export function mapLiquidity(analysis, { perSide = 1 } = {}) {
+  if (!smcIct(analysis)) return [];
+  const list = (Array.isArray(analysis.liquidity_targets) ? analysis.liquidity_targets : [])
+    .filter((l) => LIQUIDITY_NAME[l?.kind] && (l.side === "above" || l.side === "below") && Number.isFinite(Number(l.low)) && Number.isFinite(Number(l.high)) && Number(l.low) > 0 && Number(l.high) >= Number(l.low));
+  const above = list.filter((l) => l.side === "above").sort((a, b) => a.low - b.low).slice(0, perSide).sort((a, b) => b.high - a.high);
+  const below = list.filter((l) => l.side === "below").sort((a, b) => b.high - a.high).slice(0, perSide);
+  return [...above, ...below];
+}
+/** "• Previous day high 3712.40 (above price)". */
+export const liquidityLine = (l) => `• ${LIQUIDITY_NAME[l.kind]} ${zoneRange(l.low, l.high)} (${l.side} price)`;
+/** The liquidity block of a map: a blank line, its heading and its lines; [] when there is none. */
+const liquidityBlock = (analysis, perSide) => {
+  const list = mapLiquidity(analysis, { perSide });
+  return list.length ? ["", "Liquidity to watch (levels, not trade objectives):", ...list.map(liquidityLine)] : [];
+};
+
+/** "• 3898.00–3902.40 (strong: 4H Camarilla H4, daily pivot)"; under smc_ict, "• 3898.00–3902.40 (strong: H4 order block)". */
+export function zoneLine(z, { channel = "threads", smc = false } = {}) {
+  const basis = smc ? zoneBasis(z) : null;
+  const names = basis ? [basis] : (Array.isArray(z.metrics) ? z.metrics : []).filter((n) => typeof n === "string" && n.trim()).slice(0, METRICS_PER_ZONE[channel] ?? 2);
   const strength = STRENGTH_ID[z.strength] ?? null;
   const meta = strength && names.length ? `${strength}: ${names.join(", ")}` : strength ?? names.join(", ");
   return `• ${zoneRange(z.low, z.high)}${meta ? ` (${meta})` : ""}`;
@@ -77,13 +122,14 @@ export function keyLevelsText(analysis, { channel = "threads" } = {}) {
   if (!supply.length && !demand.length) return null;
   const lines = [`Education · XAUUSD key-level map · ${dateId(analysis.at)} ${clock12(analysis.at)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
-  const line = (z) => zoneLine(z, { channel });
+  const line = (z) => zoneLine(z, { channel, smc: smcIct(analysis) });
   if (supply.length) lines.push("", "Supply zones (sell area):", ...supply.map(line));
   const at = zones.find((z) => z.role === "at_price");
   if (at) lines.push("", `Price is inside the zone ${zoneRange(at.low, at.high)}.`);
   if (demand.length) lines.push("", "Demand zones (buy area):", ...demand.map(line));
   const st = Object.entries(analysis.structure ?? {}).filter(([, s]) => s.trend).map(([c, s]) => `${c} ${TREND_ID[s.trend] ?? s.trend}${s.label ? ` (${s.label})` : ""}`);
   if (st.length) lines.push("", `Structure: ${st.join(" · ")}`);
+  lines.push(...liquidityBlock(analysis, 2));
   return finish(lines, channel);
 }
 
@@ -140,7 +186,7 @@ export function mapZones(zones, price, perSide) {
 /** Pure: a chart map's text (one chart, or the charts that closed together) for one channel, or null without a zone. */
 export function chartMapText(analysis, { charts, closed }, { channel = "threads" } = {}) {
   const perSide = charts.length > 1 ? 1 : 2;
-  const line = (z, side) => zoneLine(z, { channel }).replace(/^• /, `• ${side} `);
+  const line = (z, side) => zoneLine(z, { channel, smc: smcIct(analysis) }).replace(/^• /, `• ${side} `);
   const body = [];
   for (const chart of charts) {
     const { supply, demand } = mapZones(analysis?.zones_by_chart?.[chart], analysis?.price, perSide);
@@ -150,7 +196,8 @@ export function chartMapText(analysis, { charts, closed }, { channel = "threads"
   if (!body.length) return null;
   const lines = [`Education · XAUUSD key-level map · ${charts.join(" + ")} close · ${dateId(closed)} ${clock12(closed)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
-  return finish([...lines, ...body], channel);
+  // smc_ict: the nearest liquidity above and below, after the zones (the first lines dropped when a channel runs short).
+  return finish([...lines, ...body, ...liquidityBlock(analysis, perSide)], channel);
 }
 
 // saneProjection and PROJECTION_MAX_SHARE live in the guardian (src/guardian.mjs), so the drafter and the guardian's
@@ -350,7 +397,7 @@ const zoneOf = (z) => ({ role: z.role, low: num(z.low), high: num(z.high), stren
  * more: the price when read, the zones nearest to it (at most two supply above and two demand below, and the zone the
  * price is in), and for a pattern post its lines and measured projection. Only for channels with an image.
  */
-export function overlayOf(analysis, { pattern = null, maxZones = 2 } = {}) {
+export function overlayOf(analysis, { pattern = null, maxZones = 2, liquidity = null } = {}) {
   const price = num(analysis?.price);
   const zones = (analysis?.zones ?? []).filter((z) => num(z.low) != null && num(z.high) != null);
   const by = (role, sort) => zones.filter((z) => z.role === role).sort(sort).slice(0, maxZones).map(zoneOf);
@@ -358,6 +405,8 @@ export function overlayOf(analysis, { pattern = null, maxZones = 2 } = {}) {
     price,
     zones: [...by("supply", (a, b) => a.low - b.low), ...by("at_price", () => 0).slice(0, 1), ...by("demand", (a, b) => b.high - a.high)]
   };
+  // smc_ict: the liquidity levels the map's text shows (`liquidity`), drawn as levels to watch; never on a pattern card.
+  if (!pattern && Array.isArray(liquidity) && liquidity.length) out.liquidity = liquidity.map((l) => ({ kind: l.kind, low: num(l.low), high: num(l.high), side: l.side }));
   if (pattern) {
     out.pattern = { name: String(pattern.name ?? "").slice(0, 60), chart: pattern.chart, status: pattern.status, direction: pattern.direction ?? null,
       upper: num(pattern.upper), lower: num(pattern.lower), projection: pattern.status === "confirmed" && saneProjection(pattern, price) != null ? num(saneProjection(pattern, price)) : null,
@@ -365,6 +414,8 @@ export function overlayOf(analysis, { pattern = null, maxZones = 2 } = {}) {
   }
   return out;
 }
+/** The liquidity levels a map's text kept (a channel short of room drops them first): the card draws no more than that. */
+export const shownLiquidity = (analysis, text, perSide) => mapLiquidity(analysis, { perSide }).filter((l) => String(text ?? "").includes(liquidityLine(l)));
 /** Channels whose post is media made from the card (Instagram: the card; YouTube and TikTok: the video). */
 export const hasImage = (channel) => initialStatus(channel) === "needs_image" || initialStatus(channel) === "needs_video";
 /** A pattern's two lines as the xauusd analysis gives them ({ from, to, upper: [start, end], lower: [...] }), checked. */
@@ -390,11 +441,11 @@ export function analysisDrafts(analysis, { now = Date.now(), channels = CHANNELS
     for (const m of maps) {
       const text = chartMapText(analysis, m, { channel });
       const zones = m.charts.flatMap((c) => analysis.zones_by_chart[c] ?? []);
-      if (text) out.push(draft({ id: chartMapId(m.charts, m.closed, channel), kind: "key_levels", channel, text, now, overlay: { ...overlayOf({ ...analysis, zones }, { maxZones: 3 }), chart: m.charts[0] } }));
+      if (text) out.push(draft({ id: chartMapId(m.charts, m.closed, channel), kind: "key_levels", channel, text, now, overlay: { ...overlayOf({ ...analysis, zones }, { maxZones: 3, liquidity: shownLiquidity(analysis, text, m.charts.length > 1 ? 1 : 2) }), chart: m.charts[0] } }));
     }
     if (levelsRun && withMaps && !perChart) {
       const text = keyLevelsText(analysis, { channel });
-      if (text) out.push(draft({ id: `levels:${day}:${channel}`, kind: "key_levels", channel, text, now, overlay: overlayOf(analysis, { maxZones: 3 }) }));
+      if (text) out.push(draft({ id: `levels:${day}:${channel}`, kind: "key_levels", channel, text, now, overlay: overlayOf(analysis, { maxZones: 3, liquidity: shownLiquidity(analysis, text, 2) }) }));
     }
     let room = MAX_PATTERN_DRAFTS_PER_DAY - (Number(postedToday[channel]) || 0);
     const bands = [];

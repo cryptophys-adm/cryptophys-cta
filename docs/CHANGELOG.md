@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04 (Key levels: SMC/ICT labels and liquidity, when xauusd's KEY_LEVEL_SET is smc_ict)
+- feat(key-levels): when xauusd's public analysis carries `key_level_set: "smc_ict"` (xauusd #864, merged with the switch on "record", so nothing changes until the owner flips it), the key-level posts and cards show the SMC/ICT set (orchestrator brief 2026-12-04, for the owner: "only SMC/ICT supply/demand key levels shown in posts and charts").
+  - Each zone line names its chart and basis in place of the metric names: "• Supply (sell area) 3712.10–3715.60 (strong: H1 fair value gap)". The bases are order block, breaker block, fair value gap, and confirmed demand or supply. The carousel's zone lines add the same, for example "(H4 order block)".
+  - The map ends with "Liquidity to watch (levels, not trade objectives):" and the nearest liquidity levels above and below the price: two a side on one chart, one when charts merge, for example "• Previous day high 3731.25 (above price)". The lines are dropped first when a channel runs short; on Threads that is usually the whole block. They are never an entry reference.
+  - The card draws the liquidity levels the text kept as dashed lines with their names, never on a pattern card. The reel does not show the liquidity heading as a line.
+  - Without the field, every post, card and slide is as before, byte for byte, even if a zone carried a basis.
+  - Rule 3: no entry, stop, take profit, target, BUY/SELL, lot or rating. The guardian passes every new text and card label. TradingView's credit is unchanged.
+- test: the trends and comments end-to-end test read the Studio with the real clock, so it failed from 24 hours after its fixed time (05:30 UTC today). It now reads with the test's own clock.
+
 ## 2026-12-04 (Harmonic: higher timeframes split, once confirmed)
 - feat(harmonic): a harmonic pattern whose higher timeframes are split (one structure up, the other down) is posted once its reversal is confirmed (owner 2026-12-04: "ya, buat PR-nya", to the proposal of posting a mixed-trend pattern once REVERSAL_CONFIRMED with the line "Higher timeframes split"). After #146 the owner's 5m Butterfly (hp-7a73bda0, PRZ 3,689.86–3,713.44) was still dropped as `not_with_trend`: its trend read 15m down and 1H up, bias "mixed", which #146 did not cover. The H1 Shark and Cypher of the same pass read 4H up and daily down.
   - "Split" means xauusd's bias "mixed", `trend.with` false, and exactly two charts named, one up and the other down. A chart that did not read, both the same way, any other count of charts, or `with` not false: still nothing (`not_with_trend`).

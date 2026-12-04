@@ -1269,7 +1269,8 @@ test("cta-trends and cta-comment end to end (owner 2026-12-02: \"Build now, off 
   // Within the hour's cap and never twice: the next run has nothing left.
   assert.equal((await agentComments(e, { now: NOW + 60_000, fetcher })).channels.threads.sent, 0);
   // The studio: the trends without the posts' text, the comments, and the approver's switch.
-  const a = await (await handle(req("/api/studio/agent", { token: person }), e, opts)).json();
+  // Read at the test's own clock (sent_today counts the last 24 hours): with the real clock it failed from a day after NOW.
+  const a = await (await handle(req("/api/studio/agent", { token: person }), e, { ...opts, now: Math.floor((NOW + 120_000) / 1000) })).json();
   assert.deepEqual([a.trends.mode, a.trends.posts.length, "text" in a.trends.posts[0], a.comments.mode, a.comments.sent_today], ["on", 1, false, "live", 1]);
   const svc = await jwt({ common_name: "svc.access", sub: "" });
   assert.equal((await handle(req("/api/studio/agent/comments", { method: "POST", body: { enabled: false }, token: svc }), e, opts)).status, 403, "never a service token");
