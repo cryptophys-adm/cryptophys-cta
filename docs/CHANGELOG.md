@@ -17,10 +17,10 @@
   - Without `structure_map` the premium/discount layout above applies.
 - feat(card): a structure map's card shows the zones and the structure only (owner 2026-12-04, through the orchestrator: "gambarnya terlalu luas, fokus hanya zone dan smc. Lain lain sudah ditulis detail text. Gambar seperti sebelumnya aja."; `smOverlay`, `structureSvg`).
   - Each zone in the text is a band labelled with its name and strength, supply red and demand green, shaded by strength; a passed zone is hatched and labelled "passed".
-  - The latest BOS or CHoCH gets a marker at `event.level` (never the protected level).
-  - EQ (dotted) with Premium/Discount only when `structure_map.range[chart].eq` falls inside the chart's scale.
+  - The dealing range from `structure_map.range[chart]` (owner 2026-12-04: "kenapa premium dan discount nempel di 1 garis ? coba kamu lihat dulu market structure itu seperti apa ?"): its high and low as thin lines ("Swing high (range)", "Swing low (range)"), Premium shaded from the equilibrium up to the high and Discount down to the low, each labelled inside, and a thin "Equilibrium" band at 47.5–52.5%, under the zones. Without a range, none of it.
+  - The latest BOS or CHoCH the standard way: a dashed line at `event.level` from the broken pivot's bar (`event.pivot_time`, else 10 bars before the break) to the breaking bar, "BOS" or "CHoCH" on it, red down and green up (never the protected level).
   - No liquidity lines and no separate invalidation lines; the caption carries them. No arrows and no BUY/SELL.
-  - The price scale is fitted to the listed zones, the price, the event's level and the last 12 candles' high and low (so the recent candles are never cut), with a small pad, over the last 60 bars (2.5 days on H1; `STRUCTURE_BARS`, `measureInChart` `fit`).
+  - The price scale is fitted to the dealing range, the listed zones, the price, the event's level and the last 12 candles' high and low (so the recent candles are never cut), with a small pad, over the last 60 bars (2.5 days on H1; `STRUCTURE_BARS`, `measureInChart` `fit`).
 - feat(card): chart-only images for the key-level map and the reel (owner 2026-12-04, through the orchestrator: "gambar baiknya tidak diisi detail penjelasan detail cukup gambar dan judulnya karena detailnya ada di caption").
   - A short title ("XAUUSD · H1 key-level map · 4 Dec 2026 17:00 UTC", `cardTitle`), the Education badge, the earlier 700-pixel chart box (`cardChartBox`; the card is 1080 x 982, `cardSize`; the carousel's chart slide keeps the 4:5 page), and the footer "Chart by TradingView · Education only · not financial advice". No text panel.
   - The reel's frames use the same chart box, its height capped for the video.

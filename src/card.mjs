@@ -202,14 +202,14 @@ export function overlayPrices(overlay) {
   if (p) out.push(p.upper, p.lower, p.projection, ...(p.lines ? [p.lines.upper?.[0], p.lines.lower?.[0]] : []));
   const h = overlay?.harmonic;
   if (h) out.push(...HARMONIC_POINTS.map((k) => h.points?.[k]?.price), h.prz?.low, h.prz?.high, h.invalidation, h.t1, h.t2);
-  // a structure map: the event's level (the equilibrium is placed without widening the scale: overlayExtraPrices)
-  if (overlay?.structure) out.push(overlay.event?.level);
+  // a structure map: the dealing range (structure, so in view) and the event's level
+  if (overlay?.structure) out.push(overlay.range?.high, overlay.range?.low, overlay.event?.level);
   if (overlay?.price != null) out.push(overlay.price);
   return out.filter((x) => Number.isFinite(x));
 }
-/** The prices an overlay places on the chart's scale without widening it (a structure map's EQ, drawn only when inside). */
-export function overlayExtraPrices(overlay) {
-  return overlay?.structure && Number.isFinite(overlay.range?.eq) ? [overlay.range.eq] : [];
+/** The prices an overlay places on the chart's scale without widening it (none today; kept for the measurement's `extra`). */
+export function overlayExtraPrices() {
+  return [];
 }
 /** A structure map's card: the last 60 bars (2.5 days on H1), its price scale fitted to its zones, price and event. */
 export const STRUCTURE_BARS = Object.freeze({ H1: 60, H4: 60, D1: 60 });
@@ -219,7 +219,7 @@ export function overlayTimes(overlay) {
   const h = overlay?.harmonic;
   if (h) return HARMONIC_POINTS.map((k) => (Number.isFinite(Date.parse(h.points?.[k]?.time ?? "")) ? h.points[k].time : null));
   // a structure map: the bar of its latest BOS or CHoCH
-  if (overlay?.structure) return Number.isFinite(Date.parse(overlay.event?.time ?? "")) ? [overlay.event.time] : [];
+  if (overlay?.structure) return Number.isFinite(Date.parse(overlay.event?.time ?? "")) ? [overlay.event.time, Number.isFinite(Date.parse(overlay.event.pivot_time ?? "")) ? overlay.event.pivot_time : null] : [];
   const l = overlay?.pattern?.lines;
   return l && Number.isFinite(Date.parse(l.from)) && Number.isFinite(Date.parse(l.to)) ? [l.from, l.to] : [];
 }
@@ -317,10 +317,10 @@ const liquidityLabel = (l) => `${LIQUIDITY_LABEL[l.kind] ?? "Liquidity"} ${f2(l.
 // One price for a zero-width zone, as in the post's text (src/analysis-drafts.mjs zoneRange; owner 2026-11-25: "1. Yes").
 const zoneLabel = (z) => `${ZONE_STYLE[z.role]?.label ?? "Zone"} ${f2(z.low) === f2(z.high) ? f2(z.low) : `${f2(z.low)}–${f2(z.high)}`}`;
 /** A text label with a dark backing (SVG has no text background); placed later by layoutLabels. */
-function tag(x, y, text, { color = "#e6e9ef", anchor = "start", size = 19, weight = 600, alts = [] } = {}) {
+function tag(x, y, text, { color = "#e6e9ef", anchor = "start", size = 19, weight = 600, alts = [], stack = false, top } = {}) {
   const w = Math.round(text.length * size * 0.56) + 16, h = size + 12;
   const left = anchor === "end" ? x - w : anchor === "middle" ? x - w / 2 : x;
-  return { label: true, x: left, y: y - h / 2, w, h, text, color, size, weight, alts };
+  return { label: true, x: left, y: y - h / 2, w, h, text, color, size, weight, alts, ...(stack ? { stack: true } : {}), ...(Number.isFinite(top) ? { top } : {}) };
 }
 const overlaps = (a, b) => a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 3 && b.y < a.y + a.h + 3;
 /**
@@ -457,12 +457,13 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
 // BUY/SELL; every label placed clear of the others (layoutLabels).
 const STRENGTH_SHADE = Object.freeze({ strong: 0.34, moderate: 0.24, medium: 0.24, weak: 0.14 });
 const structureZoneTag = (z) => `${z.label}${z.strength ? ` · ${z.strength}` : ""}${z.passed ? " · passed" : ""}`;
-const eventTag = (e) => `${e.kind} ${e.dir} · ${e.chart}`;
+const eventTag = (e) => e.kind;
+const RANGE_HIGH = "Swing high (range)", RANGE_LOW = "Swing low (range)";
 const levelTag = (l) => l.label ?? l.kind ?? "level";
-/** The words a structure map's card writes on the chart: its zones, EQ with Premium/Discount, the BOS or CHoCH. */
+/** The words a structure map's card writes on the chart: its zones, the dealing range's ends and halves, the BOS or CHoCH. */
 export function structureLabels(overlay) {
   const out = (overlay?.zones ?? []).map(structureZoneTag);
-  if (overlay?.range?.eq != null) out.push("EQ", "Premium", "Discount");
+  if (overlay?.range?.high != null && overlay?.range?.low != null) out.push(RANGE_HIGH, RANGE_LOW, "Premium", "Discount", "Equilibrium");
   if (overlay?.event) out.push(eventTag(overlay.event));
   return out;
 }
@@ -474,16 +475,19 @@ export function structureSvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
   const left = X(0), right = X(geo.pane.w), now = X(geo.xLast), top = frame.y + geo.pane.y, bottom = top + geo.pane.h;
   const fx = (v) => v.toFixed(1);
   const parts = [`<defs><pattern id="passed" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#c9ced8" stroke-width="2" stroke-opacity="0.35"/></pattern></defs>`];
-  const r = overlay.range, yEq = r?.eq != null && Number.isFinite(yExtra.get(r.eq)) ? frame.y + geo.pane.y + yExtra.get(r.eq) : null;
-  // EQ only when it falls inside the fitted scale (never widened for it)
-  if (yEq != null && yEq > top + 8 && yEq < bottom - 8) {
-    const y = yEq;
-    parts.push(`<rect x="${fx(left)}" y="${fx(top)}" width="${fx(right - left)}" height="${fx(Math.max(0, y - top))}" fill="#f23645" fill-opacity="0.035"/>`);
-    parts.push(`<rect x="${fx(left)}" y="${fx(y)}" width="${fx(right - left)}" height="${fx(Math.max(0, bottom - y))}" fill="#089981" fill-opacity="0.035"/>`);
-    parts.push(`<line x1="${fx(left)}" y1="${fx(y)}" x2="${fx(right)}" y2="${fx(y)}" stroke="#c9ced8" stroke-width="1.5" stroke-dasharray="2 5" stroke-opacity="0.8"/>`);
-    parts.push(tag(X(geo.pane.w * 0.36), y, "EQ", { color: "#c9ced8", size: 17, stack: true }));
-    parts.push(tag(left + 12, y - 18, "Premium", { color: "#e6a1a8", size: 17, alts: [300, 520] }));
-    parts.push(tag(left + 12, y + 18, "Discount", { color: "#8fd4c4", size: 17, alts: [300, 520] }));
+  // the dealing range (owner 2026-12-04): premium the upper half and discount the lower half, shaded under the zones; the
+  // equilibrium a thin band at 47.5–52.5%; the range's high and low thin solid lines
+  const r = overlay.range;
+  if (r?.high != null && r?.low != null && yOf.has(r.high) && yOf.has(r.low)) {
+    const yh = Y(r.high), yl = Y(r.low), at = (f) => yl + (yh - yl) * f, ye = Number.isFinite(r.eq) ? at((r.eq - r.low) / (r.high - r.low)) : at(0.5);
+    const band = (y1, y2, fill, op) => `<rect x="${fx(left)}" y="${fx(Math.min(y1, y2))}" width="${fx(right - left)}" height="${fx(Math.abs(y2 - y1))}" fill="${fill}" fill-opacity="${op}"/>`;
+    parts.push(band(yh, ye, "#f23645", 0.07), band(ye, yl, "#089981", 0.07), band(at(0.475), at(0.525), "#9aa3b2", 0.16));
+    for (const y of [yh, yl]) parts.push(`<line x1="${fx(left)}" y1="${fx(y)}" x2="${fx(right)}" y2="${fx(y)}" stroke="#c9ced8" stroke-width="1.4" stroke-opacity="0.85"/>`);
+    parts.push(tag(right - 10, yh - 15, RANGE_HIGH, { color: "#c9ced8", anchor: "end", size: 16, stack: true }));
+    parts.push(tag(right - 10, yl + 15, RANGE_LOW, { color: "#c9ced8", anchor: "end", size: 16, stack: true }));
+    parts.push(tag(left + 12, (yh + ye) / 2, "Premium", { color: "#e6a1a8", size: 18, alts: [240, 480] }));
+    parts.push(tag(left + 12, (ye + yl) / 2, "Discount", { color: "#8fd4c4", size: 18, alts: [240, 480] }));
+    parts.push(tag(X(geo.pane.w * 0.5), ye, "Equilibrium", { color: "#c9ced8", anchor: "middle", size: 15, stack: true }));
   }
   for (const z of overlay.zones ?? []) {
     const st = ZONE_STYLE[z.role] ?? ZONE_STYLE.at_price;
@@ -493,15 +497,17 @@ export function structureSvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
       : `<rect x="${fx(left)}" y="${fx(zt)}" width="${fx(right - left)}" height="${fx(h)}" fill="${st.fill}" fill-opacity="${STRENGTH_SHADE[z.strength] ?? 0.2}" stroke="${st.fill}" stroke-opacity="0.55" stroke-width="1"/>`);
     parts.push(tag(left + 12, zt + h / 2, structureZoneTag(z), { color: "#ffffff", size: 20, alts: [380] }));
   }
-  const e = overlay.event, ex = geo.xs?.[0] == null ? null : X(geo.xs[0]);
+  // BOS / CHoCH the standard way: a dashed line at the broken level from the pivot's bar to the breaking bar, its name on it
+  const e = overlay.event, ex = geo.xs?.[0] == null ? null : X(geo.xs[0]), px = geo.xs?.[1] == null ? null : X(geo.xs[1]);
   if (e && ex != null) {
+    const col = e.dir === "up" ? "#089981" : "#f23645";
     if (e.level != null && yOf.has(e.level)) {
-      const y = Y(e.level);
-      parts.push(`<line x1="${fx(ex - 34)}" y1="${fx(y)}" x2="${fx(ex + 34)}" y2="${fx(y)}" stroke="${GOLD}" stroke-width="2.5"/><circle cx="${fx(ex)}" cy="${fx(y)}" r="5" fill="${GOLD}"/>`);
-      parts.push(tag(ex, y + (e.dir === "up" ? -20 : 20), eventTag(e), { color: GOLD, anchor: "middle", size: 17, stack: true }));
+      const y = Y(e.level), x1 = px != null && px < ex - 8 ? px : ex - 120;
+      parts.push(`<line x1="${fx(x1)}" y1="${fx(y)}" x2="${fx(ex)}" y2="${fx(y)}" stroke="${col}" stroke-width="2" stroke-dasharray="6 4"/>`);
+      parts.push(tag((x1 + ex) / 2, y + (e.dir === "up" ? -14 : 14), eventTag(e), { color: col, anchor: "middle", size: 16, stack: true }));
     } else {
-      parts.push(`<line x1="${fx(ex)}" y1="${fx(top + 58)}" x2="${fx(ex)}" y2="${fx(top + 96)}" stroke="${GOLD}" stroke-width="2" stroke-dasharray="3 3"/><circle cx="${fx(ex)}" cy="${fx(top + 96)}" r="4" fill="${GOLD}"/>`);
-      parts.push(tag(ex, top + 44, eventTag(e), { color: GOLD, anchor: "middle", size: 17 }));
+      parts.push(`<line x1="${fx(ex)}" y1="${fx(top + 58)}" x2="${fx(ex)}" y2="${fx(top + 96)}" stroke="${col}" stroke-width="2" stroke-dasharray="3 3"/><circle cx="${fx(ex)}" cy="${fx(top + 96)}" r="4" fill="${col}"/>`);
+      parts.push(tag(ex, top + 44, eventTag(e), { color: col, anchor: "middle", size: 16 }));
     }
   }
   const shapes = parts.filter((x) => typeof x === "string");

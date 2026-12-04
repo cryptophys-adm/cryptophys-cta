@@ -1,5 +1,5 @@
-Live price at render: 3761.8 (levels synthetic, placed around it). Guardian: telegram true, threads true, x true
-===== telegram (1729 chars; card 168878 bytes JPEG)
+Live price at render: 3759.575 (levels synthetic, placed around it). Guardian: telegram true, threads true, x true
+===== telegram (1729 chars; card 168140 bytes JPEG)
 Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 6:00 PM UTC
 Price when read: P1
 
@@ -28,9 +28,9 @@ Liquidity to watch (levels, not trade objectives):
 Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
 #XAUUSD #gold
 
-overlay: {"price":3761.8,"structure":true,"zones":[{"role":"supply","low":3784.37,"high":3793.78,"strength":"strong","label":"H1 Supply Order Block","invalidation":3793.78,"chart":"H1"},{"role":"supply","low":3803.18,"high":3806.94,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3806.94,"chart":"H1"},{"role":"demand","low":3733.59,"high":3742.99,"strength":"medium","label":"H1 Demand Breaker","invalidation":3733.59,"chart":"H1"},{"role":"supply","low":3749.01,"high":3753.52,"strength":"medium","label":"H1 Supply Order Block","invalidation":3749.01,"chart":"H1","passed":true}],"range":{"eq":3767.44},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","level":3757.29},"chart":"H1"}
+overlay: {"price":3759.58,"structure":true,"zones":[{"role":"supply","low":3782.13,"high":3791.53,"strength":"strong","label":"H1 Supply Order Block","invalidation":3791.53,"chart":"H1"},{"role":"supply","low":3800.93,"high":3804.69,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3804.69,"chart":"H1"},{"role":"demand","low":3731.38,"high":3740.78,"strength":"medium","label":"H1 Demand Breaker","invalidation":3731.38,"chart":"H1"},{"role":"supply","low":3746.79,"high":3751.3,"strength":"medium","label":"H1 Supply Order Block","invalidation":3746.79,"chart":"H1","passed":true}],"range":{"high":3808.45,"low":3630.72,"eq":3719.58},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","pivot_time":"2026-12-04T02:00:00.000Z","level":3755.06},"chart":"H1"}
 
-===== threads (455 chars; card 163729 bytes JPEG)
+===== threads (455 chars; card 163004 bytes JPEG)
 Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 6:00 PM UTC
 Price when read: P1
 
@@ -43,9 +43,9 @@ Area to watch, ahead (below price):
 
 Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
 
-overlay: {"price":3761.8,"structure":true,"zones":[{"role":"supply","low":3784.37,"high":3793.78,"strength":"strong","label":"H1 Supply Order Block","invalidation":3793.78,"chart":"H1"},{"role":"supply","low":3803.18,"high":3806.94,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3806.94,"chart":"H1"},{"role":"demand","low":3733.59,"high":3742.99,"strength":"medium","label":"H1 Demand Breaker","invalidation":3733.59,"chart":"H1"}],"range":{"eq":3767.44},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","level":3757.29},"chart":"H1"}
+overlay: {"price":3759.58,"structure":true,"zones":[{"role":"supply","low":3782.13,"high":3791.53,"strength":"strong","label":"H1 Supply Order Block","invalidation":3791.53,"chart":"H1"},{"role":"supply","low":3800.93,"high":3804.69,"strength":"weak","label":"H1 Supply Fair Value Gap","invalidation":3804.69,"chart":"H1"},{"role":"demand","low":3731.38,"high":3740.78,"strength":"medium","label":"H1 Demand Breaker","invalidation":3731.38,"chart":"H1"}],"range":{"high":3808.45,"low":3630.72,"eq":3719.58},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","pivot_time":"2026-12-04T02:00:00.000Z","level":3755.06},"chart":"H1"}
 
-===== x (223 chars; card 151017 bytes JPEG)
+===== x (223 chars; card 154187 bytes JPEG)
 Education · XAUUSD key-level map · H1 close · Friday, 4 December 2026 6:00 PM UTC
 Price when read: P1
 
@@ -55,4 +55,4 @@ H1:
 Education only. Not financial advice.
 #XAUUSD #gold
 
-overlay: {"price":3761.8,"structure":true,"zones":[{"role":"supply","low":3784.37,"high":3793.78,"strength":"strong","label":"H1 Supply Order Block","invalidation":3793.78,"chart":"H1"}],"range":{"eq":3767.44},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","level":3757.29},"chart":"H1"}
+overlay: {"price":3759.58,"structure":true,"zones":[{"role":"supply","low":3782.13,"high":3791.53,"strength":"strong","label":"H1 Supply Order Block","invalidation":3791.53,"chart":"H1"}],"range":{"high":3808.45,"low":3630.72,"eq":3719.58},"event":{"kind":"BOS","dir":"down","chart":"H1","time":"2026-12-04T12:00:00.000Z","pivot_time":"2026-12-04T02:00:00.000Z","level":3755.06},"chart":"H1"}

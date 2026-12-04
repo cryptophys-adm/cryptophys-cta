@@ -157,12 +157,12 @@ test("MA9 the card draws the text's zones with label and strength, and the event
     assert.equal(o.zones.length, (d.text.match(/^• \d/gm) ?? []).length, d.channel);
     for (const z of o.zones) assert.equal(z.invalidation, z.role === "supply" ? z.high : z.low, "the far side");
     assert.equal("range" in o, false, "no EQ without xauusd's structure_map range");
-    assert.deepEqual(o.event, { kind: "BOS", dir: "down", chart: "H1", time: "2026-12-04T02:00:00.000Z", level: 3698.5 });
-    assert.deepEqual(overlayTimes(o), ["2026-12-04T02:00:00.000Z"]);
+    assert.deepEqual(o.event, { kind: "BOS", dir: "down", chart: "H1", time: "2026-12-04T02:00:00.000Z", pivot_time: "2026-12-03T16:00:00.000Z", level: 3698.5 });
+    assert.deepEqual(overlayTimes(o), ["2026-12-04T02:00:00.000Z", "2026-12-03T16:00:00.000Z"]);
     assert.ok(!overlayPrices(o).includes(3722.2), "the protected level is never drawn");
     const labels = overlayLabels(o);
     assert.ok(labels.includes("H1 Order Block (supply) · strong") && labels.includes("H1 Demand Breaker · medium") && !labels.includes("invalidation"), labels.join(" | "));
-    assert.ok(labels.includes("BOS down · H1") && !labels.includes("EQ"));
+    assert.ok(labels.includes("BOS") && !labels.includes("Premium"), "no dealing range without xauusd's structure_map range");
     const g = checkContentDraft({ text: `Education. Not financial advice. Chart by TradingView.\n${labels.join("\n")}`, chart: true, allowLevels: true });
     assert.ok(g.pass, JSON.stringify(g.failures));
     // the SVG: no arrow, no BUY/SELL; no separate invalidation line (the zone's edge shows it)

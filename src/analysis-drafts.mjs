@@ -461,8 +461,11 @@ function smMapBody(analysis, charts, step) {
 function eventMark(analysis, chart) {
   const e = analysis?.structure?.[chart]?.event, closedAt = Date.parse(analysis?.closed?.[chart] ?? "");
   if (!e || !["BOS", "CHoCH", "CHoCH+"].includes(e.kind) || (e.dir !== "up" && e.dir !== "down") || !Number.isInteger(e.bars_ago) || e.bars_ago < 0 || !Number.isFinite(closedAt) || !BAR_MS[chart]) return null;
-  const level = Number(e.level);
-  return { kind: e.kind, dir: e.dir, chart, time: new Date(closedAt - e.bars_ago * BAR_MS[chart]).toISOString(), ...(Number.isFinite(level) && level > 0 ? { level } : {}) };
+  const level = Number(e.level), at = closedAt - e.bars_ago * BAR_MS[chart];
+  // the broken pivot's bar (xauusd's `pivot_time`, ms or ISO, before the break); until it is given, 10 bars before the break
+  const given = typeof e.pivot_time === "number" ? e.pivot_time : Date.parse(e.pivot_time ?? "");
+  const pivot = Number.isFinite(given) && given < at && at - given <= 500 * BAR_MS[chart] ? given : at - 10 * BAR_MS[chart];
+  return { kind: e.kind, dir: e.dir, chart, time: new Date(at).toISOString(), pivot_time: new Date(pivot).toISOString(), ...(Number.isFinite(level) && level > 0 ? { level } : {}) };
 }
 /**
  * Pure: the card overlay of a map from `structure_map`: exactly the zones its text lists (a passed zone hatched, labelled
@@ -482,8 +485,13 @@ function smOverlay(analysis, charts, text) {
   });
   const chart = charts[0];
   const out = { price: analysis.price == null ? null : Number(analysis.price), structure: true, zones };
-  const eq = Number(analysis?.structure_map?.range?.[chart]?.eq);
-  if (Number.isFinite(eq) && eq > 0) out.range = { eq };
+  // the dealing range (owner 2026-12-04: "kenapa premium dan discount nempel di 1 garis ? coba kamu lihat dulu market
+  // structure itu seperti apa ?"): its high and low, premium above its equilibrium and discount below
+  const r = analysis?.structure_map?.range?.[chart], hi = Number(r?.high), lo = Number(r?.low), eq0 = Number(r?.eq);
+  if (r && r.high != null && r.low != null && Number.isFinite(hi) && Number.isFinite(lo) && lo > 0 && hi > lo) {
+    const eq = r.eq != null && Number.isFinite(eq0) && eq0 > lo && eq0 < hi ? eq0 : Math.round(((hi + lo) / 2) * 100) / 100;
+    out.range = { high: hi, low: lo, eq };
+  }
   const ev = eventMark(analysis, chart);
   if (ev) out.event = ev;
   return out;
