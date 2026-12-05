@@ -41,11 +41,11 @@ export function closingLines(channel, { chart = false } = {}) {
   return ["", ...(chart || ["instagram", "youtube", "tiktok"].includes(channel) ? [CHART_CREDIT] : []), channel === "x" ? SHORT_DISCLAIMER : ANALYSIS_DISCLAIMER, ...[ANALYSIS_HASHTAGS[channel] ?? ""].filter(Boolean)];
 }
 
-export function finish(lines, channel) {
+export function finish(lines, channel, { chart = false } = {}) {
   // X: the short disclaimer, so the analysis keeps its lines within 280 characters.
   // Instagram, YouTube, TikTok: the post is the card (or its video) with TradingView's chart, so the caption names it
-  // (the guardian's attribution).
-  const tail = closingLines(channel);
+  // (the guardian's attribution); `chart`: every channel names it (a carousel of chart cards).
+  const tail = closingLines(channel, { chart });
   const max = TEXT_LIMITS[channel] ?? 500;
   // Too long: drop body lines from the end (never the title or the disclaimer).
   let body = [...lines];
