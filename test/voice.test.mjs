@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { readFragmented, readAdts, joinAdts, muxVoice } from "../src/mux.mjs";
 import { mp4Layout, mp4Boxes } from "../src/mp4.mjs";
 import { checkNarration, freeFailures, narrationPrompt, narrationText, NARRATE_SCHEMA } from "../src/agent/narrate.mjs";
-import { speakBeats, audioBytes, VOICE_MODEL } from "../src/agent/voice.mjs";
+import { speakBeats, audioBytes, rawKind, VOICE_MODEL } from "../src/agent/voice.mjs";
 import { videoScript, videoHtml, voicedScript, VOICE_TAIL_SECONDS } from "../src/video.mjs";
 import { voiceReady } from "../src/app.mjs";
 import { BRANDS } from "../src/brands.mjs";
@@ -158,4 +158,30 @@ test("narration: AGENTS.md rule 3 in the spoken words too: no lot, rating, SL, T
   assert.match(fails({ lines: ["Resistance sits at 4,215.50 (D1), rated strong.", good.lines[1]] })[0], /rule3_word/);
   assert.match(fails({ title: "Gold levels and margin" }).title, /rule3_word/);
   assert.deepEqual(fails({}), {});
+});
+
+// ---- The voice diagnostic (the voice gave 0 bytes on 2026-12-04) ------------------------------------------------------
+test("voice diagnostic: no audio retries once with container none, then once with returnRawResponse; each attempt logged", async () => {
+  const calls = [], logs = [];
+  const ai = { run: async (model, input, options) => { calls.push({ input, options }); return calls.length === 3 ? new Response(VOICE, { headers: { "content-type": "audio/aac" } }) : new Uint8Array(0); } };
+  const v = await speakBeats(ai, [{ role: "hook", text: "abcd" }], { log: (e) => logs.push(e) });
+  assert.equal(readAdts(v.adts).frames.length, readAdts(VOICE).frames.length);
+  assert.deepEqual(calls.map((c) => [c.input.container ?? null, c.options?.returnRawResponse ?? null]), [[null, null], ["none", null], [null, true]]);
+  assert.deepEqual(logs.map((l) => [l.event, l.beat, l.role, l.text_length, l.attempt, l.raw.type, l.bytes]), [
+    ["cta_voice_raw", 0, "hook", 4, "default", "Uint8Array", 0], ["cta_voice_raw", 0, "hook", 4, "container_none", "Uint8Array", 0],
+    ["cta_voice_raw", 0, "hook", 4, "raw_response", "Response", VOICE.length]]);
+  assert.equal(logs[2].raw.content_type, "audio/aac");
+  assert.ok(!JSON.stringify(logs).includes("abcd"), "the beat's text is never logged");
+});
+
+test("voice diagnostic: audio on the first call makes one call; all three empty or failing gives the reasons", async () => {
+  const logs = [], ai = fakeAi([VOICE]);
+  await speakBeats(ai, [{ text: "a" }], { log: (e) => logs.push(e) });
+  assert.equal(ai.calls.length, 1);
+  assert.equal(logs.length, 1);
+  const bad = { run: async (m, input) => { if (input.container) throw new Error("bad container"); return new Uint8Array(0); } };
+  await assert.rejects(speakBeats(bad, [{ text: "a" }], { log: () => {} }), /no audio \(default: 0 bytes; container_none: bad container; raw_response: 0 bytes\)/);
+  assert.deepEqual(rawKind({ audio: "xx" }), { type: "object", keys: ["audio"], length: 2 });
+  assert.deepEqual(rawKind(undefined), { type: "undefined" });
+  assert.equal(rawKind(new Response("x").body).type, "ReadableStream");
 });
