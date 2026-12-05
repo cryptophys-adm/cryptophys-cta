@@ -13,7 +13,7 @@
 // lines were drawn from y=1655, under TikTok's and Shorts' caption). VIDEO_LAYOUT holds those boxes; reelPlan checks them.
 // The page draws on a canvas and records it with the browser's MediaRecorder (WebM, VP9 or VP8, 30 fps); the
 // recorder writes no duration, so src/webm.mjs adds it. Pure: the page is built from the card, the draft and the brand.
-import { panelLines, chartHeightFor, CARD_WIDTH } from "./card.mjs";
+import { panelLines, cardChartBox, CARD_WIDTH } from "./card.mjs";
 import { reelPlan, SAFE_ZONE } from "./agent/reel.mjs";
 
 export const VIDEO_WIDTH = 1080;
@@ -32,9 +32,13 @@ const X = SAFE_ZONE.left, W = SAFE_ZONE.right - SAFE_ZONE.left;
  * up): brand, kind, the chart, its credit, the title (two rows at most), the lines (shrunk to fit), and the end card.
  * Every box is inside SAFE_ZONE.
  */
+// A chart-only card's taller chart (src/card.mjs cardChartBox) is drawn at most VIDEO_CHART_MAX_H high, narrower and
+// centred, so the captions under it keep their room.
+export const VIDEO_CHART_MAX_H = 600;
 export function videoLayout(chartHeight = 700) {
-  const chartH = Math.round(W * chartHeight / CARD_WIDTH);
-  const chart = { x: X, y: 370, w: W, h: chartH };
+  const full = Math.round(W * chartHeight / CARD_WIDTH);
+  const chartH = Math.min(full, VIDEO_CHART_MAX_H), chartW = chartH === full ? W : Math.round(chartH * CARD_WIDTH / chartHeight);
+  const chart = { x: X + Math.round((W - chartW) / 2), y: 370, w: chartW, h: chartH };
   const credit = { x: X, y: chart.y + chartH + 12, w: W, h: 32 };
   const title = { x: X, y: credit.y + credit.h + 36, w: W, h: 110 };
   const lines = { x: X, y: title.y + title.h + 20, w: W, h: SAFE_ZONE.bottom - 10 - (title.y + title.h + 20) };
@@ -59,7 +63,7 @@ export function videoScript(draft, brand, { disclaimers = [], words = null, voic
     title: typeof words?.title === "string" ? words.title : title.replace(/^Education\s*[·-]\s*/i, ""),
     lines: Array.isArray(words?.lines) ? words.lines : lines,
     end: [brand.chart_attribution, brand.card_disclaimer, "cta.cryptophys.work"],
-    chart: { top: CARD_CHART_TOP, height: chartHeightFor(body.length) }
+    chart: cardChartBox(draft, { disclaimers })
   };
   if (voice) return voicedScript(script, voice);
   return { ...script, plan: reelPlan(script, { layout: videoLayout(script.chart.height) }) };

@@ -85,6 +85,10 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    - analytics and key levels are allowed; buy and sell zones as information only;
    - never buy/sell advice: no entry, stop loss, take profit, BUY/SELL/LONG/SHORT as a signal, lot or rating
      (the guardian's `signal_words` and `instruction` rules);
+   - a zone's confirmation and invalidation as information (owner 2026-12-04, through the orchestrator: "jangan lupa
+     zona zona / level harganya, termasuk konfirmasi dan invalidasi"): what would confirm the zone (a rejection, a close
+     back inside it, a CHoCH on the lower chart) and the close beyond its far edge that invalidates it, that edge's price
+     only; never worded as a stop, target, entry or lot;
    - the system's decisions as a recap without a delay (owner 2026-11-25: "harus realtime", "kamu saja yang kerjakan karena xauusd sedang overload", "Semua sekarang", "Posts juga realtime"; before, only after 24 hours): a decision may be posted as a recap at once (the guardian's `PUBLIC_DELAY_HOURS` "0"; "24" restores the hold), but its price, entry, SL and TP are never posted; the analysis (zones, patterns, structure) in real time. The owner accepted the risk (2026-11-25, about 12:37 UTC, to the orchestrator's question whether posts that close to live can read as a signal service, POJK): "Posts realtime too, risk accepted";
    - no promised return, no account data, never Nexus or Omega, never a secret;
    - chart images are TradingView charts with TradingView's attribution visible; never a chart drawn from Yahoo
