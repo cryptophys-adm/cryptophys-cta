@@ -130,7 +130,8 @@ export const insideSafeZone = ({ x, y, w, h }) => x >= SAFE_ZONE.left && y >= SA
  * cap are left out, and the check says so. `layout` (src/video.mjs videoLayout): the boxes every word is drawn in, each
  * checked against SAFE_ZONE; without it there is no safe-zone check.
  */
-export function reelPlan(script, { wpm = READ_WPM, layout = null } = {}) {
+export function reelPlan(script, { wpm = READ_WPM, layout = null, endSeconds = END_SECONDS } = {}) {
+  const END_SECONDS = endSeconds;
   const wps = wpm / 60;
   const title = String(script?.title ?? "").trim();
   const lines = (script?.lines ?? []).flatMap((l) => splitBeats(l, wps));

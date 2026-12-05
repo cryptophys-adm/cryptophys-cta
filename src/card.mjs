@@ -77,8 +77,8 @@ export const CHART_ONLY_FOOTER = "Education only · not financial advice";
 const CARD_HEADER = 110, TITLE_BAR = 76, CHART_ONLY_FOOTER_H = 96;
 /** A chart-only card's chart: the earlier card's chart box (owner 2026-12-04: "Gambar seperti sebelumnya aja"). */
 export const CHART_ONLY_CHART_H = 700;
-/** The carousel's chart slide keeps the slides' 4:5 page (one carousel, one shape), its chart filling the room. */
-const fullPage = (draft) => /^carousel:/.test(String(draft?.id ?? ""));
+/** The carousel's chart slides (`page: "portrait"`, or a carousel id) keep the slides' 4:5 page (one carousel, one shape), its chart filling the room. */
+const fullPage = (draft) => draft?.page === "portrait" || /^carousel:/.test(String(draft?.id ?? ""));
 /** A card's page size: 1080 x 1350, or 1080 x 982 for a chart-only card (title, the 700-pixel chart, the footer). */
 export function cardSize(draft) {
   return { width: CARD_WIDTH, height: chartOnly(draft) && !fullPage(draft) ? CARD_HEADER + TITLE_BAR + CHART_ONLY_CHART_H + CHART_ONLY_FOOTER_H : CARD_HEIGHT };
@@ -474,7 +474,7 @@ export function overlaySvg(overlay, geo, { frame = { x: 0, y: 0 } } = {}) {
 // CHoCH as a small marker at its bar (at its level when xauusd gives one, else a short tick at the top). No arrow, no
 // BUY/SELL; every label placed clear of the others (layoutLabels).
 const STRENGTH_SHADE = Object.freeze({ strong: 0.34, moderate: 0.24, medium: 0.24, weak: 0.14 });
-const structureZoneTag = (z) => `${z.label}${z.strength ? ` · ${z.strength}` : ""}${z.passed ? " · passed" : ""}`;
+export const structureZoneTag = (z) => `${z.label}${z.strength ? ` · ${z.strength}` : ""}${z.passed ? " · passed" : ""}`;
 const eventTag = (e) => e.kind;
 /** The dealing range's ends: "Strong high" / "Weak low" when xauusd says which one caused the last BOS, else "Swing …". */
 const rangeEnd = (kind, end) => `${kind === "strong" ? "Strong" : kind === "weak" ? "Weak" : "Swing"} ${end} (range)`;

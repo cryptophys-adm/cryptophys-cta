@@ -101,6 +101,24 @@ Bindings:
     once a passed reel check carried the voice (`agent_reel_check.voice`, the check speaks the map's own words, no model
     call) and while cta-write is on for key-level maps. Any failure leaves the reel silent, as before
     (`cta_voice_status`).
+  - **Top-down media** (owner 2026-12-05, through the orchestrator: "setuju"): when the daily close's analysis carries
+    xauusd's `structure_map`, its carousel, story and reel are built from the charts' own chart-only cards, D1 then H4
+    then H1 (`topDownCharts`: each chart with a zone, its own close, its full map text and its overlay; a chart without a
+    zone is skipped, no D1 card means no carousel or story).
+    - Carousel (`topDownSlides`): the cover, its title "XAUUSD · top-down key-level map" over the H1 card's chart, cropped
+      and darkened; the D1, H4 and H1 cards on the 4:5 page (`page: "portrait"`); a legend slide "How to read this chart"
+      (Order Block, Breaker, Fair Value Gap, Premium/Discount/Equilibrium, BOS/CHoCH; `LEGEND`, education only); the
+      closing slide (follow, the disclaimer, TradingView's credit). No stake, point or recap slide: the caption is the
+      close's map text (every zone, confirmation and invalidation), its first line the carousel's, with TradingView's
+      credit on every channel.
+    - Story: the same cards (D1, H4, H1) in 9:16 frames, the ask at frame 4, the close.
+    - Reel: the hook card over the D1 card, then per chart its structure line and up to two zones (`topDownLines`), each
+      line over its chart's card cropped to its right part (`TOP_DOWN_CROP_X`), closing in on the zone it names, that zone
+      outlined in gold with its label and the rest dimmed, a cross-fade where the chart changes; the end card holds the
+      legend, TradingView's credit, the disclaimer and the site (`TOP_DOWN_END_SECONDS`). The zones' bands come from the
+      rendered card itself (`renderCard` `onGeometry`). Voiced: the narration's line beats keep their line, so each is
+      spoken over its chart; silent (no voice): the same lines are burned in as captions. The frames ride in the reel's
+      overlay (`overlay.frames`). Three TradingView cards a carousel, story or reel (about 10 s of browser time each).
 
 Entrypoints: `OrganismDna.dna()` (the platform census; organism.json plus `deploy_commit` and `deployed_at`),
 `CtaHealth.health()` (drift checks; with `version`). **Version provenance** (desired_version, option B, organ side;
