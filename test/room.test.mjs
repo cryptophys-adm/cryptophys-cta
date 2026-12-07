@@ -60,7 +60,9 @@ test("RM2 following the real rooms: the first read meets the latest room, later 
 test("RM3 the cast is public: one-word names, plain roles, no registry fields, no internal names or order words", () => {
   const ids = PEOPLE.map((p) => p.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(PEOPLE.length, 49, "every agent of the approved prototype");
+  assert.equal(PEOPLE.length, 47, "current public cast (retired syn_* removed; cta_model_router added)");
+  for (const ghost of ["syn_analyst", "syn_counselor", "syn_reasoner"]) assert.ok(!ids.includes(ghost), `${ghost} retired`);
+  assert.ok(ids.includes("cta_model_router"), "cta_model_router in cast");
   for (const p of PEOPLE) {
     assert.deepEqual(Object.keys(p).sort(), ["dept", "id", "name", "role", "title"], `${p.id}: no registry status or note`);
     assert.match(p.name, /^[A-Za-z0-9]+$/, `${p.id}: one word`);

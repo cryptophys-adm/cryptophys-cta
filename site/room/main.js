@@ -165,8 +165,7 @@ const ICON = {
   moderator: 'M12 3l2.7 5.8l6.3.8l-4.6 4.3l1.2 6.2L12 17l-5.6 3.1l1.2-6.2L3 9.6l6.3-.8z',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', dollar: 'M12 2v20M17 7c-1-3-10-3-10 1.5S17 11 17 15.5S8 20 7 17', rates: 'M5 19L19 5M7 5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M17 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5',
   silver: 'M7 8h10l4 10H3zM7 8l-1.5 5h13L17 8', oil: 'M12 3c4 5 7 8 7 12a7 7 0 0 1-14 0c0-4 3-7 7-12', correlation: 'M9 12a4 4 0 0 1 4-4h4a4 4 0 0 1 0 8h-2M15 12a4 4 0 0 1-4 4H7a4 4 0 0 1 0-8h2',
-  syn_analyst: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L21 21', syn_counselor: 'M4 5h16v11H11l-5 4v-4H4z', syn_reasoner: 'M5 4v5c0 3 7 3 7 7v4M19 4v5c0 3-7 3-7 7',
-  cta_editor: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4', cta_guardian: SHIELD + 'M8.5 12l2.5 2.5l4.5-5',
+  cta_editor: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4', cta_guardian: SHIELD + 'M8.5 12l2.5 2.5l4.5-5', cta_model_router: 'M4 12h4l3-7l3 14l3-7h3',
   ae_auditor: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L21 21M8 10.5l2 2l3.5-4', ae_calibrator: 'M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M7 15v4', ae_curator: 'M4 5c3-1 6-1 8 1c2-2 5-2 8-1v14c-3-1-6-1-8 1c-2-2-5-2-8-1zM12 6v14',
   ae_guardian: SHIELD + 'M12 8.5l1 2.3l2.5.2l-1.9 1.6l.6 2.4L12 13.7l-2.2 1.3l.6-2.4l-1.9-1.6l2.5-.2z', ae_council: 'M12 4a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M5 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M19 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M10 9l-3 5M14 9l3 5M8 17h8',
   supervisor: 'M12 12L19 5M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5', auditor: 'M9 3L7 21M17 3l-2 18M4 9h17M3 15h17', signal_analyst: 'M12 12v.01M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14',
@@ -184,7 +183,7 @@ const TINT = {
   prophet: 'blue', supertrend: 'blue', kinetic_engine: 'blue', decision_matrix: 'blue',
   technical: 'cyan', chronos_matrix: 'cyan', interstellar_eyes: 'cyan', projection: 'cyan',
   fabio_amt: 'purple', aegis_footprint: 'purple', order_blocks: 'purple', risk: 'red', tactical_muscles: 'green', trade_management: 'green',
-  m15: 'amber', h1: 'amber', h4: 'amber', d1: 'amber', moderator: 'amber', syn_analyst: 'purple', syn_counselor: 'purple', syn_reasoner: 'purple', cta_editor: 'cyan', cta_guardian: 'green',
+  m15: 'amber', h1: 'amber', h4: 'amber', d1: 'amber', moderator: 'amber', cta_editor: 'cyan', cta_guardian: 'green', cta_model_router: 'blue',
   ae_auditor: 'amber', ae_calibrator: 'blue', ae_curator: 'purple', ae_guardian: 'green', ae_council: 'cyan',
   supervisor: 'blue', auditor: 'amber', signal_analyst: 'cyan', adr_steward: 'purple', evolver: 'green', audit_ledger: 'amber', orchestrator: 'blue', drift: 'red', platform_api: 'cyan', registry: 'purple', policy: 'green', recovery: 'red'
 };
