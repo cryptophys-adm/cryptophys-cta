@@ -60,12 +60,10 @@ export const PEOPLE = [
   { id: 'silver', dept: 'research', name: 'metals', title: 'Metals Analyst', role: "Silver: whether it confirms or contradicts gold's move." },
   { id: 'oil', dept: 'research', name: 'oil', title: 'Oil Analyst', role: 'WTI crude oil and the geopolitical headlines.' },
   { id: 'correlation', dept: 'research', name: 'correlation', title: 'Correlation Analyst', role: 'Whether the usual links between gold, the dollar, yields, silver and oil hold now.' },
-  { id: 'syn_analyst', dept: 'research', name: 'analyst', title: 'Analyst', role: 'First reader of the news thread.' },
-  { id: 'syn_counselor', dept: 'research', name: 'counselor', title: 'Counselor', role: 'Challenges the Analyst in the news thread.' },
-  { id: 'syn_reasoner', dept: 'research', name: 'reasoner', title: 'Reasoner', role: 'Writes the synthesis from the Analyst and the Counselor.' },
   // content studio
   { id: 'cta_editor', dept: 'content', name: 'ctaEditor', title: 'CTA Editor', role: 'Drafts the public posts from the analysis.' },
   { id: 'cta_guardian', dept: 'content', name: 'ctaGuardian', title: 'CTA Content Guardian', role: 'Checks every post against the content rules before it is approved.' },
+  { id: 'cta_model_router', dept: 'content', name: 'ctaRouter', title: 'CTA Model Router', role: 'Routes guarded model text drafts within the studio budget.' },
   // knowledge (they ride the compass ring)
   { id: 'ae_auditor', dept: 'knowledge', name: 'aetherAuditor', title: 'Aether Auditor', role: 'Reviews past readings and finds repeated mistakes.' },
   { id: 'ae_calibrator', dept: 'knowledge', name: 'calibrator', title: 'Aether Calibrator', role: 'Proposes parameter candidates within reviewed ranges.' },
