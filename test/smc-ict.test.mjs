@@ -194,7 +194,8 @@ test("KLS8 empty confluence: no level list, one neutral line; the map is still p
   }
   assert.equal(NO_CONFLUENCE_LINE, "No supply or demand area (order block, breaker or fair value gap) near price right now.");
   const out = analysisDrafts(empty, { now: NOW, channels: ["telegram", "instagram"], patternCharts: [], knownLevels: known }).filter((d) => d.kind === "key_levels");
-  assert.deepEqual(out.map((d) => d.id), ["levels:H1:20261204T050000Z:telegram", "levels:H1:20261204T050000Z:instagram"]);
+  // Instagram: maps at H4 and D1 closes only (src/ig-budget.mjs, owner 2026-12-08): this H1-only map is not drafted there
+  assert.deepEqual(out.map((d) => d.id), ["levels:H1:20261204T050000Z:telegram"]);
   assert.ok(out.every((d) => d.guardian.pass && d.overlay.zones.length === 0 && !("liquidity" in d.overlay)), "no zone on the card: the reel skips such a map");
   // charts closing together, one with zones and one without: the list for the one, the line names the other
   const mixed = { ...CONF_NO_LIQ, closed: { ...CONF.closed, H4: CLOSE }, zones_by_chart: { ...CONF.zones_by_chart, H4: [] } };

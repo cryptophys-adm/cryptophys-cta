@@ -334,6 +334,22 @@ Instagram (views, reach, likes, comments, saved, shares), YouTube (views, likes,
 Bot API has no post views) and TikTok (it needs the video id and `video.list`) are not read. The studio is in English
 (owner 2026-11-15: "lanjutkan semua", after the choice was offered).
 
+### Instagram's daily budget and backoff (owner 2026-12-08)
+`src/ig-budget.mjs`. Owner (2026-12-08): "Pakai batas harian yang diusulkan, buat kodenya". This followed Meta's "403 Application request limit reached" (code 4, subcode 2207051), which started on 7 Dec 17:10Z after about 30 Instagram feed posts in 17 hours. Instagram only; every other channel is unchanged.
+- **Backoff:** a limit error on Instagram (code 4 with any subcode, or code 9 / 2207042) stores `ig_backoff` `{ until, code, subcode }` in the studio settings, with `until` = now + 6 hours. Until then:
+  - an Instagram draft is held approved (`cta_publish_held`, reason `ig_backoff`) and Graph is not called;
+  - the daily insights read skips Instagram (`skipped.instagram: "ig_backoff"`);
+  - the desk's own expiry and map supersession end the stale drafts.
+- **Maps:** Instagram gets a key-level map only at an H4 or D1 close, meaning the map's charts include H4 or D1. An H1-only map is not drafted for Instagram, and no card is rendered for it.
+- **Daily caps:** over a rolling 24 hours of published Instagram posts:
+  - key-level maps 6;
+  - confirmed patterns 3;
+  - harmonics 2;
+  - carousel 1;
+  - reel 1.
+
+  A draft over its kind's cap expires at publish (`ig_daily_cap`, logged as `cta_publish_skipped`). Stories and the invalidation notices of a published pattern or harmonic are not capped.
+
 ## 5. Kernel and platform
 
 External organ, `organism.json` (`cta-organism.v1`): one portal organ `cryptophys-cta`, agents `cta-editor` and
