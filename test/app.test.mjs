@@ -1185,7 +1185,12 @@ test("a story that fails at frame 3 keeps frames 1 and 2 as live; a person's ret
   // a person's Publish now: back to approved, then published from frame 3
   assert.equal(requeueFailed(d.sql, { id: "story:D1:x:instagram", actor: "owner@example.com" }, { now: T0 + 120_000 }), true);
   failOn = null; sent.length = 0;
-  const r2 = await publishDraft(e, getDraft(d.sql, "story:D1:x:instagram"), { now: T0 + 180_000, fetcher, slot: true });
+  // code 4 started Instagram's backoff (src/ig-budget.mjs): held, nothing sent, until it ends
+  const held = await publishDraft(e, getDraft(d.sql, "story:D1:x:instagram"), { now: T0 + 180_000, fetcher, slot: true });
+  assert.equal(held.held, "ig_backoff");
+  assert.equal(sent.length, 0);
+  saveStudioSetting(d.sql, { key: "ig_backoff", value: { until: new Date(T0 + 200_000).toISOString() }, actor: "test" }, { now: T0 + 200_000 }); // the backoff has ended
+  const r2 = await publishDraft(e, getDraft(d.sql, "story:D1:x:instagram"), { now: T0 + 240_000, fetcher, slot: true });
   assert.equal(r2.status, "published");
   assert.deepEqual(sent, [3, 4, 5].map((i) => frame(i).image_url), "frames 1 and 2 are not sent again");
   assert.equal(getDraft(d.sql, "story:D1:x:instagram").remote_id, "s-c1", "the story's id is its first frame's");
@@ -2053,4 +2058,49 @@ test("the voiced reel (owner 2026-12-04: \"dengan suara (english)\", \"tanpa mus
   assert.deepEqual(out.rendered.map((x) => [x.id, x.status !== "render_failed"]), [["reel:D1:c:instagram", true]]);
   const s2 = logs2.filter((l) => l.startsWith("cta_voice_status")).map((l) => JSON.parse(l.slice(l.indexOf("{"))));
   assert.deepEqual([s2[0].status, s2[0].why], ["silent", "error: AI 503"]);
+});
+
+test("Instagram's budget (owner 2026-12-08): a limit error holds Instagram for 6 hours, Threads unaffected; insights skip Instagram meanwhile; a kind over its daily cap expires", async () => {
+  resetKeyCacheForTests();
+  const { env: e, d } = env({ CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "instagram,threads", INSTAGRAM_ACCESS_TOKEN: "IGAAtoken", INSTAGRAM_USER_ID: "9", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "U", CONTENT_INSIGHTS: "instagram" });
+  const T0 = Date.parse("2026-12-08T15:00:00Z");
+  const text = "Education · XAUUSD\n\nChart by TradingView.\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
+  const img = `https://cta.cryptophys.work/media/${"a".repeat(32)}.jpg`;
+  const ig = (id, kind = "pattern") => ({ id, kind, channel: "instagram", text, image_url: img, status: "approved" });
+  addDrafts(d.sql, [ig("h1:instagram"), ig("h2:instagram"), { id: "h1:threads", kind: "pattern_recap", channel: "threads", text, status: "approved" }], { now: T0 });
+  const calls = [];
+  let limited = true;
+  const fetcher = async (url, init) => {
+    const u = String(url); calls.push(u.replace(/\?.*$/, ""));
+    if (u.includes("/me?")) return Response.json({ user_id: "9", id: "U" });
+    if (u.includes("graph.instagram.com") && u.endsWith("/9/media")) return limited ? Response.json({ error: { message: "Application request limit reached", code: 4, error_subcode: 2207051 } }, { status: 403 }) : Response.json({ id: "c1" });
+    if (u.endsWith("/media_publish")) return Response.json({ id: "ig-post" });
+    if (u.includes("threads")) return u.endsWith("/threads_publish") ? Response.json({ id: "th-post" }) : Response.json({ id: "th-c", status: "FINISHED" });
+    return Response.json({ status_code: "FINISHED" });
+  };
+  const r1 = await publishDraft(e, getDraft(d.sql, "h1:instagram"), { now: T0, fetcher, slot: true });
+  assert.equal(r1.status, "failed");
+  assert.equal(studioSetting(d.sql, "ig_backoff").value.until, "2026-12-08T21:00:00.000Z");
+  calls.length = 0;
+  const r2 = await publishDraft(e, getDraft(d.sql, "h2:instagram"), { now: T0 + 3_600_000, fetcher, slot: true });
+  assert.deepEqual([r2.status, r2.held], ["approved", "ig_backoff"]);
+  assert.equal(calls.length, 0, "no Graph call while held");
+  const th = await publishDraft(e, getDraft(d.sql, "h1:threads"), { now: T0 + 3_600_000, fetcher, slot: true });
+  assert.equal(th.status, "published", "Threads is not held");
+  // the insights read skips Instagram while held
+  addDrafts(d.sql, [ig("old:instagram")], { now: T0 - 86_400_000 });
+  recordPublish(d.sql, { id: "old:instagram", remoteId: "old-ig" }, { now: T0 - 86_400_000 }); // published before the 24 h window
+  calls.length = 0;
+  const ins = await collectInsights(e, { now: T0 + 3_600_000, fetcher });
+  assert.equal(ins.skipped.instagram, "ig_backoff");
+  assert.equal(calls.filter((u) => u.includes("/insights")).length, 0);
+  // after the backoff: the cap. Three patterns already out in 24 h: the next expires, nothing is called
+  limited = false;
+  addDrafts(d.sql, ["h0a", "h0b", "h0c"].map((x) => ig(`${x}:instagram`)), { now: T0 });
+  for (const x of ["h0a", "h0b", "h0c"]) recordPublish(d.sql, { id: `${x}:instagram`, remoteId: `ig-${x}` }, { now: T0 + 60_000 });
+  calls.length = 0;
+  saveStudioSetting(d.sql, { key: "ig_backoff", value: { until: new Date(T0 + 7_000_000).toISOString() }, actor: "test" }, { now: T0 }); // (ended; the draft is still fresh)
+  const r3 = await publishDraft(e, getDraft(d.sql, "h2:instagram"), { now: T0 + 7_200_000, fetcher, slot: true });
+  assert.deepEqual([r3.status, r3.held], ["expired", "ig_daily_cap"]);
+  assert.equal(calls.length, 0);
 });

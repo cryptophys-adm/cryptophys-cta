@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-08 (Instagram daily budget and backoff)
+- feat(instagram): the owner approved the proposed daily limit in #155 ("Pakai batas harian yang diusulkan, buat kodenya"), and `src/ig-budget.mjs` implements it.
+  - After a Meta limit error (code 4, or 9 / 2207042), Instagram is held for 6 hours. No publish call and no insights read are made in that time.
+  - Instagram maps go out only at H4 and D1 closes.
+  - Daily caps on Instagram: maps 6, patterns 3, harmonics 2, carousel 1, reel 1. Stories and invalidations are uncapped.
+  - Every other channel is unchanged. Details in SSOT §4.
+- Tests: IGB1–IGB4 (`test/ig-budget.test.mjs`) and an end-to-end case in `test/app.test.mjs`.
+  - The story-retry test now expects the 6-hour hold after its code 4 error.
+  - KLS8 now expects no H1-only map on Instagram.
+
+## 2026-12-08 (Caption trim keeps no empty heading)
+- fix(captions): when `finish` trims a caption to the channel's text limit, a heading left with every line under it cut (`H4:`, `Area to watch, ahead (above price):`) is dropped too (orchestrator 2026-12-08: the Threads top-down carousel of the 7 Dec D1 close ended on an empty `H4:`). A caption that fits is unchanged.
+- Tests: TD9 (`test/top-down.test.mjs`).
+
 ## 2026-12-07 (War Room cast reconciliation, xauusd #713)
 - chore(room): remove retired `syn_analyst`, `syn_counselor`, and `syn_reasoner` entries from `site/room/data.js` and `site/room/main.js`, add `cta_model_router` (`ctaRouter`) to the Content studio cast, and rebuild the room bundle and homepage navigator (`npm run build:room`). `organism.json` stays aligned with the three enabled platform kernel agents (`cta-editor`, `cta-guardian`, `cta-model-router`).
 - Tests: `test/room.test.mjs` (`RM3` updated to 47 agents with explicit assertions against retired `syn_*` ids).

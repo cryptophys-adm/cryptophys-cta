@@ -13,6 +13,7 @@
 // Never the system's decision, an entry, a stop, a take profit or BUY/SELL as a signal: the content guardian's
 // signal_words rule refuses them. Price levels are allowed here (allowLevels): they are the analysis itself.
 // Each draft also carries its `overlay`: the numbers the Instagram card draws on TradingView's chart (src/card.mjs).
+import { IG_CHANNEL, igMapAllowed } from "./ig-budget.mjs";
 import { checkContentDraft, saneProjection, PROJECTION_MAX_SHARE } from "./guardian.mjs";
 import { dateId, clock12, SHORT_DISCLAIMER, CHART_CREDIT } from "./drafts.mjs";
 import { CHANNELS, TEXT_LIMITS, initialStatus } from "./channels.mjs";
@@ -49,9 +50,15 @@ export function finish(lines, channel, { chart = false } = {}) {
   const max = TEXT_LIMITS[channel] ?? 500;
   // Too long: drop body lines from the end (never the title or the disclaimer).
   let body = [...lines];
+  const cut = body.length;
   while (body.length > 1 && [...body, ...tail].join("\n").length > max) body.pop();
-  // No blank line left over where a dropped line was.
-  while (body.length > 1 && body.at(-1) === "") body.pop();
+  // No blank line left over where a dropped line was, and no heading ("H4:", "Zones ahead, above price:") left with
+  // every line under it cut (orchestrator 2026-12-08: the Threads top-down carousel ended on an empty "H4:").
+  const trimmed = body.length < cut;
+  for (;;) {
+    while (body.length > 1 && body.at(-1) === "") body.pop();
+    if (trimmed && body.length > 1 && /:$/.test(body.at(-1))) body.pop(); else break;
+  }
   const text = [...body, ...tail].join("\n");
   return text.length <= max ? text : null;
 }
@@ -810,6 +817,8 @@ export function analysisDrafts(analysis, { now = Date.now(), channels = CHANNELS
   const maps = perChart && withMaps ? dueChartMaps(analysis, { now, known: knownLevels }) : [];
   for (const channel of channels.filter((c) => CHANNELS.includes(c))) {
     for (const m of maps) {
+      // Instagram: maps at H4 and D1 closes only (src/ig-budget.mjs; owner 2026-12-08).
+      if (channel === IG_CHANNEL && !igMapAllowed(m.charts)) continue;
       const text = chartMapText(analysis, m, { channel });
       const zones = m.charts.flatMap((c) => analysis.zones_by_chart[c] ?? []);
       const liquidity = shownLiquidity(analysis, text, m.charts.length > 1 ? 1 : 2);

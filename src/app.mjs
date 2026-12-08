@@ -9,6 +9,7 @@ import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
 import { publishTo, publishingQuota, refreshToken, tiktokAccessToken, googleAccessToken, REFRESH_AFTER_DAYS, isBusinessToken, threadsReplies, publishThreadsReply, publishInstagramReel } from "./publishers.mjs";
 import { verifyAccessJwt } from "./access.mjs";
+import { IG_CHANNEL, IG_BACKOFF_KEY, igLimitError, igBackoff, igBlocked, igCapReason } from "./ig-budget.mjs";
 import { brandOf, profileLinks, DEFAULT_BRAND } from "./brands.mjs";
 import { renderCard, renderVideo, renderCarousel, toBase64, fromBase64 } from "./render.mjs";
 import { videoScript, videoLayout } from "./video.mjs";
@@ -227,6 +228,21 @@ export async function publishDraft(env, draft, { now = Date.now(), fetcher, slot
       return { status: "expired", held: why };
     }
   }
+  // Instagram's budget (src/ig-budget.mjs; owner 2026-12-08): no call while a limit error's backoff holds (the draft
+  // stays approved), and a kind over its daily cap expires.
+  if (draft.channel === IG_CHANNEL) {
+    const backoff = (await desk(env).studioSetting(IG_BACKOFF_KEY).catch(() => null))?.value ?? null;
+    if (igBlocked(backoff, now)) {
+      console.log("cta_publish_held", JSON.stringify({ id: draft.id, channel: draft.channel, reason: "ig_backoff", until: backoff.until }));
+      return { status: "approved", held: "ig_backoff", until: backoff.until };
+    }
+    const why = igCapReason(draft, await desk(env).publishedSince(new Date(now - 86_400_000).toISOString(), 200), { now });
+    if (why) {
+      await desk(env).expire({ id: draft.id, reason: why }, now);
+      console.log("cta_publish_skipped", JSON.stringify({ id: draft.id, channel: draft.channel, kind: draft.kind, reason: why }));
+      return { status: "expired", held: why };
+    }
+  }
   // One claim before the platform is called (orchestrator review of #93): only the run that moves the draft from approved
   // to publishing posts it; a second run at the same moment gets "already_publishing" and calls nothing.
   const claim = await desk(env).claimPublish({ id: draft.id }, now);
@@ -253,6 +269,8 @@ export async function publishDraft(env, draft, { now = Date.now(), fetcher, slot
     // in the studio): the id, channel, kind and the error, at most 200 characters, never a token or a URL's query.
     console.log("cta_publish_failed", JSON.stringify({ id: draft.id, channel: draft.channel, kind: draft.kind, error: safeError(error), step: error?.step ?? null, code: error?.code ?? null, subcode: error?.subcode ?? null }));
     // A story's frames that went out before the failure are kept, so a retry resumes after them (cta-story).
+    // A limit error on Instagram starts its backoff (src/ig-budget.mjs).
+    if (draft.channel === IG_CHANNEL && igLimitError(error)) await desk(env).saveStudioSetting({ key: IG_BACKOFF_KEY, value: igBackoff(error, now), actor: "content-engine" }, now).catch(() => {});
     if (draft.kind === STORY_KIND && Array.isArray(error?.published) && error.published.length) await desk(env).framesPublished({ id: draft.id, ids: error.published }, now).catch(() => {});
     return desk(env).published({ id: draft.id, error: String(error?.message ?? error) }, now);
   }
@@ -691,8 +709,11 @@ export async function collectInsights(env, { now = Date.now(), fetcher = (...a) 
   const channels = insightChannelsOf(env);
   const out = { posts: posts.length, read: 0, skipped: {}, failed: [] };
   const accounts = {}, tokens = {};
+  // Instagram's reads share the app's limit: none while its publish backoff holds (src/ig-budget.mjs).
+  const igHeld = channels.includes(IG_CHANNEL) && igBlocked((await d.studioSetting(IG_BACKOFF_KEY).catch(() => null))?.value, now);
   for (const p of posts) {
     if (!channels.includes(p.channel)) { out.skipped[p.channel] = "not_read"; continue; }
+    if (igHeld && p.channel === IG_CHANNEL) { out.skipped[p.channel] = "ig_backoff"; continue; }
     try {
       if (!(p.channel in accounts)) accounts[p.channel] = await accountFor(env, p.channel, { now, fetcher });
       const account = accounts[p.channel];
