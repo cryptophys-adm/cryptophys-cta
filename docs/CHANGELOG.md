@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 (Caption trim keeps no empty heading)
+- fix(captions): when `finish` trims a caption to the channel's text limit, a heading left with every line under it cut (`H4:`, `Area to watch, ahead (above price):`) is dropped too (orchestrator 2026-12-08: the Threads top-down carousel of the 7 Dec D1 close ended on an empty `H4:`). A caption that fits is unchanged.
+- Tests: TD9 (`test/top-down.test.mjs`).
+
 ## 2026-12-07 (War Room cast reconciliation, xauusd #713)
 - chore(room): remove retired `syn_analyst`, `syn_counselor`, and `syn_reasoner` entries from `site/room/data.js` and `site/room/main.js`, add `cta_model_router` (`ctaRouter`) to the Content studio cast, and rebuild the room bundle and homepage navigator (`npm run build:room`). `organism.json` stays aligned with the three enabled platform kernel agents (`cta-editor`, `cta-guardian`, `cta-model-router`).
 - Tests: `test/room.test.mjs` (`RM3` updated to 47 agents with explicit assertions against retired `syn_*` ids).

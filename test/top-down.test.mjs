@@ -179,3 +179,19 @@ test("TD8 without a structure map the carousel and story are as before (text sli
   assert.ok(slides.some((s) => s.role === "recap") && !slides.some((s) => s.role === "legend"));
   assert.ok(storyFrames(old, D1c).some((f) => f.role === "middle"));
 });
+
+test("TD9 a trimmed caption never ends on a heading whose lines were all cut", async () => {
+  const { finish } = await import("../src/analysis-drafts.mjs");
+  const { TEXT_LIMITS } = await import("../src/channels.mjs");
+  const zone = (i) => `- zone line ${i} ${"x".repeat(90)}`;
+  const lines = ["Education · title", "", "D1:", zone(1), zone(2), zone(3), "", "H4:", "Area to watch, ahead (above price):", zone(4), zone(5), zone(6)];
+  const text = finish(lines, "threads", { chart: true });
+  assert.ok(text && text.length <= TEXT_LIMITS.threads);
+  const body = text.split("\n");
+  assert.ok(!body.includes("H4:"), "no empty H4 heading");
+  assert.ok(!body.some((l) => l.startsWith("Area to watch")), "no empty sub-heading");
+  assert.ok(body.includes("D1:") && body.includes(zone(1)));
+  // A caption that fits is not touched, even if a line ends with a colon.
+  const short = ["Education · title", "", "Note:"];
+  assert.ok(finish(short, "threads").startsWith(short.join("\n") + "\n"));
+});
