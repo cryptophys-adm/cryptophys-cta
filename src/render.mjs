@@ -6,7 +6,7 @@ import { mp4Layout } from "./mp4.mjs";
 import { muxVoice } from "./mux.mjs";
 import { videoHtml, videoScript, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_SECONDS } from "./video.mjs";
 import { setWebmDuration, webmDuration } from "./webm.mjs";
-import { cardHtml, cardSize, chartOf, CARD_WIDTH, CARD_BARS, STRUCTURE_BARS, overlayPrices, overlayExtraPrices, overlayTimes, measureInChart, geometryProblem, harmonicGeometryProblem, overlaySvg } from "./card.mjs";
+import { cardHtml, cardSize, cardChartBox, cardZones, structureZoneTag, chartOf, chartOnly, CARD_WIDTH, CARD_BARS, STRUCTURE_BARS, overlayPrices, overlayExtraPrices, overlayTimes, measureInChart, geometryProblem, harmonicGeometryProblem, overlaySvg } from "./card.mjs";
 import { slideHtml, SLIDE_WIDTH, SLIDE_HEIGHT } from "./agent/carousel.mjs";
 import { storyHtml, FRAME_WIDTH, FRAME_HEIGHT } from "./agent/story.mjs";
 
@@ -15,7 +15,11 @@ export const MIN_CARD_BYTES = 20_000;
 export const MAX_CARD_BYTES = 8_000_000;
 
 /** Renders one draft's card to JPEG bytes. Throws with a short reason when the card is not right. */
-export async function renderCard(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, settleMs = 2_500, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+/**
+ * `onGeometry` (the top-down reel): called with { zones: [{ label, role, top, bottom }] }, each zone's band in the card's
+ * pixels, once the overlay is placed.
+ */
+export async function renderCard(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, settleMs = 2_500, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), onGeometry = null } = {}) {
   if (typeof launch !== "function") throw new Error("no browser");
   const html = cardHtml(draft, brand, { disclaimers, footerDisclaimer: brand.card_disclaimer });
   const browser = await launch();
@@ -38,7 +42,7 @@ export async function renderCard(draft, brand, { launch, disclaimers = [], timeo
       const confirmed = draft.overlay.pattern?.status === "confirmed" && draft.overlay.pattern.projection != null;
       // A harmonic card: room on the right for the PRZ box and T1/T2.
       const future = draft.overlay.harmonic ? 0.3 : confirmed ? 0.3 : draft.overlay.pattern ? 0.22 : 0.08;
-      const geo = await frame.evaluate(measureInChart, { prices, futureShare: future, bars: (draft.overlay.structure ? STRUCTURE_BARS : CARD_BARS)[chartOf(draft)] ?? 70, times: overlayTimes(draft.overlay), extra: overlayExtraPrices(draft.overlay), fit: draft.overlay.structure === true });
+      const geo = await frame.evaluate(measureInChart, { prices, futureShare: future, bars: (draft.overlay.structure ? STRUCTURE_BARS : CARD_BARS)[chartOf(draft)] ?? 70, times: overlayTimes(draft.overlay), extra: overlayExtraPrices(draft.overlay), fit: draft.overlay.structure === true || (chartOnly(draft) && Boolean(draft.overlay.pattern || draft.overlay.harmonic)) });
       const problem = geometryProblem(geo, prices) ?? harmonicGeometryProblem(geo, draft.overlay);
       if (problem) throw new Error(`the overlay cannot be placed (${problem})`);
       const offset = await page.evaluate(() => {
@@ -47,6 +51,11 @@ export async function renderCard(draft, brand, { launch, disclaimers = [], timeo
       });
       if (!offset) throw new Error("the overlay cannot be placed (no chart frame)");
       await page.evaluate((svg) => { document.getElementById("overlay").innerHTML = svg; }, overlaySvg(draft.overlay, geo, { frame: offset }));
+      if (typeof onGeometry === "function") {
+        const y = new Map(prices.map((p, i) => [p, geo.ys[i]])), base = cardChartBox(draft, { disclaimers }).top + offset.y + geo.pane.y;
+        onGeometry({ zones: cardZones(draft.overlay).filter((z) => y.has(z.high) && y.has(z.low))
+          .map((z) => ({ label: draft.overlay.structure ? structureZoneTag(z) : z.label ?? z.role, role: z.role, top: Math.round(base + y.get(z.high)), bottom: Math.round(base + y.get(z.low)) })) });
+      }
       await sleep(Math.min(settleMs, 800)); // TradingView repaints the widened view
     }
     const fit = await page.evaluate(() => document.body.getAttribute("data-fit"));
@@ -67,39 +76,44 @@ export async function renderCard(draft, brand, { launch, disclaimers = [], timeo
 export const MIN_SLIDE_BYTES = 8_000;
 
 /**
- * Renders a carousel draft's cards in its slides' order: the chart slide is the map's own card (renderCard, the slide's
- * card_text and the draft's overlay), every other slide its page (slideHtml); a story's frames each their 9:16 page
- * (storyHtml), the card frame with the map's card inside it, each checked like a card (a JPEG of a sane
- * size, the words fitting). Returns [{ bytes, alt }]. Throws with a short reason, naming the slide, when one is not right.
+ * Renders a carousel draft's cards in its slides' order: each chart slide is its chart's own card (renderCard: the slide's
+ * card_text and overlay, else the draft's; the carousel's 4:5 page), every other slide its page (slideHtml; the top-down
+ * cover over its chart's card); a story's frames each their 9:16 page (storyHtml), a card frame with its chart's card
+ * inside it, each checked like a card (a JPEG of a sane size, the words fitting). Returns [{ bytes, alt }]. Throws with a
+ * short reason, naming the slide, when one is not right.
  */
 export async function renderCarousel(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, card = renderCard, sleep } = {}) {
   if (typeof launch !== "function") throw new Error("no browser");
-  // A story (cta-story, src/agent/story.mjs): its frames are 9:16, and its card frame shows the map's card in its page.
+  // A story (cta-story, src/agent/story.mjs): its frames are 9:16, and its card frames show their chart's card in the page.
   const story = draft?.kind === "story";
   const slides = Array.isArray(draft?.slides) ? draft.slides : [];
   if (slides.length < (story ? 1 : 2)) throw new Error(story ? "a story needs a frame" : "a carousel needs 2 slides or more");
   const out = new Array(slides.length);
-  const chartAt = slides.findIndex((x) => x.role === (story ? "card" : "chart"));
-  let cardUrl = null;
-  if (chartAt >= 0) {
-    const bytes = await card({ id: draft.id, kind: "key_levels", text: slides[chartAt].card_text ?? draft.text, overlay: draft.overlay }, brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
-    if (story) cardUrl = `data:image/jpeg;base64,${toBase64(bytes)}`;
-    else out[chartAt] = { bytes, alt: slides[chartAt].alt };
+  const urls = new Map(), byChart = new Map();
+  for (let i = 0; i < slides.length; i++) {
+    const s = slides[i];
+    if (s.role !== (story ? "card" : "chart")) continue;
+    const bytes = await card({ id: s.card_id ?? draft.id, kind: "key_levels", text: s.card_text ?? draft.text, overlay: s.overlay ?? draft.overlay, ...(story ? {} : { page: "portrait" }) },
+      brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
+    if (story) urls.set(i, `data:image/jpeg;base64,${toBase64(bytes)}`);
+    else out[i] = { bytes, alt: s.alt };
+    if (s.chart) byChart.set(s.chart, bytes);
   }
   const browser = await launch();
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: story ? FRAME_WIDTH : SLIDE_WIDTH, height: story ? FRAME_HEIGHT : SLIDE_HEIGHT, deviceScaleFactor: 1 });
     for (let i = 0; i < slides.length; i++) {
-      if (i === chartAt && !story) continue;
-      await page.setContent(story ? storyHtml(slides[i], brand, { cardDataUrl: i === chartAt ? cardUrl : null }) : slideHtml(slides[i], brand), { waitUntil: "load", timeout: timeoutMs });
+      if (out[i]) continue;
+      const s = slides[i], under = !story && s.cover_chart && byChart.get(s.cover_chart);
+      await page.setContent(story ? storyHtml(s, brand, { cardDataUrl: urls.get(i) ?? null }) : slideHtml(s, brand, under ? { cardDataUrl: `data:image/jpeg;base64,${toBase64(under)}` } : {}), { waitUntil: "load", timeout: timeoutMs });
       const fit = await page.evaluate(() => document.body.getAttribute("data-fit"));
       if (fit !== "ok") throw new Error(`slide ${i + 1}: the words do not fit (${fit ?? "no fit result"})`);
       const shot = await page.screenshot({ type: "jpeg", quality: 85 });
       const bytes = shot instanceof Uint8Array ? shot : new Uint8Array(shot);
       if (bytes.length < MIN_SLIDE_BYTES || bytes.length > MAX_CARD_BYTES) throw new Error(`slide ${i + 1}: ${bytes.length} bytes`);
       if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error(`slide ${i + 1}: not a JPEG`);
-      out[i] = { bytes, alt: slides[i].alt };
+      out[i] = { bytes, alt: s.alt };
     }
   } finally {
     await browser.close().catch(() => {});
@@ -141,13 +155,24 @@ export const MAX_VIDEO_BYTES = 60_000_000;
  */
 export async function renderVideo(draft, brand, { launch, disclaimers = [], timeoutMs = 30_000, seconds: asked = null, sleep, card = null, words = null, format: wanted = "webm", voice = null } = {}) {
   if (typeof launch !== "function") throw new Error("no browser");
-  const cardBytes = card ?? await renderCard(draft, brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
+  // The top-down reel (owner 2026-12-05): one card per chart (D1, H4, H1), each with its zones' bands for the highlights.
+  const frames = Array.isArray(draft?.overlay?.frames) ? draft.overlay.frames : [];
+  const shots = [];
+  for (const f of frames) {
+    let zones = [];
+    const bytes = await renderCard({ id: f.card_id ?? draft.id, kind: "key_levels", text: f.card_text, overlay: f.overlay }, brand,
+      { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}), onGeometry: (g) => { zones = g.zones; } });
+    shots.push({ bytes, zones });
+  }
+  const cardBytes = shots[0]?.bytes ?? card ?? await renderCard(draft, brand, { launch, disclaimers, timeoutMs, ...(sleep ? { sleep } : {}) });
   // The video's length is its plan's (cta-reel, src/agent/reel.mjs reelPlan: each line held for its reading time).
   // The voiced reel (owner 2026-12-04: "dengan suara (english)"): its timeline is the voice's, and it is an MP4 (AAC).
   const format = voice ? "mp4" : wanted;
   const script = videoScript(draft, brand, { disclaimers, words, ...(voice ? { voice } : {}) });
   const seconds = asked ?? script.plan?.seconds ?? VIDEO_SECONDS;
-  const html = videoHtml(`data:image/jpeg;base64,${toBase64(cardBytes)}`, script, { seconds, format });
+  const html = shots.length
+    ? videoHtml(shots.map((x) => `data:image/jpeg;base64,${toBase64(x.bytes)}`), script, { seconds, format, zones: shots.map((x) => x.zones) })
+    : videoHtml(`data:image/jpeg;base64,${toBase64(cardBytes)}`, script, { seconds, format });
   const browser = await launch();
   try {
     const page = await browser.newPage();

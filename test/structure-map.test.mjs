@@ -158,7 +158,30 @@ test("SM6 a key-level map's card is chart-only: a short title, no text panel, Tr
   assert.ok(html.includes(CHART_ONLY_FOOTER) && html.includes("Chart by TradingView") && html.includes('data-fit="ok"'));
   const words = `Education · Key-level map\n${cardTitle(d)}\nChart by TradingView · ${CHART_ONLY_FOOTER}\n${overlayLabels(d.overlay).join("\n")}`;
   assert.equal(checkContentDraft({ text: words, chart: true, allowLevels: true }).pass, true);
-  // other kinds keep their panel until their own PR
-  assert.equal(chartOnly({ kind: "pattern" }), false);
-  assert.match(cardHtml({ kind: "pattern", id: "pattern:H1:x", text: "Education · Pattern\nline\n" }, BRANDS["xauusd-ai-cta"]), /class="panel"/);
+  // the War Room reading keeps its panel
+  assert.equal(chartOnly({ kind: "warroom" }), false);
+  assert.match(cardHtml({ kind: "warroom", id: "warroom:x", text: "Education · War Room\nline\n" }, BRANDS["xauusd-ai-cta"]), /class="panel"/);
+});
+
+test("SM7 pattern, harmonic and daily-recap cards are chart-only too, with a short title; the details stay in the caption", () => {
+  const brand = BRANDS["xauusd-ai-cta"];
+  const pattern = { id: "pattern:H1:falling_wedge:confirmed:x:telegram", kind: "pattern", text: "Education · XAUUSD H1 chart pattern\nUpper line 3801.20\nMeasured projection 3840.00\n",
+    overlay: { chart: "H1", zones: [], pattern: { name: "Falling wedge", chart: "H1", status: "confirmed", upper: 3801.2, lower: 3780, projection: 3840 } } };
+  const cases = [
+    [pattern, "XAUUSD · H1 Falling wedge · confirmed"],
+    [{ ...pattern, kind: "pattern_invalidated", overlay: { ...pattern.overlay, pattern: { ...pattern.overlay.pattern, status: "invalidated" } } }, "XAUUSD · H1 Falling wedge · invalidated"],
+    [{ ...pattern, overlay: { ...pattern.overlay, pattern: { ...pattern.overlay.pattern, status: "forming", name: "Ascending <b>triangle</b>" } } }, "XAUUSD · H1 Ascending triangle · forming"],
+    [{ id: "harmonic:H4:g1:telegram", kind: "harmonic", text: "Education · harmonic\nPRZ 3700.00–3710.00\n", overlay: { chart: "H4", zones: [], harmonic: { chart: "H4", name: "Bat", status: "active" } } }, "XAUUSD · H4 Bat · harmonic pattern"],
+    [{ id: "hinvalid:H4:g1:telegram", kind: "harmonic_invalidated", text: "Education · harmonic\n", overlay: { chart: "H4", zones: [], harmonic: { chart: "H4", name: "Bat", status: "invalidated" } } }, "XAUUSD · H4 Bat · invalidated"],
+    [{ id: "daily:2026-12-04:telegram", kind: "daily_recap", text: "Education · Daily recap\nHigh 3810.00\n" }, "XAUUSD · daily recap · 4 Dec 2026"]
+  ];
+  for (const [d, title] of cases) {
+    assert.equal(chartOnly(d), true, d.kind);
+    assert.equal(cardTitle(d), title, d.kind);
+    assert.deepEqual(cardChartBox(d), { top: 186, height: 700 }, d.kind);
+    const html = cardHtml(d, brand);
+    assert.doesNotMatch(html, /class="panel"|Upper line|Measured projection|PRZ 3700|High 3810|<b>triangle/, d.kind);
+    assert.ok(html.includes(CHART_ONLY_FOOTER) && html.includes("Chart by TradingView"), d.kind);
+    assert.equal(checkContentDraft({ text: `Education\n${title}\nChart by TradingView · ${CHART_ONLY_FOOTER}`, chart: true, allowLevels: true }).pass, true, d.kind);
+  }
 });

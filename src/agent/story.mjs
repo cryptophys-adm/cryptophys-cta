@@ -37,6 +37,18 @@ const words = (t) => (String(t ?? "").match(/[A-Za-z0-9$%'’.,–-]+/g) ?? []).
 export function storyFrames(analysis, closed, { mapText = null } = {}) {
   const slides = carouselSlides(analysis, closed, { mapText });
   if (!slides) return null;
+  // The top-down story (owner 2026-12-05): the carousel's chart cards, D1 then H4 then H1, the ask, the close.
+  if (slides.some((s) => s.role === "legend")) {
+    const day = dateId(closed).replace(/^\w+, /, "");
+    const NAME = { D1: "The daily chart: the big picture", H4: "H4: the swing inside it", H1: "H1: the detail" };
+    const frames = [
+      ...slides.filter((s) => s.role === "chart").map((s, i) => ({ role: "card", chart: s.chart, title: NAME[s.chart] ?? s.title, body: i === 0 ? [`XAUUSD · ${day}`] : [],
+        card_id: s.card_id, card_text: s.card_text, overlay: s.overlay })),
+      { role: "ask", title: "Follow for the next close", body: ["A top-down map at every daily close."] },
+      { role: "close", title: "Education, not advice", body: ["Levels are information, not a call to buy or sell.", "cta.cryptophys.work"] }
+    ];
+    return frames.map((f, i) => ({ ...f, n: i + 1, total: frames.length, alt: `Story ${i + 1} of ${frames.length}: ${f.title}. ${f.body.join(" ")}`.slice(0, 1000) }));
+  }
   const stake = slides.find((s) => s.role === "stake"), d1 = slides.find((s) => s.role === "point" && s.title.startsWith("D1"));
   const day = dateId(closed).replace(/^\w+, /, "");
   const frames = [
@@ -90,7 +102,7 @@ html,body{width:${FRAME_WIDTH}px;height:${FRAME_HEIGHT}px;overflow:hidden;backgr
 .bar{width:120px;height:10px;background:#d4af37;border-radius:5px;margin-bottom:36px}
 h1{font-size:${card ? 70 : 78}px;line-height:1.12;font-weight:800;color:#fff;margin-bottom:${card ? 20 : 44}px}
 p{font-size:46px;line-height:1.36;color:#cfd5df;margin-bottom:20px}
-img{display:block;width:${W}px;height:${Math.round(W * 1.25)}px;max-height:880px;object-fit:cover;object-position:top;border-radius:18px;margin-top:16px}
+img{display:block;width:${W}px;height:auto;max-height:880px;object-fit:cover;object-position:top;border-radius:18px;margin-top:16px}
 .foot{display:flex;justify-content:space-between;font-size:32px;color:#8b93a3}
 </style></head>
 <body><div class="s">

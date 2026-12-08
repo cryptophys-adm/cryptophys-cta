@@ -1,0 +1,31 @@
+Live price at render: 3794.59 (levels synthetic). SAMPLE only.
+carousel: 6 slides; checks {"verdict":"READY","checks":[{"id":"count","verdict":"PASS","text":"6 slides."},{"id":"cover","verdict":"PASS","text":"The cover's hook has 4 word(s); six or fewer."},{"id":"headlines","verdict":"PASS","text":"Every headline is 3 to 7 words."},{"id":"one_idea","verdict":"PASS","text":"No slide has more than 25 words under its headline."},{"id":"one_ask","verdict":"PASS","text":"The last slide is the one ask."},{"id":"legend","verdict":"PASS","text":"A legend slide explains the cards; every level is in the caption."}]}; guardian pass true []
+caption (470 chars):
+Education · XAUUSD top-down key-level map · D1 → H4 → H1 · Friday, 4 December 2026
+Price when read: 3794.59
+
+D1:
+• 3908.43–3955.86 (strong, premium: D1 Supply Order Block)
+• 4003.29–4022.27 (weak, premium: D1 Supply Fair Value Gap)
+• 3652.29–3699.73 (medium, discount: D1 Demand Order Block)
+
+H4:
+• 3851.51–3875.23 (strong, premium: H4 Supply Breaker)
+
+Chart by TradingView.
+Educational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.
+
+story: 5 frames; checks {"verdict":"READY","checks":[{"id":"count","verdict":"PASS","text":"5 frames; ig-story wants 3 to 7."},{"id":"ask","verdict":"PASS","text":"The ask is frame 4; by frame 4."},{"id":"close","verdict":"PASS","text":"The last frame closes it."},{"id":"one_idea","verdict":"PASS","text":"One idea per frame."}]}; guardian pass true
+reel script: title "Gold top-down: D1, H4, H1"; 27s; lines:
+  2.2s +2.28s [D1 zone null] D1 structure: up, last BOS up
+  4.48s +2.28s [D1 zone 0] D1 supply 3908.43–3955.86: Order Block
+  6.76s +2.28s [D1 zone 2] D1 demand 3652.29–3699.73: Order Block
+  9.04s +2.28s [H4 zone null] H4 structure: down, last CHoCH down
+  11.32s +1.92s [H4 zone 0] H4 supply 3851.51–3875.23: Breaker
+  13.24s +2.28s [H4 zone 2] H4 demand 3723.44–3747.16: Order Block
+  15.52s +2.28s [H1 zone null] H1 structure: down, last BOS down
+  17.8s +2.28s [H1 zone 0] H1 supply 3817.36–3826.84: Order Block
+  20.08s +1.92s [H1 zone 2] H1 demand 3766.13–3775.62: Breaker
+checks: ["hook_card PASS","beats PASS","length PASS","safe_zone PASS"]
+zone bands: [[{"label":"D1 Supply Order Block · strong","role":"supply","top":328,"bottom":371},{"label":"D1 Supply Fair Value Gap · weak","role":"supply","top":268,"bottom":285},{"label":"D1 Demand Order Block · medium","role":"demand","top":561,"bottom":605}],[{"label":"H4 Supply Breaker · strong","role":"supply","top":335,"bottom":381},{"label":"H4 Supply Fair Value Gap · weak","role":"supply","top":270,"bottom":289},{"label":"H4 Demand Order Block · medium","role":"demand","top":584,"bottom":630}],[{"label":"H1 Supply Order Block · strong","role":"supply","top":289,"bottom":314},{"label":"H1 Supply Fair Value Gap · weak","role":"supply","top":253,"bottom":264},{"label":"H1 Demand Breaker · medium","role":"demand","top":425,"bottom":450}]]
+reel recorded: video/mp4, 3170997 bytes

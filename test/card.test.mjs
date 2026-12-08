@@ -30,7 +30,8 @@ test("the card page: the draft's own text without hashtags or template disclaime
   assert.equal(chartOf({ kind: "key_levels", id: "levels:2026-11-17:instagram" }), "H4");
   assert.equal(chartOf({ kind: "daily_recap", id: "daily:2026-11-16:instagram" }), "H1");
   assert.deepEqual(panelLines(draft.text, { disclaimers: [ANALYSIS_DISCLAIMER] }), ["Education · Pattern <b>x</b>", "Upper line 4098.20"]);
-  const html = cardHtml(draft, brand, { disclaimers: [ANALYSIS_DISCLAIMER], footerDisclaimer: brand.card_disclaimer });
+  // a kind that keeps its text panel (the War Room reading); patterns are chart-only (test/structure-map.test.mjs SM7)
+  const html = cardHtml({ ...draft, kind: "warroom" }, brand, { disclaimers: [ANALYSIS_DISCLAIMER], footerDisclaimer: brand.card_disclaimer });
   assert.match(html, /Education · Pattern &lt;b&gt;x&lt;\/b&gt;/);
   assert.doesNotMatch(html, /#XAUUSD/);
   assert.match(html, /Chart by TradingView/);
@@ -161,23 +162,24 @@ test("the overlay's words pass the guardian (levels allowed): zones as informati
   const o = overlayOf({ price: 3884.7, zones: [{ role: "supply", low: 3898, high: 3902.4, metrics: ["4H Camarilla H4", "daily pivot"] }, { role: "demand", low: 3861.1, high: 3866.8 }, { role: "at_price", low: 3880, high: 3886 }] }, { pattern: CONFIRMED });
   const forming = overlayOf({ price: 3884.7, zones: [] }, { pattern: { ...CONFIRMED, status: "forming" } });
   const words = [...overlayLabels(o), ...overlayLabels(forming)].join("\n");
-  assert.match(words, /Supply zone · sell area 3898\.00–3902\.40\n/);
-  assert.doesNotMatch(words, /Camarilla|pivot/, "on the chart the zone only, no metric names (owner 2026-11-15)");
-  assert.match(words, /Demand zone · buy area 3861\.10–3866\.80\n/);
+  // a pattern card shows the pattern and its own band only (owner 2026-12-04, through the orchestrator); the key-level
+  // zones stay in the data and on the key-level map, not on the pattern's chart
+  assert.doesNotMatch(words, /Supply zone|Demand zone|Camarilla|pivot/);
+  assert.match(overlayLabels({ price: 3884.7, zones: o.zones }).join("\n"), /Supply zone · sell area 3898\.00–3902\.40/, "a zone's label where zones are drawn");
   assert.match(words, /Measured projection 3820\.40/);
   assert.match(words, /Close above 3905\.20 confirms up/);
   const g = checkContentDraft({ text: `Education. Not financial advice. Chart by TradingView.\n${words}`, chart: true, allowLevels: true });
   assert.ok(g.pass, JSON.stringify(g.failures));
 });
 
-test("the overlay's SVG: every zone and line at the chart's own pixel for its price, the projection arrow into the future area, labels apart", () => {
+test("the overlay's SVG: every line at the chart's own pixel for its price (no key-level zone on a pattern card), the projection arrow into the future area, labels apart", () => {
   const o = overlayOf({ price: 3884.7, zones: [{ role: "supply", low: 3898, high: 3902.4 }, { role: "supply", low: 3915.5, high: 3921.2 }, { role: "demand", low: 3861.1, high: 3866.8 }] }, { pattern: CONFIRMED });
   const prices = overlayPrices(o);
   const geo = geoFor(prices);
   assert.equal(geometryProblem(geo, prices), null);
   const svg = overlaySvg(o, geo, { frame: { x: 0, y: 0 } });
   const y = (p) => (1 + ((3940 - p) / 150) * 670).toFixed(1);
-  assert.ok(svg.includes(`y="${y(3902.4)}"`), "the supply zone's top is at 3902.40's pixel");
+  assert.ok(!svg.includes(`y="${y(3902.4)}"`) && !prices.includes(3902.4), "no key-level zone on a pattern card, nor on its scale");
   assert.ok(svg.includes(`y1="${y(3905.2)}"`), "the upper line is at 3905.20's pixel");
   assert.ok(svg.includes(`x1="701.0" y1="${y(3871.6)}"`), "the projection starts at the last bar on the breakout line");
   assert.ok(svg.includes(`y2="${y(3820.4)}"`), "and ends at the projection's pixel");

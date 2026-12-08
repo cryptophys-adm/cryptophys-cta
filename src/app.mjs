@@ -30,7 +30,7 @@ import { dueNow, autoAt, AUTO_ACTOR } from "./agent/auto-approve.mjs";
 import { runReplies, replyMode, REPLY_CHANNELS, REPLY_CAPS, REPLY_WINDOW_DAYS, KEEP_DAYS, DRY_RUN_HOURS } from "./agent/replies.mjs";
 import { weeklySummary, summaryKey } from "./agent/weekly.mjs";
 import { PROFILE_CHANNELS, profileKey, profileOf, scoreProfile, profileDue } from "./agent/profile.mjs";
-import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft, carouselText } from "./agent/carousel.mjs";
+import { CAROUSEL_KIND, CAROUSEL_CHANNELS, carouselDraft, carouselText, topDownCharts } from "./agent/carousel.mjs";
 import { STORY_KIND, STORY_CHANNELS, storyDraft, storyText } from "./agent/story.mjs";
 import { narrationPrompt, checkNarration, narrationText, NARRATE_SCHEMA, NARRATE_EFFORT } from "./agent/narrate.mjs";
 import { speakBeats } from "./agent/voice.mjs";
@@ -527,7 +527,11 @@ export async function draftAnalysis(env, { now = Date.now(), fast = false } = {}
   const knownReels = reelOk ? new Set(await d.idsWithPrefix("reel:")) : new Set();
   // A map with no zone (the SMC/ICT confluence filter found none near the price) makes no reel.
   const reels = !reelOk ? [] : maps.filter((m) => m.kind === "key_levels" && /^levels:D1[+:]/.test(m.id) && m.status !== "blocked" && m.channel === "instagram" && analysis?.closed?.D1 && m.overlay?.zones?.length)
-    .map((m) => ({ ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video" })).filter((x) => !knownReels.has(x.id)).slice(0, 1);
+    .map((m) => {
+      // the top-down reel (owner 2026-12-05): D1, H4 and H1, each chart's own card, from xauusd's structure_map
+      const frames = topDownCharts(analysis, analysis.closed.D1).map(({ chart, closed, card_id, card_text, overlay }) => ({ chart, closed, card_id, card_text, overlay }));
+      return { ...m, id: reelId(analysis.closed.D1, m.channel), kind: "reel", status: "needs_video", ...(frames.length ? { overlay: { ...m.overlay, frames } } : {}) };
+    }).filter((x) => !knownReels.has(x.id)).slice(0, 1);
   stories.push(...reels);
   // cta-repurpose (src/agent/repurpose.mjs; owner 2026-12-02: "Weekly review series", "Auto-approve both"): Tuesday,
   // Wednesday and Friday at 12:00 WIB, one part of last week's review on REVIEW_CHANNELS (Threads), from our own record.
