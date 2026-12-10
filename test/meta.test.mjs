@@ -35,7 +35,7 @@ test("MD1 every public page: canonical, icons, Open Graph and Twitter taken from
   }
 });
 
-test("MD2 the icons are the header's brand mark; robots.txt keeps the studio out and names the sitemap; the sitemap lists the public pages", () => {
+test("MD2 the icons are the header's brand mark; robots.txt keeps the studio's API out, lets /signin and /studio be read for their noindex, and names the sitemap; the sitemap lists the public pages", () => {
   const svg = read("public/favicon.svg");
   assert.match(svg, /stroke="#D4A537"/, "the brand gold");
   assert.match(svg, /<circle cx="16" cy="16" r="10\.5"\/><path d="M16 5\.5v21M5\.5 16h21"\/><circle cx="16" cy="16" r="3\.6"\/>/, "the header's mark, scaled to 32");
@@ -46,7 +46,16 @@ test("MD2 the icons are the header's brand mark; robots.txt keeps the studio out
   assert.equal(touch.readUInt32BE(16), 180); assert.equal(touch.readUInt32BE(20), 180);
   const robots = read("public/robots.txt");
   assert.match(robots, /^User-agent: \*$/m);
-  for (const p of ["/studio", "/api/studio/", "/signin"]) assert.match(robots, new RegExp(`^Disallow: ${p.replace(/\//g, "\\/")}$`, "m"), p);
+  assert.match(robots, /^Disallow: \/api\/studio\/$/m, "the studio's API");
+  // 2026-12-10 (owner): /signin and /studio are not blocked, so Google reads their noindex (Search Console reported them
+  // "Blocked by robots.txt"); every other Disallow line is gone too
+  assert.deepEqual(robots.split("\n").filter((l) => l.startsWith("Disallow:")), ["Disallow: /api/studio/"]);
+  const headers = read("public/_headers");
+  for (const p of ["/signin", "/signin.html"]) {
+    const at = headers.split("\n").indexOf(p);
+    assert.ok(at > 0, `_headers has a rule for ${p}`);
+    assert.equal(headers.split("\n")[at + 1].trim(), "X-Robots-Tag: noindex", p);
+  }
   assert.match(robots, new RegExp(`^Sitemap: ${ORIGIN}/sitemap\\.xml$`, "m"));
   const locs = [...read("public/sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.deepEqual(locs, Object.values(PAGES).map((p) => ORIGIN + p));
