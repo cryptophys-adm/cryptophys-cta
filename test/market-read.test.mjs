@@ -46,15 +46,14 @@ const TODAY = {
 const withRead = () => {
   const a = structuredClone(TODAY);
   const zs = a.structure_map.zones_by_chart.H1;
-  zs[0].volume = { pattern: "resistance_confluence", formation_buy_pct: 36, retest_buy_pct: 41, retest_holds: true, retest_touches: 2, rel_vol_ratio: 1.6, source: "mt5" };
+  zs[0].volume = { pattern: "resistance_confluence", formation_buy_pct: 0.36, retest_buy_pct: 0.41, retest_holds: true, retest_touches: 2, rel_vol_ratio: 1.6, source: "mt5" };
   zs[2].sd_confirmed = true;
   zs[3].sd_confirmed = true; zs[3].sd_sources = ["rally-base-rally", "drop-base-rally"];
   a.structure_map.range.H1 = { ...a.structure_map.range.H1, pd_pct: 49, location: "equilibrium" };
   a.structure_map.liquidity = { pools: [{ kind: "PDL", side: "below", status: "reclaimed", touches: 1, price: 3712.4 }, { kind: "PDH", side: "above", status: "intact", price: 3805.6 }] };
   a.structure.H1 = { ...a.structure.H1, swing_dir: "down", internal_dir: "up" };
-  a.structure.D1 = { ...a.structure.D1, swing_dir: "up" };
-  a.session = { orb: { london: { status: "set", width_class: "balanced", breakout: { way: "up", held: true, bars_ago: 5 } }, new_york: { status: "forming" } } };
-  a.amd = { state: "manipulation", direction: "down", since_ms: 1 };
+  a.session = { orb: { london: { status: "ok", width_class: "balanced", breakout: { way: "up", held: true, bars_ago: 5 } }, new_york: { status: "ok", width_class: "compression" } } };
+  a.amd = { state: "MANIPULATION", direction: "down", since_ms: 1 };
   return a;
 };
 
@@ -68,16 +67,24 @@ test("MR1 the readers: nothing without the fields, nothing from a field they can
   assert.equal(zoneVolume({ volume: { pattern: "x", source: "no_volume" } }), null);
   assert.equal(zoneVolume({ volume: { pattern: "nope" } }), null);
   assert.deepEqual(liquidityPools({ structure_map: { liquidity: { pools: [{ kind: "XYZ", status: "intact", price: 1 }, { kind: "PDH", status: "gone", price: 1 }, { kind: "PDL", status: "swept", price: -1 }] } } }), []);
-  assert.equal(amdText({ amd: { state: "insufficient" } }), null);
-  assert.equal(orbText("london", { status: "unknown" }), null);
+  for (const state of ["INSUFFICIENT_DATA", "NONE", "EXPIRED", "manipulation", "x"]) assert.equal(amdText({ amd: { state } }), null, state);
+  // only status "ok" is a reading (xauusd #971; orchestrator 2026-12-11: any other status is no reading, never guessed)
+  for (const status of ["range_incomplete", "session_clock_mismatch", "range_event", "not_formed", "window_over", "market_paused", "unknown", undefined]) {
+    assert.equal(orbText("london", { status, width_class: "balanced", breakout: { way: "up", held: true, invalidated: false, bars_ago: 1 } }), null, String(status));
+  }
+  assert.equal(zoneVolume({ volume: { pattern: "support_confluence", formation_buy_pct: 64, source: "mt5" } })?.formation_buy_pct, null, "a share is 0–1");
   assert.equal(structureDirs({ swing_dir: "sideways-ish" }), null);
 });
 
 test("MR2 the readers' words: range, structure, the zone's reason, pools, session, AMD", () => {
   const a = withRead();
-  assert.deepEqual(rangeRead(a, "H1"), { pct: 49, location: "equilibrium" });
+  assert.deepEqual(rangeRead(a, "H1"), { pct: 49, location: "equilibrium", edge: null });
   assert.equal(rangeLine(a, "H1"), "Range: at equilibrium (49% of the range)");
   assert.equal(rangeLine({ structure_map: { range: { H4: { pd_pct: 31.6 } } } }, "H4"), "Range: discount half (32% of the range)", "location from the percent when xauusd gives none");
+  // xauusd #971 clamps a price beyond the range to 0 or 100
+  assert.equal(rangeLine({ structure_map: { range: { H1: { pd_pct: 100, location: "premium" } } } }, "H1"), "Range: at or above the range high");
+  assert.equal(rangeLine({ structure_map: { range: { H1: { pd_pct: 0, location: "discount" } } } }, "H1"), "Range: at or below the range low");
+  assert.equal(patternContext("H1", { structure: { H1: { swing_dir: "up" } }, structure_map: { range: { H1: { pd_pct: 100, location: "premium" } } } }), "Context: price at or above the H1 range high.");
   assert.deepEqual(structureDirs(a.structure.H1), { swing: "down", internal: "up" });
   const [ob, , , br] = a.structure_map.zones_by_chart.H1;
   assert.equal(zoneWhy(ob), "volume: resistance confluence, retest held (2 touches)");
@@ -89,10 +96,10 @@ test("MR2 the readers' words: range, structure, the zone's reason, pools, sessio
   assert.equal(zoneScore(br, "demand"), 2);
   assert.equal(zoneTitle({ chart: "H4", type: "Supply/Demand", side: "demand" }), "H4 S&D-confirmed demand");
   assert.equal(zoneTitle({ chart: "H1", type: "Breaker", side: "demand" }), "H1 demand breaker");
-  assert.equal(orbText("london", { width_class: "compression", breakout: { way: "down", invalidated: true } }), "London range tight (compression), broke down, then failed");
-  assert.equal(orbText("new_york", { width_class: "rotation" }), "New York range wide (rotation), no breakout yet");
-  assert.equal(sessionLine(a), "Session: London range balanced, broke up and held; New York range still forming. AMD cycle: manipulation (a sweep, no structure shift yet).");
-  assert.equal(closeRead(a), "D1 swing up, H1 at equilibrium (49% of the range). London range balanced, broke up and held; New York range still forming. AMD cycle: manipulation (a sweep, no structure shift yet).");
+  assert.equal(orbText("london", { status: "ok", width_class: "compression", breakout: { way: "down", invalidated: true } }), "London range tight (compression), broke down, then failed");
+  assert.equal(orbText("new_york", { status: "ok", width_class: "rotation" }), "New York range wide (rotation), no breakout yet");
+  assert.equal(sessionLine(a), "Session: London range balanced, broke up and held; New York range tight (compression), no breakout yet. AMD cycle: manipulation (a sweep, no structure shift yet).");
+  assert.equal(closeRead(a), "H1 swing down, at equilibrium (49% of the range). London range balanced, broke up and held; New York range tight (compression), no breakout yet. AMD cycle: manipulation (a sweep, no structure shift yet).");
 });
 
 test("MR3 the zones once R1 is on the chart: the far ones dropped (H1 3 × atr_h1, H4 10 ×, D1 the nearest a side), the rest ranked, nearest first", () => {
@@ -109,7 +116,8 @@ test("MR4 key-level map: without the fields, every channel's text is today's; un
   junk.structure_map.range.H1.pd_pct = "n/a";
   junk.structure_map.liquidity = { pools: [{ kind: "nope" }] };
   junk.session = { orb: {} };
-  junk.amd = { state: "insufficient" };
+  junk.amd = { state: "INSUFFICIENT_DATA" };
+  junk.session = { orb: { london: { status: "not_formed", width_class: "balanced" } } };
   junk.structure.H1.swing_dir = 7;
   for (const channel of CHANNELS) assert.equal(chartMapText(junk, H1, { channel }), chartMapText(TODAY, H1, { channel }), channel);
   const t = chartMapText(TODAY, H1, { channel: "telegram" });
@@ -126,7 +134,7 @@ test("MR5 key-level map with the read: structure swing and internal, the range, 
   assert.match(t, /• 3786\.78–3796\.19 \(strong, premium: H1 Supply Order Block · volume: resistance confluence, retest held \(2 touches\), buyers 36% of the volume at formation, 41% on the retest · 1H EQH\)/, "the reason, then one member name");
   assert.match(t, /• 3735\.96–3745\.37 \(medium, discount: H1 Demand Breaker · S&D-confirmed \(2 sources\) · 1H EQL\)/);
   assert.doesNotMatch(t, /3805\.00–3809\.50|3905\.00–3909\.50/, "the far zones dropped once R1 is on the chart");
-  assert.match(t, /\n\nSession: London range balanced, broke up and held; New York range still forming\. AMD cycle: manipulation \(a sweep, no structure shift yet\)\.\n\nLiquidity to watch/);
+  assert.match(t, /\n\nSession: London range balanced, broke up and held; New York range tight \(compression\), no breakout yet\. AMD cycle: manipulation \(a sweep, no structure shift yet\)\.\n\nLiquidity to watch/);
   assert.match(t, /Previous day high 3805\.60 \(above price, intact\)/);
   assert.match(t, /Previous day low 3712\.40 \(below price, swept, then reclaimed\)/);
   const th = chartMapText(a, H1, { channel: "threads" });
@@ -153,12 +161,15 @@ test("MR6 the carousel caption is the map's text: the read when xauusd sends it,
 });
 
 test("MR7 daily recap: the read at the close after the most frequent read; none without the fields; the first line given up when too long", () => {
-  const s = { bars: 96, buy: 30, sell: 20, wait: 46, main_bias: "WAIT", sessions: {}, confirmed_patterns: [], directional_hits: 0, directional_misses: 0, decision_times: [] };
+  const s = { bars: 96, buy: 30, sell: 20, wait: 46, main_bias: "NEUTRAL", sessions: {}, confirmed_patterns: [], directional_hits: 0, directional_misses: 0, decision_times: [] };
   const dayIso = "2026-12-04T22:00:00.000Z";
   const before = dailyRecapText(s, { channel: "threads", dayIso });
   assert.equal(dailyRecapText(s, { channel: "threads", dayIso, read: closeRead(TODAY) }), before, "no read: today's recap, byte for byte");
-  const t = dailyRecapText(s, { channel: "threads", dayIso, read: closeRead(withRead()) });
-  assert.match(t, /Most frequent read: [^\n]+\nAt the close: D1 swing up, H1 at equilibrium \(49% of the range\)\. London range balanced, broke up and held; New York range still forming\. AMD cycle: manipulation/);
+  const t = dailyRecapText(s, { channel: "telegram", dayIso, read: closeRead(withRead()) });
+  const th = dailyRecapText(s, { channel: "threads", dayIso, read: closeRead(withRead()) });
+  assert.ok(th.length <= TEXT_LIMITS.threads);
+  if (th.length + closeRead(withRead()).length + 15 > TEXT_LIMITS.threads) assert.doesNotMatch(th, /At the close/, "too long for Threads: the read line goes before the counts");
+  assert.match(t, /Most frequent read: [^\n]+\nAt the close: H1 swing down, at equilibrium \(49% of the range\)\. London range balanced, broke up and held; New York range tight \(compression\), no breakout yet\. AMD cycle: manipulation/);
   assert.equal(checkContentDraft({ text: t, chart: false, decisionTimes: [], delayHours: 0, now: Date.parse(dayIso) }).pass, true);
   assert.doesNotMatch(t, NEVER);
   assert.match(dailyRecapText(s, { channel: "x", dayIso, read: closeRead(withRead()) }), /^XAUUSD recap/, "X's short recap stays as it is");
@@ -176,9 +187,9 @@ test("MR8 pattern breakout: the context line (range, the zone the projection end
   const a = withRead();
   const fast = { ...plain, read: { price: a.price, structure: a.structure, structure_map: a.structure_map, session: a.session, amd: a.amd } };
   const t = patternText(PAT, fast, { channel: "threads" });
-  assert.match(t, /Measured projection: 3740\.00 \(analysis, not a trade objective\)\.\nContext: price in the equilibrium of the H1 range \(49%\); the projection sits inside an H1 demand breaker\.\nPrice when read/);
+  assert.match(t, /Measured projection: 3740\.00 \(analysis, not a trade objective\)\.\nContext: price at the equilibrium of the H1 range \(49%\); the projection sits inside an H1 demand breaker\.\nPrice when read/);
   assert.equal(patternText(PAT, { ...plain, ...a, patterns: [PAT] }, { channel: "threads" }), t, "a full analysis() reads the same");
-  assert.equal(patternContext("M15", a, null), "Context: price in the equilibrium of the H1 range (49%).", "an M15 pattern is read on H1");
+  assert.equal(patternContext("M15", a, null), "Context: price at the equilibrium of the H1 range (49%).", "an M15 pattern is read on H1");
   assert.equal(guard(t).pass, true);
   assert.doesNotMatch(t, NEVER);
 });
@@ -202,7 +213,7 @@ test("MR10 pattern recap: the read under the price, the zone the projection ends
   const a = withRead();
   const t = patternRecapText(args({ ...plain, read: a }), { channel: "telegram" });
   assert.doesNotMatch(patternRecapText(args({ ...plain, read: a }), { channel: "threads" }), /At the close:/, "too long for Threads: the read line goes first, the patterns stay");
-  assert.match(t, /Price when read: 3764\.19\nAt the close: H1 at equilibrium \(49% of the range\) · swing down · London range balanced, broke up and held; New York range still forming\n/);
+  assert.match(t, /Price when read: 3764\.19\nAt the close: H1 at equilibrium \(49% of the range\) · swing down · London range balanced, broke up and held; New York range tight \(compression\), no breakout yet\n/);
   assert.match(t, /measured projection 3740\.00 · inside an H1 demand breaker/);
   assert.equal(guard(t).pass, true);
   assert.doesNotMatch(t, NEVER);
@@ -239,4 +250,28 @@ test("MR12 zoneAt: the zone that holds a price or overlaps a span, the chart ask
   assert.equal(zoneAt(a, 3740)?.name, "H1 Demand Breaker");
   assert.equal(zoneAt(a, 3700), null);
   assert.equal(zoneAt(a, null, { low: 3796, high: 3800 })?.low, 3786.78);
+});
+
+const { off: AL_OFF, on: AL_ON } = JSON.parse(readFileSync(new URL("./fixtures/al-public-on.json", import.meta.url), "utf8"));
+test("MR13 xauusd #971's own payload (fixture): off reads as today; on gives every read line, each channel within its limit, the guardian passes, nothing never-public", () => {
+  const closed = AL_ON.closed?.H1 ?? "2026-12-11T10:00:00.000Z";
+  const at = (a) => ({ ...a, closed: { ...(a.closed ?? {}), H1: closed } });
+  assert.equal(hasRead(AL_OFF), false);
+  assert.equal(hasRead(AL_ON), true);
+  const t = chartMapText(at(AL_ON), { charts: ["H1"], closed }, { channel: "telegram" });
+  assert.match(t, /Structure: swing up, internal down/);
+  assert.match(t, /Range: at or above the range high/, "pd_pct 104.2 clamped to 100 by xauusd");
+  assert.match(t, /H1 Demand Order Block · S&D-confirmed \(2 sources\) · volume: support confluence, retest held, buyers 81% of the volume at formation, 100% on the retest · 1H swing low\)/);
+  assert.match(t, /\nSession: New York range tight \(compression\), no breakout yet\. AMD cycle: manipulation \(a sweep, no structure shift yet\)\.\n/, "London's window_over is no reading");
+  assert.match(t, /Previous day high 3851\.82 \(above price, intact\)/);
+  assert.match(t, /Equal lows 3744\.75 \(below price, swept, then reclaimed\)/);
+  assert.match(t, /Previous week low 3690\.10 \(below price, swept\)/);
+  assert.doesNotMatch(t, /London range/);
+  for (const channel of CHANNELS) {
+    const x = chartMapText(at(AL_ON), { charts: ["H1"], closed }, { channel });
+    assert.ok(x && x.length <= (TEXT_LIMITS[channel] ?? 500), channel);
+    assert.equal(guard(x).pass, true, `${channel}: ${JSON.stringify(guard(x).failures)}`);
+    assert.doesNotMatch(x, NEVER, channel);
+  }
+  assert.equal(closeRead(AL_ON), "H1 swing up, at or above the range high. New York range tight (compression), no breakout yet. AMD cycle: manipulation (a sweep, no structure shift yet).");
 });

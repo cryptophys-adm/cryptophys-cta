@@ -1,7 +1,9 @@
 // The market read: xauusd's PublicProjection fields that describe what the chart did (material plan M2/M3, owner
 // 2026-12-11 through the orchestrator: "cta content juga mengikuti sesuai update perubahan desain dan arsitektur
 // sekarang"; "yang diubah di cta itu materi postingnya bukan visualnya"; "Setujui semua, sekaligus saat data siap").
-// Every field is optional and feature-detected: without it every reader here returns null (or the input unchanged), so a
+// Bound to xauusd #971's shapes (the `public` surface of AL_INTEGRATION; head 904b4259): buyer shares 0–1, pools with
+// `tf`, range and swing/internal structure on 15m and H1, R4 status "ok" the only reading. Every field is optional and
+// feature-detected: without it every reader here returns null (or the input unchanged), so a
 // post reads byte for byte as before until xauusd sends it. The fields, as requested of xauusd (R1–R6):
 //   R1 structure_map.zones_by_chart[chart][i].volume { pattern, formation_buy_pct, retest_buy_pct, retest_holds,
 //      retest_touches, rel_vol_ratio, source }, .sd_confirmed, .sd_sources[]
@@ -10,7 +12,7 @@
 //   R3 structure_map.range[chart].pd_pct (0–100), .location (premium | discount | equilibrium)
 //   R4 session.orb.{ london, new_york } { status, width_class compression|balanced|rotation, breakout { way, held,
 //      invalidated, bars_ago } }
-//   R5 amd { state accumulation|manipulation|distribution|invalidated|insufficient, direction, since_ms }
+//   R5 amd { state ACCUMULATION|MANIPULATION|DISTRIBUTION|INVALIDATED (NONE, EXPIRED, INSUFFICIENT_DATA: no reading), direction, since_ms }
 //   R6 structure[chart].swing_dir, .internal_dir
 // Information only (AGENTS rule 3): what the chart did, never a call. No validator pass/fail, veto, guard, witness,
 // boost, score, entry or target is read or written here, and no internal system name.
@@ -26,16 +28,19 @@ export const POOL_NAME = Object.freeze({ PDH: "Previous day high", PDL: "Previou
 const POOL_STATUS = Object.freeze({ intact: "intact", swept: "swept", reclaimed: "swept, then reclaimed" });
 const WIDTH = Object.freeze({ compression: "tight (compression)", balanced: "balanced", rotation: "wide (rotation)" });
 const ORB_NAME = Object.freeze({ london: "London range", new_york: "New York range" });
+// xauusd #971 sends the state upper-case; NONE, EXPIRED and INSUFFICIENT_DATA are no reading.
 const AMD = Object.freeze({
-  accumulation: "accumulation (a range building)",
-  manipulation: "manipulation (a sweep, no structure shift yet)",
-  distribution: "distribution (the move away from the range)",
-  invalidated: "invalidated (the cycle broke)"
+  ACCUMULATION: "accumulation (a range building)",
+  MANIPULATION: "manipulation (a sweep, no structure shift yet)",
+  DISTRIBUTION: "distribution (the move away from the range)",
+  INVALIDATED: "invalidated (the cycle broke)"
 });
 const ZONE_TYPE = Object.freeze({ "Order Block": "order block", Breaker: "breaker", "Fair Value Gap": "fair value gap" });
 const CHARTS = ["15m", "H1", "H4", "D1"];
 const num = (x) => (x === null || x === undefined || x === "" ? NaN : Number(x));
 const pct = (x) => { const n = num(x); return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null; };
+// xauusd #971 sends the buyers' shares 0–1; the posts say a percent
+const share = (x) => { const n = num(x); return Number.isFinite(n) && n >= 0 && n <= 1 ? Math.round(n * 100) : null; };
 const agoText = (n) => (Number.isInteger(n) && n >= 0 ? (n === 0 ? "this bar" : `${n} bar${n === 1 ? "" : "s"} ago`) : null);
 
 // ---- R3: where the price sits in the chart's range
@@ -45,10 +50,14 @@ export function rangeRead(analysis, chart) {
   const p = pct(r?.pd_pct);
   if (p === null) return null;
   const location = PD.has(r?.location) ? r.location : PD.has(r?.pd_of_price) ? r.pd_of_price : p > 50 ? "premium" : p < 50 ? "discount" : "equilibrium";
-  return { pct: p, location };
+  // xauusd clamps a price beyond the range to 0 or 100: said as the edge, not as a half
+  return { pct: p, location, edge: p >= 100 ? "high" : p <= 0 ? "low" : null };
 }
-/** "discount half (32% of the range)", "at equilibrium (50% of the range)". */
-export const rangeText = (r) => (r ? `${r.location === "equilibrium" ? "at equilibrium" : `${r.location} half`} (${r.pct}% of the range)` : null);
+const edgeText = (r, of = "the range") => (r.edge === "high" ? `at or above ${of} high` : `at or below ${of} low`);
+/** "discount half (32% of the range)", "at equilibrium (50% of the range)", "at or above the range high". */
+export const rangeText = (r) => (!r ? null : r.edge ? edgeText(r) : `${r.location === "equilibrium" ? "at equilibrium" : `${r.location} half`} (${r.pct}% of the range)`);
+/** "in the discount half (32% of the range)", "at equilibrium (50% of the range)", "at or above the range high". */
+const rangePhrase = (r) => (!r.edge && r.location !== "equilibrium" ? `in the ${rangeText(r)}` : rangeText(r));
 /** Pure: the map's range line under a chart's heading, "Range: discount half (32% of the range)", or null. */
 export const rangeLine = (analysis, chart) => { const r = rangeRead(analysis, chart); return r ? `Range: ${rangeText(r)}` : null; };
 
@@ -70,7 +79,7 @@ export function zoneVolume(z) {
   const touches = Number.isInteger(v.retest_touches) && v.retest_touches > 0 ? v.retest_touches : null;
   const holds = typeof v.retest_holds === "boolean" && touches ? v.retest_holds : null;
   const ratio = num(v.rel_vol_ratio);
-  const out = { pattern, formation_buy_pct: pct(v.formation_buy_pct), retest_buy_pct: pct(v.retest_buy_pct), retest_holds: holds, retest_touches: touches, rel_vol_ratio: Number.isFinite(ratio) && ratio > 0 && ratio < 100 ? ratio : null };
+  const out = { pattern, formation_buy_pct: share(v.formation_buy_pct), retest_buy_pct: share(v.retest_buy_pct), retest_holds: holds, retest_touches: touches, rel_vol_ratio: Number.isFinite(ratio) && ratio > 0 && ratio < 100 ? ratio : null };
   return out.pattern || out.retest_holds !== null || out.formation_buy_pct !== null ? out : null;
 }
 const sdConfirmed = (z) => z?.sd_confirmed === true;
@@ -165,15 +174,17 @@ export function dayPoolsText(analysis) {
 // ---- R4, R5: the session's opening ranges and the AMD cycle
 /** "London range balanced, broke up and held"; null when xauusd gives nothing readable. */
 export function orbText(key, o) {
-  if (!o || typeof o !== "object") return null;
+  // only status "ok" is a reading (xauusd #971: range_incomplete, session_clock_mismatch, range_event, not_formed,
+  // window_over, market_paused, or anything else: the line is left out, never guessed; orchestrator 2026-12-11)
+  if (!o || typeof o !== "object" || o.status !== "ok") return null;
   const width = WIDTH[o.width_class] ?? null;
   const b = o.breakout && (o.breakout.way === "up" || o.breakout.way === "down") ? o.breakout : null;
   const move = b ? (b.invalidated === true ? `broke ${b.way}, then failed` : b.held === true ? `broke ${b.way} and held` : `broke ${b.way}`)
-    : o.status === "forming" ? "still forming" : width ? "no breakout yet" : null;
+    : width ? "no breakout yet" : null;
   const said = [width, move].filter(Boolean);
   return said.length ? `${ORB_NAME[key]} ${said.join(", ")}` : null;
 }
-/** "AMD cycle: manipulation (a sweep, no structure shift yet)"; null for "insufficient" or nothing. */
+/** "AMD cycle: manipulation (a sweep, no structure shift yet)"; null for NONE, EXPIRED, INSUFFICIENT_DATA or nothing. */
 export const amdText = (analysis) => (AMD[analysis?.amd?.state] ? `AMD cycle: ${AMD[analysis.amd.state]}` : null);
 /** Pure: "London range balanced, broke up and held; New York range still forming" or null. */
 export function sessionText(analysis) {
@@ -200,8 +211,10 @@ export function chartRead(analysis, chart) {
  * of the range). London range balanced, broke up and held. AMD cycle: distribution (…)." or null.
  */
 export function closeRead(analysis) {
-  const d1 = structureDirs(analysis?.structure?.D1), h1 = rangeRead(analysis, "H1");
-  const first = [d1?.swing ? `D1 swing ${d1.swing}` : null, h1 ? `H1 ${h1.location === "equilibrium" ? "" : "in the "}${rangeText(h1)}` : null].filter(Boolean).join(", ");
+  // the swing of the highest chart xauusd gives it on (#971: 15m and H1 today)
+  const sc = ["D1", "H4", "H1"].find((c) => structureDirs(analysis?.structure?.[c])?.swing), sw = sc ? structureDirs(analysis.structure[sc]).swing : null;
+  const h1 = rangeRead(analysis, "H1");
+  const first = [sw ? `${sc} swing ${sw}` : null, h1 ? `${sc === "H1" ? "" : "H1 "}${rangePhrase(h1)}` : null].filter(Boolean).join(", ");
   const s = sessionText(analysis), a = amdText(analysis);
   const out = [first ? `${first}.` : null, s ? `${s.charAt(0).toUpperCase()}${s.slice(1)}.` : null, a ? `${a}.` : null].filter(Boolean);
   return out.length ? out.join(" ") : null;
@@ -219,16 +232,17 @@ export { agoText };
 export const readChart = (chart) => (["H1", "H4", "D1"].includes(chart) ? chart : "H1");
 const article = (t) => `${/^[HM]/.test(t) ? "an" : "a"} ${t}`;
 /** "the discount half of the H1 range (32%)", "the equilibrium of the H1 range (50%)" */
-const rangeOf = (r, chart) => `${r.location === "equilibrium" ? "the equilibrium" : `the ${r.location} half`} of the ${chart} range (${r.pct}%)`;
+const rangeOf = (r, chart) => (r.edge ? edgeText(r, `the ${chart} range`) : `${r.location === "equilibrium" ? "at the equilibrium" : `in the ${r.location} half`} of the ${chart} range (${r.pct}%)`);
 /**
  * Pure: the pattern post's context line, "Context: price in the discount half of the H1 range (32%); the projection sits
  * inside an H1 demand breaker." Null without R1–R6 (the zones xauusd sends today are already on the map, not repeated).
  */
 export function patternContext(chart, analysis, projection = null) {
   if (!hasRead(analysis)) return null;
-  const c = readChart(chart), r = rangeRead(analysis, c);
+  // the pattern's own chart's range, else H1's (#971 gives the range on 15m and H1 only)
+  const own = readChart(chart), c = rangeRead(analysis, own) ? own : "H1", r = rangeRead(analysis, c);
   const z = projection != null ? zoneAt(analysis, projection, { chart: c }) : null;
-  const parts = [r ? `price in ${rangeOf(r, c)}` : null, z ? `the projection sits inside ${article(zoneTitle(z))}` : null].filter(Boolean);
+  const parts = [r ? `price ${rangeOf(r, c)}` : null, z ? `the projection sits inside ${article(zoneTitle(z))}` : null].filter(Boolean);
   return parts.length ? `Context: ${parts.join("; ")}.` : null;
 }
 /** Pure: " · inside an H4 demand order block" for a recap's line, or "" (no read, or no zone holds the projection). */

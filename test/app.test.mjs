@@ -1515,12 +1515,12 @@ test("the daily recap's read at the close (material plan M2): analysis() only fo
     return { reads, text: r.added.length ? getDraft(base.d.sql, r.added[0]).text : null };
   };
   const plain = { price: 3887.6, structure: { D1: { trend: "up" } }, structure_map: { range: { H1: { pd_of_price: "discount" } } } };
-  const read = { ...plain, structure: { D1: { trend: "up", swing_dir: "up" } }, structure_map: { range: { H1: { pd_of_price: "discount", pd_pct: 31 } } }, amd: { state: "accumulation" } };
+  const read = { ...plain, structure: { D1: { trend: "up" }, H1: { trend: "up", swing_dir: "up" } }, structure_map: { range: { H1: { pd_of_price: "discount", pd_pct: 31, location: "discount" } } }, amd: { state: "ACCUMULATION" } };
   const none = await run(0, plain);
   assert.equal(none.reads, 1);
   assert.doesNotMatch(none.text, /At the close/, "no read fields: today's recap");
   const withRead = await run(0, read);
-  assert.match(withRead.text, /\nAt the close: D1 swing up, H1 in the discount half \(31% of the range\)\. AMD cycle: accumulation \(a range building\)\.\n/);
+  assert.match(withRead.text, /\nAt the close: H1 swing up, in the discount half \(31% of the range\)\. AMD cycle: accumulation \(a range building\)\.\n/);
   assert.equal(withRead.text.replace(/\nAt the close: [^\n]+/, ""), none.text);
   const late = await run(24, read);
   assert.equal(late.reads, 0, "a delayed window is another day's: no read");

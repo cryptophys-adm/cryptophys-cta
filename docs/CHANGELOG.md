@@ -5,6 +5,7 @@
   - M1 wording: "supply zone" / "demand zone" in place of "(sell area)" / "(buy area)"; "S&D-confirmed demand" in place of "Demand (confirmed)" / "Supply/Demand"; the reword and write prompts say the same.
   - M2/M3 (`src/market-read.mjs`): with xauusd's R1–R6 fields, the key-level map, carousel caption, daily recap, pattern posts, pattern recap and harmonic alerts carry the zone's reason, the range, swing and internal structure, pool status, the session's opening ranges and the AMD cycle. Without the fields every post is byte for byte as before.
   - The 5-minute pattern pass and the harmonic run read `analysis()` only when a draft is due; the daily recap reads it once, at delay 0.
+  - Bound to xauusd #971's field shapes (buyer shares 0–1, upper-case AMD states, session status `ok` only, range and structure on 15m and H1); checked end to end against #971's own `withAlPublicFields`.
   - Details in SSOT §4.
 - Tests: MR1–MR12 (`test/market-read.test.mjs`), HA-MR (`test/harmonic.test.mjs`), two cases in `test/app.test.mjs`. The fast-pass test now expects one `analysis()` read at each close with a draft due. Wording updates in the map, carousel and S&D-naming tests.
 

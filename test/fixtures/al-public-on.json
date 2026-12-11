@@ -1,0 +1,515 @@
+{
+ "_note": "PublicProjection.analysis() with the AL_INTEGRATION `public` surface on, from xauusd #971 (head 904b4259): its own publicAnalysis() and withAlPublicFields() on test/al-public.test.mjs's baseAnalysis() and snapshot(). CTA's market read binds to these shapes.",
+ "off": {
+  "version": "cryptophys.public-analysis.v1",
+  "at": "2026-12-11T10:00:08.000Z",
+  "price": 3795,
+  "atr_h1": 9.5,
+  "zones": [],
+  "patterns": [],
+  "structure": {
+   "D1": {
+    "trend": "up",
+    "label": "HH"
+   },
+   "H4": {
+    "trend": "up",
+    "label": "HL"
+   },
+   "H1": {
+    "trend": "up",
+    "label": "HH"
+   },
+   "15m": {
+    "trend": "down",
+    "label": "LH"
+   }
+  },
+  "structure_map": {
+   "version": "cryptophys.structure-map.v2",
+   "zones": [
+    {
+     "chart": "15m",
+     "type": "Order Block",
+     "name": "15m Supply Order Block",
+     "side": "supply",
+     "low": 3805,
+     "high": 3810,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "premium",
+     "where": "above",
+     "validators": [
+      "1H swing low"
+     ]
+    },
+    {
+     "chart": "H1",
+     "type": "Order Block",
+     "name": "H1 Demand Order Block",
+     "side": "demand",
+     "low": 3778.5,
+     "high": 3786.6,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "discount",
+     "where": "below",
+     "validators": [
+      "1H swing low"
+     ]
+    },
+    {
+     "chart": "15m",
+     "type": "Order Block",
+     "name": "15m Demand Order Block",
+     "side": "demand",
+     "low": 3760,
+     "high": 3762,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "discount",
+     "where": "below",
+     "validators": [
+      "1H swing low"
+     ]
+    },
+    {
+     "chart": "D1",
+     "type": "Order Block",
+     "name": "D1 Demand Order Block",
+     "side": "demand",
+     "low": 3700,
+     "high": 3720,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "discount",
+     "where": "below",
+     "validators": [
+      "1H swing low"
+     ]
+    }
+   ],
+   "zones_by_chart": {
+    "D1": [
+     {
+      "chart": "D1",
+      "type": "Order Block",
+      "name": "D1 Demand Order Block",
+      "side": "demand",
+      "low": 3700,
+      "high": 3720,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "discount",
+      "where": "below",
+      "validators": [
+       "1H swing low"
+      ]
+     }
+    ],
+    "H4": [],
+    "H1": [
+     {
+      "chart": "H1",
+      "type": "Order Block",
+      "name": "H1 Demand Order Block",
+      "side": "demand",
+      "low": 3778.5,
+      "high": 3786.6,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "discount",
+      "where": "below",
+      "validators": [
+       "1H swing low"
+      ]
+     }
+    ],
+    "15m": [
+     {
+      "chart": "15m",
+      "type": "Order Block",
+      "name": "15m Supply Order Block",
+      "side": "supply",
+      "low": 3805,
+      "high": 3810,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "premium",
+      "where": "above",
+      "validators": [
+       "1H swing low"
+      ]
+     },
+     {
+      "chart": "15m",
+      "type": "Order Block",
+      "name": "15m Demand Order Block",
+      "side": "demand",
+      "low": 3760,
+      "high": 3762,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "discount",
+      "where": "below",
+      "validators": [
+       "1H swing low"
+      ]
+     }
+    ]
+   },
+   "range": {
+    "D1": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong"
+    },
+    "H4": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong"
+    },
+    "H1": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong"
+    },
+    "15m": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong"
+    }
+   },
+   "levels_to_watch": [
+    {
+     "name": "previous day high",
+     "price": 3851.82,
+     "side": "above"
+    }
+   ]
+  }
+ },
+ "on": {
+  "version": "cryptophys.public-analysis.v1",
+  "at": "2026-12-11T10:00:08.000Z",
+  "price": 3795,
+  "atr_h1": 9.5,
+  "zones": [],
+  "patterns": [],
+  "structure": {
+   "D1": {
+    "trend": "up",
+    "label": "HH"
+   },
+   "H4": {
+    "trend": "up",
+    "label": "HL"
+   },
+   "H1": {
+    "trend": "up",
+    "label": "HH",
+    "swing_dir": "up",
+    "internal_dir": "down"
+   },
+   "15m": {
+    "trend": "down",
+    "label": "LH",
+    "internal_dir": "up"
+   }
+  },
+  "structure_map": {
+   "version": "cryptophys.structure-map.v2",
+   "zones": [
+    {
+     "chart": "15m",
+     "type": "Order Block",
+     "name": "15m Supply Order Block",
+     "side": "supply",
+     "low": 3805,
+     "high": 3810,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "premium",
+     "where": "above",
+     "validators": [
+      "1H swing low"
+     ],
+     "volume": {
+      "pattern": "bearish_divergence",
+      "formation_buy_pct": 0.71,
+      "retest_buy_pct": null,
+      "retest_holds": false,
+      "retest_touches": 0,
+      "rel_vol_ratio": null,
+      "source": "proxy"
+     },
+     "sd_confirmed": false,
+     "sd_sources": []
+    },
+    {
+     "chart": "H1",
+     "type": "Order Block",
+     "name": "H1 Demand Order Block",
+     "side": "demand",
+     "low": 3778.5,
+     "high": 3786.6,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "discount",
+     "where": "below",
+     "validators": [
+      "1H swing low"
+     ],
+     "volume": {
+      "pattern": "support_confluence",
+      "formation_buy_pct": 0.81,
+      "retest_buy_pct": 1,
+      "retest_holds": true,
+      "retest_touches": 1,
+      "rel_vol_ratio": 0.98,
+      "source": "mt5"
+     },
+     "sd_confirmed": true,
+     "sd_sources": [
+      "prophet_zone",
+      "whale"
+     ]
+    },
+    {
+     "chart": "15m",
+     "type": "Order Block",
+     "name": "15m Demand Order Block",
+     "side": "demand",
+     "low": 3760,
+     "high": 3762,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "discount",
+     "where": "below",
+     "validators": [
+      "1H swing low"
+     ]
+    },
+    {
+     "chart": "D1",
+     "type": "Order Block",
+     "name": "D1 Demand Order Block",
+     "side": "demand",
+     "low": 3700,
+     "high": 3720,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "discount",
+     "where": "below",
+     "validators": [
+      "1H swing low"
+     ]
+    }
+   ],
+   "zones_by_chart": {
+    "D1": [
+     {
+      "chart": "D1",
+      "type": "Order Block",
+      "name": "D1 Demand Order Block",
+      "side": "demand",
+      "low": 3700,
+      "high": 3720,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "discount",
+      "where": "below",
+      "validators": [
+       "1H swing low"
+      ]
+     }
+    ],
+    "H4": [],
+    "H1": [
+     {
+      "chart": "H1",
+      "type": "Order Block",
+      "name": "H1 Demand Order Block",
+      "side": "demand",
+      "low": 3778.5,
+      "high": 3786.6,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "discount",
+      "where": "below",
+      "validators": [
+       "1H swing low"
+      ],
+      "volume": {
+       "pattern": "support_confluence",
+       "formation_buy_pct": 0.81,
+       "retest_buy_pct": 1,
+       "retest_holds": true,
+       "retest_touches": 1,
+       "rel_vol_ratio": 0.98,
+       "source": "mt5"
+      },
+      "sd_confirmed": true,
+      "sd_sources": [
+       "prophet_zone",
+       "whale"
+      ]
+     }
+    ],
+    "15m": [
+     {
+      "chart": "15m",
+      "type": "Order Block",
+      "name": "15m Supply Order Block",
+      "side": "supply",
+      "low": 3805,
+      "high": 3810,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "premium",
+      "where": "above",
+      "validators": [
+       "1H swing low"
+      ],
+      "volume": {
+       "pattern": "bearish_divergence",
+       "formation_buy_pct": 0.71,
+       "retest_buy_pct": null,
+       "retest_holds": false,
+       "retest_touches": 0,
+       "rel_vol_ratio": null,
+       "source": "proxy"
+      },
+      "sd_confirmed": false,
+      "sd_sources": []
+     },
+     {
+      "chart": "15m",
+      "type": "Order Block",
+      "name": "15m Demand Order Block",
+      "side": "demand",
+      "low": 3760,
+      "high": 3762,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "discount",
+      "where": "below",
+      "validators": [
+       "1H swing low"
+      ]
+     }
+    ]
+   },
+   "range": {
+    "D1": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong"
+    },
+    "H4": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong"
+    },
+    "H1": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong",
+     "pd_pct": 100,
+     "location": "premium"
+    },
+    "15m": {
+     "pd_of_price": "premium",
+     "high": 3830,
+     "low": 3700,
+     "eq": 3765,
+     "high_kind": "weak",
+     "low_kind": "strong",
+     "pd_pct": 74.4,
+     "location": "premium"
+    }
+   },
+   "levels_to_watch": [
+    {
+     "name": "previous day high",
+     "price": 3851.82,
+     "side": "above"
+    }
+   ],
+   "liquidity": {
+    "pools": [
+     {
+      "kind": "PDH",
+      "side": "above",
+      "status": "intact",
+      "touches": 1,
+      "tf": "5m",
+      "price": 3851.82
+     },
+     {
+      "kind": "EQL",
+      "side": "below",
+      "status": "reclaimed",
+      "touches": 3,
+      "swept_bars_ago": 4,
+      "tf": "1H",
+      "price": 3744.75
+     },
+     {
+      "kind": "PWL",
+      "side": "below",
+      "status": "swept",
+      "touches": 1,
+      "swept_bars_ago": 30,
+      "tf": "1H",
+      "price": 3690.1
+     }
+    ]
+   }
+  },
+  "session": {
+   "orb": {
+    "london": {
+     "status": "window_over",
+     "width_class": "balanced",
+     "breakout": {
+      "way": "up",
+      "held": false,
+      "invalidated": true,
+      "bars_ago": 68
+     }
+    },
+    "new_york": {
+     "status": "ok",
+     "width_class": "compression"
+    }
+   }
+  },
+  "amd": {
+   "state": "MANIPULATION",
+   "direction": "down",
+   "since_ms": 1796980500000
+  }
+ }
+}
