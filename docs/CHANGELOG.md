@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 (robots.txt: Sign in and the studio read for their noindex)
+- fix(site): Search Console (3 Dec) reported pages "Blocked by robots.txt": `/signin` and `/studio`, which every public page links to. The owner chose to let Google read them instead ("Open a pull request").
+  - `robots.txt` keeps only `Disallow: /api/studio/` and the sitemap line; `/signin` and `/studio` are no longer blocked.
+  - Both still stay out of search: `signin.html` and the studio page keep `<meta name="robots" content="noindex">`; `_headers` adds `X-Robots-Tag: noindex` for `/signin` and `/signin.html`; the Worker sets the same header on every `/studio` response, the 403 Sign in page included (`asset()` in `src/app.mjs`). Access still guards the studio.
+- Tests: MD2 (only the API's Disallow line, the `_headers` rules), TH21 (Sign in not blocked), TH23 (`x-robots-tag: noindex` on the 403, GET and HEAD).
+
 ## 2026-12-08 (Instagram daily budget and backoff)
 - feat(instagram): the owner approved the proposed daily limit in #155 ("Pakai batas harian yang diusulkan, buat kodenya"), and `src/ig-budget.mjs` implements it.
   - After a Meta limit error (code 4, or 9 / 2207042), Instagram is held for 6 hours. No publish call and no insights read are made in that time.

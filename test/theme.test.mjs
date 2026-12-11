@@ -557,13 +557,13 @@ const gateElements = () => {
   return { main, section, note, b, p, panel: [main, section, note, b, p], ancestors };
 };
 
-test("TH21 Sign in stays out of search: one noindex in the head, no canonical, Open Graph or Twitter tags; robots.txt keeps /signin out, the sitemap never names it", () => {
+test("TH21 Sign in stays out of search: one noindex in the head, no canonical, Open Graph or Twitter tags; robots.txt lets crawlers read that noindex, the sitemap never names it", () => {
   const html = page("signin.html"), head = html.slice(0, html.indexOf("</head>"));
   assert.equal((head.match(/<meta name="robots" content="noindex">/g) ?? []).length, 1, "noindex, in the head");
   assert.equal((html.match(/name="robots"/g) ?? []).length, 1, "one robots tag");
   assert.doesNotMatch(html, /rel="canonical"|property="og:|name="twitter:/, "not a page to share or index");
   assert.equal(head.match(/<meta name="description" content="([^"]*)">/)[1], "Sign in to the Cryptophys CTA Studio.", "the description as before");
-  assert.match(read("public/robots.txt"), /^Disallow: \/signin$/m);
+  assert.doesNotMatch(read("public/robots.txt"), /^Disallow: \/(signin|studio)\b/m, "not blocked, so the noindex is read (2026-12-10)");
   assert.doesNotMatch(read("public/sitemap.xml"), /signin|studio/);
 });
 
@@ -633,6 +633,7 @@ test("TH23 the studio's 403 page is Sign in, themed: /studio without a valid Acc
     assert.match(body, /<meta name="robots" content="noindex">/);
     assert.equal(res.headers.get("cache-control"), "no-store", `${path}: never cached`);
     assert.match(res.headers.get("content-security-policy"), /script-src 'self'/);
+    assert.equal(res.headers.get("x-robots-tag"), "noindex", `${path}: out of search by header too`);
   }
   // HEAD: the same refusal and the same headers, no body (review of #70)
   const head = await get("/studio", {}, "HEAD");
@@ -641,6 +642,7 @@ test("TH23 the studio's 403 page is Sign in, themed: /studio without a valid Acc
   assert.match(head.headers.get("content-security-policy"), /script-src 'self'/, "HEAD: the CSP");
   assert.equal(head.headers.get("content-security-policy"), (await get("/studio")).headers.get("content-security-policy"), "HEAD: the GET's CSP");
   assert.equal(await head.text(), "", "HEAD: no body");
+  assert.equal(head.headers.get("x-robots-tag"), "noindex", "HEAD: noindex");
   assert.ok(served.length >= 8 && served.every((p) => p === "/signin"), "only the Sign in page is served, never the studio's");
   const api = await get("/api/studio/status");
   assert.equal(api.status, 403);

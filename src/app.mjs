@@ -1641,6 +1641,8 @@ async function asset(env, request, url, rewrite, status) {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
   if (status) headers.set("cache-control", "no-store");
+  // the studio and its 403 Sign in page stay out of search: robots.txt lets crawlers read them, this header says noindex
+  if (isStudio(url.pathname) || rewrite === "/signin") headers.set("x-robots-tag", "noindex");
   return new Response(res.body, { status: status && res.ok ? status : res.status, headers });
 }
 
