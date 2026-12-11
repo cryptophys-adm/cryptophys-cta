@@ -21,6 +21,7 @@ import { checkContentDraft } from "./guardian.mjs";
 import { clock12 } from "./drafts.mjs";
 import { TEXT_LIMITS } from "./channels.mjs";
 import { closingLines } from "./analysis-drafts.mjs";
+import { przZoneLine, przPoolLine } from "./market-read.mjs";
 
 export const HARMONIC = "harmonic";
 export const HARMONIC_INVALIDATED = "harmonic_invalidated";
@@ -273,12 +274,18 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
     : againstTrend(p) ? `Against the higher-timeframe trend (${andList(p.trend.charts.map((c) => BY_CODE[c].label))} structure ${p.trend.bias}).`
     : splitTrend(p) ? `Higher timeframes split (${p.trend.charts.map((c) => `${BY_CODE[c].label} structure ${p.trend.structure[c]}`).join(", ")}).` : null;
   const named = `${title(p.direction)} ${p.name} · D formed in the PRZ${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`;
+  // the market read (material plan M3; `read.market`, the analysis' R1–R6, only when xauusd sends them): the zone the PRZ
+  // overlaps and the nearest pool beyond it, given up first when the text is too long
+  const przZone = przZoneLine(BY_CODE[p.chart].label, read?.market, p.prz.low, p.prz.high);
+  const przPool = read?.market ? przPoolLine(read.market, { low: p.prz.low, high: p.prz.high, below: up }) : null;
   const lines = [
     `Education · Harmonic pattern · XAUUSD ${BY_CODE[p.chart].label}`,
     named,
     "",
     points,
     `PRZ (potential reversal zone, information only): ${range(p.prz.low, p.prz.high)}`,
+    przZone,
+    przPool,
     trendLine,
     `The pattern is invalid if ${BY_CODE[p.chart].candle} closes ${up ? "below" : "above"} ${f2(p.invalidation)}.`,
     `Pattern levels (0.382 / 0.618 of the ${p.targets.leg} leg): ${f2(p.targets.t1.price)} · ${f2(p.targets.t2.price)} (analysis, not trade objectives).`,
@@ -293,21 +300,24 @@ export function harmonicText(p, read, { channel = "telegram" } = {}) {
   // shift line.
   // A pattern against the trend, or with the higher timeframes split, always says so: its trend line is never dropped
   // for length.
-  return fit(lines, [points, fitLine, when, ...(against ? [] : [trendLine]), [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
+  return fit(lines, [...(przPool ? [przPool] : []), ...(przZone ? [przZone] : []), points, fitLine, when, ...(against ? [] : [trendLine]), [named, `${title(p.direction)} ${p.name}${p.state === "REVERSAL_CONFIRMED" ? " · reversal condition met" : ""}`]], channel);
 }
 
 /** Pure: the follow-up of an invalidated pattern (fixed template). */
 export function harmonicInvalidatedText(p, read, { channel = "telegram" } = {}) {
   const when = asOf(p, read?.closed);
+  const pool = read?.market ? przPoolLine(read.market, { low: p.prz.low, high: p.prz.high, below: p.direction === "bullish" }) : null;
   const lines = [
     `Education · Harmonic pattern invalidated · XAUUSD ${BY_CODE[p.chart].label}`,
     `${title(p.direction)} ${p.name}`,
     "",
     `${title(BY_CODE[p.chart].candle)} closed ${p.direction === "bullish" ? "below" : "above"} ${f2(p.invalidation)}: the pattern no longer holds.`,
     `Its PRZ ${range(p.prz.low, p.prz.high)} and pattern levels no longer apply.`,
+    // the nearest pool beyond the PRZ (material plan M3), given up first when the text is too long
+    ...(pool ? [pool] : []),
     when
   ];
-  return fit(lines, [when], channel);
+  return fit(lines, [...(pool ? [pool] : []), when], channel);
 }
 
 export const harmonicId = (p, channel) => `harmonic:${p.chart}:${p.id}:${channel}`;

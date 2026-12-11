@@ -496,7 +496,7 @@ test("HA14 only patterns the higher-timeframe trend supports (owner 2026-12-03: 
   }
   // the trend line goes before the title, PRZ, invalidation and levels when Threads runs short, after the time line
   const src = readFileSync(new URL("../src/harmonic-drafts.mjs", import.meta.url), "utf8");
-  assert.match(src, /fit\(lines, \[points, fitLine, when, \.\.\.\(against \? \[\] : \[trendLine\]\), \[named,/);
+  assert.match(src, /fit\(lines, \[\.\.\.\(przPool \? \[przPool\] : \[\]\), \.\.\.\(przZone \? \[przZone\] : \[\]\), points, fitLine, when, \.\.\.\(against \? \[\] : \[trendLine\]\), \[named,/);
 });
 
 test("HA14b against the higher-timeframe trend (owner 2026-12-04: option 2): posted only once the reversal is confirmed, fresh by its confirmation, and it always says so", () => {
@@ -602,4 +602,24 @@ test("HA15 the read-only check: does harmonics() parse, its charts and patterns,
   assert.match(route, /harmonics\(\{\}\)/);
   assert.doesNotMatch(route, /desk\(|\.add\(|attachImage|publish|saveStudioSetting|sinceCloseMs/, "no desk, no write, no post; it never moves the pass's stored close");
   assert.match(src, /"\/api\/studio\/harmonic-check"/);
+});
+
+test("HA-MR the run's market read (material plan M3): analysis() only when a draft is due; the PRZ's zone line only when xauusd sends the read", async () => {
+  const f = fixture(), g = readHarmonics(structuredClone(f)).patterns.find((p) => p.id === G);
+  const market = { price: 2630, structure: {}, structure_map: { zones_by_chart: { H1: [{ chart: "H1", type: "Order Block", side: "demand", low: g.prz.low, high: g.prz.high, where: "below", sd_confirmed: true }] } } };
+  const run = async (analysis) => {
+    let reads = 0;
+    const { sql, env } = deskEnv({ harmonics: async () => fixture(), analysis: async () => { reads += 1; return analysis; } });
+    saveChannelSettings(sql, { channel: "telegram", settings: { kinds: ["harmonic"], harmonic_charts: ["H1"] }, actor: "approver@x" }, { now: NOW });
+    const r = await draftHarmonics(env, { now: NOW });
+    return { reads, r, text: r.added?.length ? getDraft(sql, `harmonic:H1:${G}:telegram`).text : null };
+  };
+  const plain = await run({ price: 2630, structure: {}, structure_map: { zones_by_chart: { H1: [{ ...market.structure_map.zones_by_chart.H1[0], sd_confirmed: undefined }] } } });
+  assert.equal(plain.reads, 1, "a draft due: one read");
+  assert.doesNotMatch(plain.text, /The PRZ overlaps/, "today's zones: the alert as before");
+  const withRead = await run(market);
+  assert.match(withRead.text, /\nThe PRZ overlaps an H1 demand order block \(S&D-confirmed\)\.\n/);
+  assert.equal(withRead.text.replace(/\nThe PRZ overlaps[^\n]+/, ""), plain.text);
+  const failing = await (async () => { const { sql, env } = deskEnv({ harmonics: async () => fixture(), analysis: async () => { throw new Error("down"); } }); saveChannelSettings(sql, { channel: "telegram", settings: { kinds: ["harmonic"], harmonic_charts: ["H1"] }, actor: "approver@x" }, { now: NOW }); return draftHarmonics(env, { now: NOW }); })();
+  assert.deepEqual(failing.added, withRead.r.added, "a failed read drafts the same alerts, without the line");
 });

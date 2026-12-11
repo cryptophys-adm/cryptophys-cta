@@ -75,7 +75,7 @@ test("SM2 a zone price is inside comes first; a passed zone downward flips to su
 });
 
 test("SM3 a short channel gives up scenarios, passed zones, names, structure, liquidity, headings; ahead zones last", () => {
-  assert.equal(SM_STEPS.length, 9);
+  assert.equal(SM_STEPS.length, 11);
   const th = chartMapText(A, H1, { channel: "threads" });
   assert.doesNotMatch(th, /Confirmation|Invalidation|passed|Structure|· 1H/);
   assert.match(th, /• 3786\.78–3796\.19 \(strong, premium: H1 Supply Order Block\)/);

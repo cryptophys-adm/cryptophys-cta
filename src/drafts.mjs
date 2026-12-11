@@ -68,7 +68,7 @@ function shortRecapText(summary, { dayIso }) {
 }
 
 /** Pure: the day's recap text for one channel, or null when the day had no decision. */
-export function dailyRecapText(summary, { channel = "threads", dayIso }) {
+export function dailyRecapText(summary, { channel = "threads", dayIso, read = null }) {
   if (!summary?.bars) return null;
   if (channel === "x") return shortRecapText(summary, { dayIso });
   const lines = [
@@ -77,6 +77,8 @@ export function dailyRecapText(summary, { channel = "threads", dayIso }) {
     `Our analysis system read ${summary.bars} 15-minute bars: ${summary.buy} leaning up, ${summary.sell} leaning down, ${summary.wait} choosing to wait.`
   ];
   if (summary.main_bias) lines.push(`Most frequent read: ${BIAS_ID[summary.main_bias]}.`);
+  // The chart at the close (material plan M2, market-read.mjs closeRead): structure, range, session, AMD; price-free.
+  if (typeof read === "string" && read) lines.push(`At the close: ${read}`);
   const busiest = Object.entries(summary.sessions || {}).map(([s, v]) => [s, (v.BUY || 0) + (v.SELL || 0)]).sort((a, b) => b[1] - a[1])[0];
   if (busiest && busiest[1] > 0) lines.push(`Most directional reads came in the ${SESSION_ID[busiest[0]] ?? busiest[0]} session.`);
   if (summary.confirmed_patterns?.length) lines.push(`Confirmed patterns: ${summary.confirmed_patterns.join(", ")}.`);
@@ -84,10 +86,10 @@ export function dailyRecapText(summary, { channel = "threads", dayIso }) {
   if (decided) lines.push(`Of ${decided} directional reads scored one hour later, ${summary.directional_hits} matched the move and ${summary.directional_misses} did not.`);
   lines.push("", ...(["instagram", "youtube", "tiktok"].includes(channel) ? [CHART_CREDIT] : []), DISCLAIMER, ...[HASHTAGS[channel] ?? ""].filter(Boolean));
   const max = TEXT_LIMITS[channel] ?? 500;
-  // Too long: drop the optional lines one at a time (the session, then the patterns, then the scored reads),
-  // so the disclaimer is never cut.
+  // Too long: drop the optional lines one at a time (the session, the read at the close, then the patterns, then the
+  // scored reads), so the disclaimer is never cut.
   let keep = lines;
-  for (const prefix of ["Most directional ", "Confirmed ", "Of "]) {
+  for (const prefix of ["Most directional ", "At the close: ", "Confirmed ", "Of "]) {
     if (keep.join("\n").length <= max) break;
     keep = keep.filter((l) => !l.startsWith(prefix));
   }
@@ -118,13 +120,13 @@ export function recapsCut(recaps, from) {
  * `windowDelayHours` 0 is the 24 hours to now, 24 the 24 hours before that. A reply cut short of the window (the old
  * 50-row cap) drafts nothing and says so (`cut`), never a recap of part of the day.
  */
-export function dailyDrafts(recaps, { now = Date.now(), channels = CHANNELS, delayHours = 24, windowDelayHours = 24 } = {}) {
+export function dailyDrafts(recaps, { now = Date.now(), channels = CHANNELS, delayHours = 24, windowDelayHours = 24, read = null } = {}) {
   const { from, to } = recapSpan(now, windowDelayHours);
   if (recapsCut(recaps, from)) return { summary: { ...summarizeDay([], { from, to }), cut: true }, drafts: [] };
   const summary = summarizeDay(recaps, { from, to });
   const out = [];
   for (const channel of channels.filter((c) => CHANNELS.includes(c))) {
-    const text = dailyRecapText(summary, { channel, dayIso: to });
+    const text = dailyRecapText(summary, { channel, dayIso: to, read });
     if (!text) continue;
     const guardian = checkContentDraft({ text, chart: false, decisionTimes: summary.decision_times, delayHours, now });
     out.push({
