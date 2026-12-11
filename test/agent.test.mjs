@@ -420,7 +420,7 @@ test("AG12 key-level maps per chart (owner 2026-11-25): each chart's map once pe
   const drafts = analysisDrafts(A, { now: NOW, channels: ["threads", "telegram"] });
   assert.deepEqual(drafts.map((d) => [d.id, d.kind, d.status, d.guardian.pass]), [["levels:H4+H1:20261125T040000Z:threads", "key_levels", "pending", true], ["levels:H4+H1:20261125T040000Z:telegram", "key_levels", "pending", true]]);
   const t = drafts[0].text;
-  assert.match(t, /^Education · XAUUSD key-level map · H4 \+ H1 close · Wednesday, 25 November 2026 4:00 AM UTC\nPrice when read: 4041\.20\n\nH4:\n• Supply \(sell area\) 4080\.00–4083\.00 \(strong: 4H Camarilla H4\)\n• Demand \(buy area\) 4020\.00–4021\.00 \(medium: 4H Camarilla L4\)\n\nH1:\n• Supply \(sell area\) 4060\.00–4062\.00/);
+  assert.match(t, /^Education · XAUUSD key-level map · H4 \+ H1 close · Wednesday, 25 November 2026 4:00 AM UTC\nPrice when read: 4041\.20\n\nH4:\n• Supply zone 4080\.00–4083\.00 \(strong: 4H Camarilla H4\)\n• Demand zone 4020\.00–4021\.00 \(medium: 4H Camarilla L4\)\n\nH1:\n• Supply zone 4060\.00–4062\.00/);
   assert.ok(t.length <= 500);
   assert.doesNotMatch(t, /4050\.00/, "a merged map: one zone a side, candidates first");
   // the next hour: only H1 closed; the H4+H1 post already went out; D1 at its own close takes H4 and H1 with it
@@ -604,8 +604,8 @@ test("AG16 a zero-width zone is one price (owner 2026-11-25: \"1. Yes\"); map id
   const analysis = { at: "2026-11-25T09:09:00Z", price: 3535.84, closed: { H1: "2026-11-25T09:00:00Z" },
     zones_by_chart: { H1: [{ role: "supply", low: 3546.64, high: 3546.64, strength: "weak", metrics: ["1H swing low"] }, { role: "demand", low: 3511.38, high: 3513.6, strength: "medium", metrics: ["1H Camarilla L3"] }] } };
   const text = chartMapText(analysis, { charts: ["H1"], closed: "2026-11-25T09:00:00Z" }, { channel: "threads" });
-  assert.match(text, /\n• Supply \(sell area\) 3546\.64 \(weak: 1H swing low\)\n/);
-  assert.match(text, /\n• Demand \(buy area\) 3511\.38–3513\.60 \(medium: 1H Camarilla L3\)/);
+  assert.match(text, /\n• Supply zone 3546\.64 \(weak: 1H swing low\)\n/);
+  assert.match(text, /\n• Demand zone 3511\.38–3513\.60 \(medium: 1H Camarilla L3\)/);
   assert.equal(lintPost("threads", threadsText(humanize(text).text)).verdict !== "FIX", true, "the linter still passes it");
   assert.match(read("src/card.mjs"), /f2\(z\.low\) === f2\(z\.high\) \? f2\(z\.low\)/, "the card's label too");
   // one width: a close always written with seconds; an older four-digit id reads the same and compares as a time

@@ -40,7 +40,7 @@ test("MA1 labels: structure term and chart; the side only where it is not the na
   assert.equal(zoneLabel({ basis: "fvg", tf: "1H", side: "demand" }), "H1 Fair Value Gap (demand)");
   assert.equal(zoneLabel({ basis: "breaker", tf: "4H", side: "demand" }), "H4 Demand Breaker");
   assert.equal(zoneLabel({ basis: "breaker", tf: "4H", role: "supply" }), "H4 Supply Breaker");
-  assert.equal(zoneLabel({ basis: "sd_confirmed", tf: "1D", side: "supply" }), "D1 Supply (confirmed)");
+  assert.equal(zoneLabel({ basis: "sd_confirmed", tf: "1D", side: "supply" }), "D1 S&D-confirmed supply");
   assert.equal(zoneLabel({ basis: "camarilla", tf: "4H", side: "supply" }), null);
 });
 

@@ -120,8 +120,8 @@ export function carouselSlides(analysis, closed, { mapText = null } = {}) {
       ...(down ? [`Nearest demand: ${zoneRange(down.low, down.high)} (${down.chart}).`] : [])] },
     { role: "chart", title: "The map on the chart", body: [`${charts.map((c) => c.chart).join(", ")} zones on TradingView's chart.`], ...(mapText ? { card_text: mapText } : {}) },
     ...charts.map((c) => ({ role: "point", title: `${c.chart}: supply and demand`, body: [
-      ...c.supply.map((z) => `Supply (sell area) ${zoneRange(z.low, z.high)}${basis(z)}`),
-      ...c.demand.map((z) => `Demand (buy area) ${zoneRange(z.low, z.high)}${basis(z)}`)] })),
+      ...c.supply.map((z) => `Supply zone ${zoneRange(z.low, z.high)}${basis(z)}`),
+      ...c.demand.map((z) => `Demand zone ${zoneRange(z.low, z.high)}${basis(z)}`)] })),
     { role: "recap", title: "Every level in one list", body: charts.flatMap((c) => [...c.supply.map((z) => `${c.chart} supply ${zoneRange(z.low, z.high)}`), ...c.demand.map((z) => `${c.chart} demand ${zoneRange(z.low, z.high)}`)]) },
     { role: "cta", title: "Save this for the week", body: ["Levels are information, not a call to buy or sell.", "Education. Not financial advice."] }
   ];

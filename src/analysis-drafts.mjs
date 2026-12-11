@@ -106,7 +106,7 @@ const withTf = (z, name) => { const tf = TF_LABEL[z?.tf]; return tf ? `${tf} ${n
 export function zoneBasis(z) {
   const side = zoneSide(z);
   const name = z?.basis === "breaker" ? (side ? `${capital(side)} Breaker` : BASIS_NAME.breaker)
-    : z?.basis === "sd_confirmed" ? (side ? `${capital(side)} (confirmed)` : null)
+    : z?.basis === "sd_confirmed" ? (side ? `S&D-confirmed ${side}` : null)
     : BASIS_NAME[z?.basis] ?? null;
   return name ? withTf(z, name) : null;
 }
@@ -194,10 +194,10 @@ export function keyLevelsText(analysis, { channel = "threads" } = {}) {
   const lines = [`Education · XAUUSD key-level map · ${dateId(analysis.at)} ${clock12(analysis.at)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
   const line = (z) => zoneLine(z, { channel, smc: smcIct(analysis) });
-  if (supply.length) lines.push("", "Supply zones (sell area):", ...supply.map(line));
+  if (supply.length) lines.push("", "Supply zones:", ...supply.map(line));
   const at = zones.find((z) => z.role === "at_price");
   if (at) lines.push("", `Price is inside the zone ${zoneRange(at.low, at.high)}.`);
-  if (demand.length) lines.push("", "Demand zones (buy area):", ...demand.map(line));
+  if (demand.length) lines.push("", "Demand zones:", ...demand.map(line));
   if (none) lines.push("", NO_CONFLUENCE_LINE);
   const st = Object.entries(analysis.structure ?? {}).filter(([, s]) => s.trend).map(([c, s]) => `${c} ${TREND_ID[s.trend] ?? s.trend}${s.label ? ` (${s.label})` : ""}`);
   if (st.length) lines.push("", `Structure: ${st.join(" · ")}`);
@@ -361,8 +361,11 @@ const SM_NAME = /^[A-Za-z0-9][A-Za-z0-9 /().+-]{0,40}$/;
 const smName = (z) => {
   const n = typeof z?.name === "string" ? z.name.trim().replace(/\s+/g, " ") : "";
   if (SM_NAME.test(n) && !/\d{3,}|\d[.,]\d/.test(n)) return n;
-  const type = ["Order Block", "Breaker", "Fair Value Gap", "Supply/Demand"].includes(z?.type) ? z.type : "Zone";
-  return [MAP_CHARTS.includes(z?.chart) || z?.chart === "15m" ? z.chart : null, z?.side === "supply" ? "Supply" : z?.side === "demand" ? "Demand" : null, type].filter(Boolean).join(" ");
+  const chart = MAP_CHARTS.includes(z?.chart) || z?.chart === "15m" ? z.chart : null, side = z?.side === "supply" || z?.side === "demand" ? z.side : null;
+  // a supply-and-demand zone xauusd confirmed (type "Supply/Demand"): "H1 S&D-confirmed demand" (material plan M1, owner 2026-12-11)
+  if (z?.type === "Supply/Demand") return [chart, side ? `S&D-confirmed ${side}` : "S&D-confirmed zone"].filter(Boolean).join(" ");
+  const type = ["Order Block", "Breaker", "Fair Value Gap"].includes(z?.type) ? z.type : "Zone";
+  return [chart, side === "supply" ? "Supply" : side === "demand" ? "Demand" : null, type].filter(Boolean).join(" ");
 };
 const SM_WHERE = new Set(["above", "below", "inside", "passed"]);
 /** Pure: one chart's zones from `structure_map`, readable ones only, grouped by where they are. */
@@ -567,7 +570,7 @@ export function chartMapText(analysis, { charts, closed }, { channel = "threads"
   for (const [chart, { supply, demand }] of mapPicks(analysis, charts)) {
     if (!supply.length && !demand.length) continue;
     const st = structureLine(analysis?.structure?.[chart]);
-    body.push("", `${chart}:`, ...(st ? [st] : []), ...supply.map((z) => line(z, "Supply (sell area)")), ...demand.map((z) => line(z, "Demand (buy area)")));
+    body.push("", `${chart}:`, ...(st ? [st] : []), ...supply.map((z) => line(z, "Supply zone")), ...demand.map((z) => line(z, "Demand zone")));
   }
   if (!body.length) return null;
   const full = text(body);

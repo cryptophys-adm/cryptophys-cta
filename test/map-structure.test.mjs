@@ -42,7 +42,7 @@ test("MS1 structureLine: trend and label, the event when xauusd gives it, nothin
 test("MS2 structure present: one line under the chart's heading, before its zones; passes the guardian on every channel", () => {
   const a = { ...BASE, structure: { H1: { trend: "up", label: "HH/HL" }, H4: { trend: "down", label: "LH/LL" } } };
   const t = chartMapText(a, H1, { channel: "telegram" });
-  assert.match(t, /H1:\nStructure: up \(HH\/HL\)\n• Supply \(sell area\) 3712\.10–3715\.60/);
+  assert.match(t, /H1:\nStructure: up \(HH\/HL\)\n• Supply zone 3712\.10–3715\.60/);
   assert.doesNotMatch(t, /down \(LH\/LL\)/, "only the map's own charts");
   const merged = chartMapText(a, { charts: ["H4", "H1"], closed: CLOSE }, { channel: "telegram" });
   assert.match(merged, /H4:\nStructure: down \(LH\/LL\)\n• Supply/);

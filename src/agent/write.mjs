@@ -137,6 +137,7 @@ export function writePrompt({ channel, kind, body, limit }) {
       "Use only the facts in the FACTS block. Keep every number exactly as written and add no number.",
       "No advice, no buy or sell call, no forecast, no promise, no opinion about what price will do. Describe what the analysis read, not what to do.",
       "Keep the facts in the same order, and each number with the same label (support, resistance, supply, demand, high, low, above, below, up, down) and the same chart (15m, H1, H4, D1, weekly) as in FACTS. Keep its paragraphs and line breaks.",
+      "Call a zone a supply zone or a demand zone, never a sell area or a buy area. Never name a validator, a score, an entry or a target.",
       "No links, mentions, hashtags or emoji. Plain words, short sentences of different lengths.",
       "Do not write a title, a disclaimer or a sign-off: they are added after you.",
       `At most ${limit} characters. Return only the reworded body, or SKIP if it cannot be done (as JSON when asked: body, and skip true).`
