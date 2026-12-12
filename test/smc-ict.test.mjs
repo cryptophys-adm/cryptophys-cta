@@ -192,7 +192,7 @@ test("KLS8 empty confluence: no level list, one neutral line; the map is still p
     assert.ok(daily.includes(NO_CONFLUENCE_LINE) && !/zones \(/.test(daily), channel);
     assert.equal(guard(daily).pass, true, channel);
   }
-  assert.equal(NO_CONFLUENCE_LINE, "No supply or demand area (order block, breaker or fair value gap) near price right now.");
+  assert.equal(NO_CONFLUENCE_LINE, "No supply or demand zone (order block, breaker or fair value gap) near price right now.");
   const out = analysisDrafts(empty, { now: NOW, channels: ["telegram", "instagram"], patternCharts: [], knownLevels: known }).filter((d) => d.kind === "key_levels");
   // Instagram: maps at H4 and D1 closes only (src/ig-budget.mjs, owner 2026-12-08): this H1-only map is not drafted there
   assert.deepEqual(out.map((d) => d.id), ["levels:H1:20261204T050000Z:telegram"]);
@@ -201,7 +201,7 @@ test("KLS8 empty confluence: no level list, one neutral line; the map is still p
   const mixed = { ...CONF_NO_LIQ, closed: { ...CONF.closed, H4: CLOSE }, zones_by_chart: { ...CONF.zones_by_chart, H4: [] } };
   const t = chartMapText(mixed, { charts: ["H4", "H1"], closed: CLOSE }, { channel: "telegram" });
   assert.match(t, /H1:\nArea to watch: supply\n• 3712\.10–3715\.60 \(strong: H1 Fair Value Gap\)/);
-  assert.match(t, /No supply or demand area \(order block, breaker or fair value gap\) near price on H4 right now\./);
+  assert.match(t, /No supply or demand zone \(order block, breaker or fair value gap\) near price on H4 right now\./);
   // the empty H4 keeps its structure under its heading (no zone line there)
   assert.match(t, /H4:\nStructure: down \(BOS\)\n\nH1:/);
   assert.equal(guard(t).pass, true);
@@ -234,9 +234,9 @@ test("KLS10 a taken liquidity level is never printed: a high-side pool below the
 test("KLS11 a chart with SMC/ICT zones on one side only says so for the other side; legacy maps are unchanged", () => {
   const onlyDemand = { ...SMC, liquidity_targets: [], zones_by_chart: { ...SMC.zones_by_chart, H1: [SMC.zones_by_chart.H1[1]] } };
   const t = chartMapText(onlyDemand, MAP, { channel: "telegram" });
-  assert.match(t, /H1:\nArea to watch: supply\nNo supply area \(order block, breaker or fair value gap\) above price on H1 right now\.\nArea to watch: demand\n• 3690\.00–3693\.30 \(medium: H1 Demand Breaker\)/);
+  assert.match(t, /H1:\nArea to watch: supply\nNo supply zone \(order block, breaker or fair value gap\) above price on H1 right now\.\nArea to watch: demand\n• 3690\.00–3693\.30 \(medium: H1 Demand Breaker\)/);
   const onlySupply = { ...CONF_NO_LIQ, zones_by_chart: { ...CONF.zones_by_chart, H1: [CONF.zones_by_chart.H1[0]] } };
-  assert.match(chartMapText(onlySupply, MAP, { channel: "telegram" }), /• 3712\.10–3715\.60 \(strong: H1 Fair Value Gap\)\n(  .*\n)*Area to watch: demand\nNo demand area \(order block, breaker or fair value gap\) below price on H1 right now\./);
+  assert.match(chartMapText(onlySupply, MAP, { channel: "telegram" }), /• 3712\.10–3715\.60 \(strong: H1 Fair Value Gap\)\n(  .*\n)*Area to watch: demand\nNo demand zone \(order block, breaker or fair value gap\) below price on H1 right now\./);
   for (const channel of ["threads", "telegram", "instagram", "x"]) {
     for (const a of [onlyDemand, onlySupply]) { const x = chartMapText(a, MAP, { channel }); assert.equal(guard(x).pass, true, `${channel}: ${JSON.stringify(guard(x).failures)}`); }
     // legacy (no SMC/ICT): a one-sided chart is as before, no line
@@ -245,5 +245,5 @@ test("KLS11 a chart with SMC/ICT zones on one side only says so for the other si
   }
   // a channel short of room keeps the one-sided line with the zone lines (the structure goes first)
   const withStructure = { ...onlyDemand, structure: { H1: { trend: "down", label: "LH/LL", event: { kind: "BOS", dir: "down", tier: "swing", bars_ago: 4 } } } };
-  for (const channel of ["threads", "telegram", "instagram", "x"]) assert.match(chartMapText(withStructure, MAP, { channel }), /No supply area \(order block, breaker or fair value gap\) above price on H1 right now\./, channel);
+  for (const channel of ["threads", "telegram", "instagram", "x"]) assert.match(chartMapText(withStructure, MAP, { channel }), /No supply zone \(order block, breaker or fair value gap\) above price on H1 right now\./, channel);
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 (M1 wording: the empty-side lines say "zone")
+- fix(posts): the key-level map's lines for a chart or side with no zone now say "zone", finishing M1 (owner 2026-12-11, "Setujui semua"): "No supply or demand zone (order block, breaker or fair value gap) near price right now.", "… near price on H4 right now.", and "No supply zone (…) above price on H1 right now." with its demand mirror. Before, they said "area". Text only; cards unchanged.
+- Tests: MA-M1 (`test/map-areas.test.mjs`); the map, structure-map and SMC/ICT tests quote the new wording.
+
 ## 2026-12-11 (Post material follows xauusd's market read)
 - feat(posts): the owner approved the material plan ("Setujui semua, sekaligus saat data siap"; only the posts' words, "bukan visualnya").
   - M1 wording: "supply zone" / "demand zone" in place of "(sell area)" / "(buy area)"; "S&D-confirmed demand" in place of "Demand (confirmed)" / "Supply/Demand"; the reword and write prompts say the same.

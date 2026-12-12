@@ -78,7 +78,7 @@ test("MS4 event present: the last BOS or CHoCH, and an empty confluence chart ke
   assert.equal(guard(t).pass, true);
   const empty = { ...a, zone_set: ZONE_SET_CONFLUENCE, zones_by_chart: { H1: [], H4: [], D1: [] } };
   const e = chartMapText(empty, H1, { channel: "telegram" });
-  assert.match(e, /H1:\nStructure: down · last CHoCH down \(internal, 1 bar ago\)\n\nNo supply or demand area \(order block, breaker or fair value gap\) near price right now\./);
+  assert.match(e, /H1:\nStructure: down · last CHoCH down \(internal, 1 bar ago\)\n\nNo supply or demand zone \(order block, breaker or fair value gap\) near price right now\./);
   assert.equal(guard(e).pass, true);
 });
 

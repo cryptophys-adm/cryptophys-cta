@@ -83,7 +83,7 @@ test("MA4 with pd: premium and discount headings, names inline, equilibrium mark
   assert.match(t2, /• 3725\.00–3727\.50 \(weak: H1 Order Block · PDH\)\n  Confirmation: rejection inside the zone and an H1 close back below 3725\.00\.\n  Invalidation: an H1 close above 3727\.50\.\n• 3712\.10–3715\.60 \(strong: H1 Order Block · EQH, swing high, Camarilla H4\)\n  Confirmation: price reaches the zone and is rejected/);
   // an empty side keeps its heading and says so
   const one = { ...PD, zones_by_chart: { H1: [PD.zones_by_chart.H1[0]], H4: [], D1: [] } };
-  assert.match(chartMapText(one, H1, { channel: "telegram" }), /Area to watch: discount \(demand\)\nNo demand area \(order block, breaker or fair value gap\) below price on H1 right now\./);
+  assert.match(chartMapText(one, H1, { channel: "telegram" }), /Area to watch: discount \(demand\)\nNo demand zone \(order block, breaker or fair value gap\) below price on H1 right now\./);
 });
 
 test("MA5 the close is on the map's chart, the CHoCH one chart lower; the invalidation names only the zone's edge", () => {
@@ -179,4 +179,14 @@ test("MA9 the card draws the text's zones with label and strength, and the event
   const bare = structureOverlay({ ...A, structure: {} }, { charts: ["H1"] }, drafts[0].text);
   assert.ok(!("range" in bare) && !("event" in bare));
   assert.equal(structureOverlay({ ...A, zone_set: undefined }, { charts: ["H1"] }, drafts[0].text), null);
+});
+
+test("MA-M1 the empty-side and no-zone lines say zone, never area (owner 2026-12-11: supply zone / demand zone)", () => {
+  const lines = [NO_CONFLUENCE_LINE, noSideLine("supply", "H1"), noSideLine("demand", "H4")];
+  assert.equal(lines[0], "No supply or demand zone (order block, breaker or fair value gap) near price right now.");
+  assert.equal(lines[1], "No supply zone (order block, breaker or fair value gap) above price on H1 right now.");
+  assert.equal(lines[2], "No demand zone (order block, breaker or fair value gap) below price on H4 right now.");
+  for (const s of lines) assert.doesNotMatch(s, /\barea\b/i);
+  const empty = { ...CONF, zones: [], zones_by_chart: { H1: [], H4: [], D1: [] } };
+  for (const channel of ["threads", "telegram"]) assert.doesNotMatch(chartMapText(empty, H1, { channel }), /(supply|demand) area/i, channel);
 });

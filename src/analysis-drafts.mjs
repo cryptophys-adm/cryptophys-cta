@@ -89,12 +89,12 @@ export const smcIct = (analysis) => analysis?.key_level_set === "smc_ict" || smc
 // seperti di market structure supply/demand, Order Block, Demand/Supply Breaker"): each zone is named by its structure
 // term and chart, and the neutral lines say what is missing in the same words.
 /** A map's line when the confluence filter leaves no supply or demand near the price: no level list then. */
-export const NO_CONFLUENCE_LINE = "No supply or demand area (order block, breaker or fair value gap) near price right now.";
-const noConfluenceOn = (charts) => `No supply or demand area (order block, breaker or fair value gap) near price on ${charts.join(", ")} right now.`;
+export const NO_CONFLUENCE_LINE = "No supply or demand zone (order block, breaker or fair value gap) near price right now.";
+const noConfluenceOn = (charts) => `No supply or demand zone (order block, breaker or fair value gap) near price on ${charts.join(", ")} right now.`;
 /** A chart with zones on one side only: the line for the other side. */
 export const noSideLine = (side, chart) => side === "supply"
-  ? `No supply area (order block, breaker or fair value gap) above price on ${chart} right now.`
-  : `No demand area (order block, breaker or fair value gap) below price on ${chart} right now.`;
+  ? `No supply zone (order block, breaker or fair value gap) above price on ${chart} right now.`
+  : `No demand zone (order block, breaker or fair value gap) below price on ${chart} right now.`;
 /** A zone's basis in words: what the zone is, not how to trade it. */
 export const BASIS_NAME = Object.freeze({ ob: "Order Block", breaker: "Breaker", fvg: "Fair Value Gap" });
 /** xauusd's chart names as the posts write them (the map's "H1:", "H4:", "D1:"). */
