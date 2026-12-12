@@ -14,6 +14,9 @@
 // signal_words rule refuses them. Price levels are allowed here (allowLevels): they are the analysis itself.
 // Each draft also carries its `overlay`: the numbers the Instagram card draws on TradingView's chart (src/card.mjs).
 import { IG_CHANNEL, igMapAllowed } from "./ig-budget.mjs";
+import { structureDirs, dirsText, zoneWhy, rankAhead, chartHasRead, rangeLine, sessionLine, liquidityPools, poolStatusText, POOL_NAME, patternContext, projectionZone, recapRead, readChart } from "./market-read.mjs";
+/** The market read of a reading (material plan M3): the fast pass keeps it under `read`; a full analysis() is its own. */
+const readOf = (analysis) => analysis?.read ?? analysis;
 import { checkContentDraft, saneProjection, PROJECTION_MAX_SHARE } from "./guardian.mjs";
 import { dateId, clock12, SHORT_DISCLAIMER, CHART_CREDIT } from "./drafts.mjs";
 import { CHANNELS, TEXT_LIMITS, initialStatus } from "./channels.mjs";
@@ -106,7 +109,7 @@ const withTf = (z, name) => { const tf = TF_LABEL[z?.tf]; return tf ? `${tf} ${n
 export function zoneBasis(z) {
   const side = zoneSide(z);
   const name = z?.basis === "breaker" ? (side ? `${capital(side)} Breaker` : BASIS_NAME.breaker)
-    : z?.basis === "sd_confirmed" ? (side ? `${capital(side)} (confirmed)` : null)
+    : z?.basis === "sd_confirmed" ? (side ? `S&D-confirmed ${side}` : null)
     : BASIS_NAME[z?.basis] ?? null;
   return name ? withTf(z, name) : null;
 }
@@ -194,10 +197,10 @@ export function keyLevelsText(analysis, { channel = "threads" } = {}) {
   const lines = [`Education · XAUUSD key-level map · ${dateId(analysis.at)} ${clock12(analysis.at)} UTC`];
   if (analysis.price != null) lines.push(`Price when read: ${f2(analysis.price)}`);
   const line = (z) => zoneLine(z, { channel, smc: smcIct(analysis) });
-  if (supply.length) lines.push("", "Supply zones (sell area):", ...supply.map(line));
+  if (supply.length) lines.push("", "Supply zones:", ...supply.map(line));
   const at = zones.find((z) => z.role === "at_price");
   if (at) lines.push("", `Price is inside the zone ${zoneRange(at.low, at.high)}.`);
-  if (demand.length) lines.push("", "Demand zones (buy area):", ...demand.map(line));
+  if (demand.length) lines.push("", "Demand zones:", ...demand.map(line));
   if (none) lines.push("", NO_CONFLUENCE_LINE);
   const st = Object.entries(analysis.structure ?? {}).filter(([, s]) => s.trend).map(([c, s]) => `${c} ${TREND_ID[s.trend] ?? s.trend}${s.label ? ` (${s.label})` : ""}`);
   if (st.length) lines.push("", `Structure: ${st.join(" · ")}`);
@@ -269,7 +272,8 @@ const EVENT_TIERS = new Set(["internal", "swing"]);
 /** Pure: "Structure: up (HH/HL)", "Structure: up · last BOS up (swing, 3 bars ago)", or null. */
 export function structureLine(s) {
   if (!s || typeof s !== "object") return null;
-  const trend = TREND_ID[s.trend] ?? null;
+  // R6 (material plan M2): with xauusd's swing_dir / internal_dir, "swing down, internal up" in place of the one trend
+  const dirs = structureDirs(s), trend = dirs ? dirsText(dirs) : TREND_ID[s.trend] ?? null;
   const e = s.event && EVENT_KINDS.has(s.event.kind) && (s.event.dir === "up" || s.event.dir === "down") ? s.event : null;
   const label = typeof s.label === "string" && /^[A-Za-z/+ -]{1,20}$/.test(s.label.trim()) ? s.label.trim() : null;
   if (!trend && !e) return null;
@@ -361,8 +365,11 @@ const SM_NAME = /^[A-Za-z0-9][A-Za-z0-9 /().+-]{0,40}$/;
 const smName = (z) => {
   const n = typeof z?.name === "string" ? z.name.trim().replace(/\s+/g, " ") : "";
   if (SM_NAME.test(n) && !/\d{3,}|\d[.,]\d/.test(n)) return n;
-  const type = ["Order Block", "Breaker", "Fair Value Gap", "Supply/Demand"].includes(z?.type) ? z.type : "Zone";
-  return [MAP_CHARTS.includes(z?.chart) || z?.chart === "15m" ? z.chart : null, z?.side === "supply" ? "Supply" : z?.side === "demand" ? "Demand" : null, type].filter(Boolean).join(" ");
+  const chart = MAP_CHARTS.includes(z?.chart) || z?.chart === "15m" ? z.chart : null, side = z?.side === "supply" || z?.side === "demand" ? z.side : null;
+  // a supply-and-demand zone xauusd confirmed (type "Supply/Demand"): "H1 S&D-confirmed demand" (material plan M1, owner 2026-12-11)
+  if (z?.type === "Supply/Demand") return [chart, side ? `S&D-confirmed ${side}` : "S&D-confirmed zone"].filter(Boolean).join(" ");
+  const type = ["Order Block", "Breaker", "Fair Value Gap"].includes(z?.type) ? z.type : "Zone";
+  return [chart, side === "supply" ? "Supply" : side === "demand" ? "Demand" : null, type].filter(Boolean).join(" ");
 };
 const SM_WHERE = new Set(["above", "below", "inside", "passed"]);
 /** Pure: one chart's zones from `structure_map`, readable ones only, grouped by where they are. */
@@ -373,10 +380,12 @@ export function smZones(analysis, chart) {
   const of = (w) => list.filter((z) => z.where === w);
   return { inside: of("inside"), above: of("above"), below: of("below"), passed: of("passed").filter((z) => z.passed && (z.passed.dir === "up" || z.passed.dir === "down")) };
 }
-const smMeta = (z, names, extra = null) => {
+// The zone's reason (R1, material plan M2) after its name, then at most one member name where a reason is given.
+const smMeta = (z, names, extra = null, why = false) => {
   const strength = [STRENGTH_ID[z.strength] ?? null, PD_AREAS.includes(z.pd) ? z.pd : null].filter(Boolean).join(", ");
-  const v = zoneValidators(z, names);
-  const what = [smName(z), v.length ? v.join(", ") : null].filter(Boolean).join(" · ") + (extra ? `, ${extra}` : "");
+  const name = smName(z), reason = why ? zoneWhy(z, { detail: why === "detail", named: name }) : null;
+  const v = zoneValidators(z, reason ? Math.min(names, 1) : names);
+  const what = [name, reason, v.length ? v.join(", ") : null].filter(Boolean).join(" · ") + (extra ? `, ${extra}` : "");
   return strength ? `${strength}: ${what}` : what;
 };
 /** A passed zone's scenario: a retest that holds says the zone flipped; a close back through says it did not. */
@@ -399,6 +408,9 @@ export function smLevels(analysis, perSide = 3) {
     if (!SM_NAME.test(name) || /\d{3,}|\d[.,]\d/.test(name) || !Number.isFinite(p) || p <= 0 || (l.side !== "above" && l.side !== "below")) continue;
     out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), low: p, high: p, side: l.side });
   }
+  // R2 (material plan M2): xauusd's pools, each with its status (intact, swept, swept then reclaimed)
+  const pools = liquidityPools(analysis), status = new Map(pools.map((p) => [f2(p.price), poolStatusText(p)]));
+  for (const p of pools) if (Number.isFinite(price)) out.push({ name: POOL_NAME[p.kind], code: p.kind, low: p.price, high: p.price, side: p.price > price ? "above" : "below" });
   for (const l of mapLiquidity(analysis, { perSide: 99 })) out.push({ name: LIQUIDITY_NAME[l.kind], code: l.kind, low: Number(l.low), high: Number(l.high), side: l.side });
   const seen = new Set(), list = [];
   for (const l of out) {
@@ -406,12 +418,12 @@ export function smLevels(analysis, perSide = 3) {
     // one line per price: the first name given (xauusd's levels_to_watch before the liquidity targets)
     const key = `${l.side}@${f2(l.low)}`;
     if (seen.has(key)) continue;
-    seen.add(key); list.push(l);
+    seen.add(key); list.push(status.has(f2(l.low)) && f2(l.low) === f2(l.high) ? { ...l, status: status.get(f2(l.low)) } : l);
   }
   const near = (side) => list.filter((l) => l.side === side).sort((a, b) => (side === "above" ? a.low - b.low : b.high - a.high)).slice(0, perSide);
   return [...near("above"), ...near("below")];
 }
-const levelText = (l) => `${l.name} ${zoneRange(l.low, l.high)} (${l.side} price)`;
+const levelText = (l) => `${l.name} ${zoneRange(l.low, l.high)} (${l.side} price${l.status ? `, ${l.status}` : ""})`;
 /** The liquidity block: one line a side, "• Equal highs 3712.40 (above price) · Swing high 3720.00 (above price)". */
 const smLiquidityBlock = (levels) => {
   const line = (side) => { const l = levels.filter((x) => x.side === side); return l.length ? [`• ${l.map(levelText).join(" · ")}`] : []; };
@@ -421,48 +433,58 @@ const smLiquidityBlock = (levels) => {
 /**
  * A short channel's steps for the structure map from `structure_map` (orchestrator 2026-12-04): the scenario lines go
  * first (a further zone's, then all), then the passed zones, the validator names (two, then none), the structure line,
- * the liquidity, the area headings; the ahead zones last.
+ * the liquidity, the area headings; the ahead zones last. The market read (material plan M2, owner 2026-12-11; nothing
+ * without xauusd's R1–R6): the volume shares go with the further scenarios, then the session line; the range line and
+ * the zones' reasons stay until after the headings. Without the read, a step reads as the one before it, so the first
+ * fitting text is the same as before.
  */
 export const SM_STEPS = Object.freeze([
-  { further: true, scenarios: true, passed: true, names: 4, structure: true, liquidity: true, headings: true },
-  { further: false, scenarios: true, passed: true, names: 4, structure: true, liquidity: true, headings: true },
-  { further: false, scenarios: false, passed: true, names: 4, structure: true, liquidity: true, headings: true },
-  { further: false, scenarios: false, passed: false, names: 4, structure: true, liquidity: true, headings: true },
-  { further: false, scenarios: false, passed: false, names: 2, structure: true, liquidity: true, headings: true },
-  { further: false, scenarios: false, passed: false, names: 0, structure: true, liquidity: true, headings: true },
-  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: true, headings: true },
-  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: true },
-  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: false }
+  { further: true, scenarios: true, passed: true, names: 4, structure: true, liquidity: true, headings: true, read: "detail", session: true },
+  { further: false, scenarios: true, passed: true, names: 4, structure: true, liquidity: true, headings: true, read: true, session: true },
+  { further: false, scenarios: true, passed: true, names: 4, structure: true, liquidity: true, headings: true, read: true, session: false },
+  { further: false, scenarios: false, passed: true, names: 4, structure: true, liquidity: true, headings: true, read: true, session: false },
+  { further: false, scenarios: false, passed: false, names: 4, structure: true, liquidity: true, headings: true, read: true, session: false },
+  { further: false, scenarios: false, passed: false, names: 2, structure: true, liquidity: true, headings: true, read: true, session: false },
+  { further: false, scenarios: false, passed: false, names: 0, structure: true, liquidity: true, headings: true, read: true, session: false },
+  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: true, headings: true, read: true, session: false },
+  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: true, read: true, session: false },
+  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: false, read: true, session: false },
+  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: false, read: false, session: false }
 ]);
 function smMapBody(analysis, charts, step) {
   const body = [], empty = [];
   for (const chart of charts) {
-    const { inside, above, below, passed } = smZones(analysis, chart);
+    const z0 = smZones(analysis, chart), ranked = chartHasRead(analysis, chart);
+    // R1 present on the chart: the far zones dropped, the rest ranked by their read (market-read.mjs rankAhead)
+    const { inside, passed } = z0, at = { chart, price: analysis?.price, atr: analysis?.atr_h1, ranked };
+    const above = rankAhead(z0.above, { ...at, where: "above" }), below = rankAhead(z0.below, { ...at, where: "below" });
     const st = step.structure ? structureLine(analysis?.structure?.[chart]) : null;
+    const rl = step.read ? rangeLine(analysis, chart) : null;
     if (!inside.length && !above.length && !below.length && !passed.length) {
       empty.push(chart);
-      if (st) body.push("", `${chart}:`, st);
+      if (st || rl) body.push("", `${chart}:`, ...[st, rl].filter(Boolean));
       continue;
     }
     const lines = [];
-    for (const z of inside) lines.push(`Price is inside ${zoneRange(z.low, z.high)} (${smMeta(z, step.names)}).`, ...(step.scenarios ? zoneScenario({ ...z, side: z.side }, chart, { long: false }) : []));
+    for (const z of inside) lines.push(`Price is inside ${zoneRange(z.low, z.high)} (${smMeta(z, step.names, null, step.read)}).`, ...(step.scenarios ? zoneScenario({ ...z, side: z.side }, chart, { long: false }) : []));
     // ahead: above acts as supply would, below as demand would (the scenario follows where the zone is)
     const ahead = (list, where) => {
       const heading = step.headings ? [`Area to watch, ahead (${where} price):`] : [];
       if (!list.length) return [...heading, noSideLine(where === "above" ? "supply" : "demand", chart)];
-      return [...heading, ...list.flatMap((z, i) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, step.names)})`,
+      return [...heading, ...list.flatMap((z, i) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, step.names, null, step.read)})`,
         ...(step.scenarios && (i === 0 || step.further) ? zoneScenario({ ...z, side: where === "above" ? "supply" : "demand" }, chart, { long: i === 0 }) : [])])];
     };
     lines.push(...ahead(above, "above"), ...ahead(below, "below"));
     if (step.passed && passed.length) {
       lines.push(...(step.headings ? ["Area to watch, passed (retest):"] : []),
-        ...passed.flatMap((z) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, 0, passedNote(z))})`, ...(step.scenarios ? passedScenario(z, chart) : [])]));
+        ...passed.flatMap((z) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, 0, passedNote(z), step.read)})`, ...(step.scenarios ? passedScenario(z, chart) : [])]));
     }
-    body.push("", `${chart}:`, ...(st ? [st] : []), ...lines);
+    body.push("", `${chart}:`, ...(st ? [st] : []), ...(rl ? [rl] : []), ...lines);
   }
   // a chart xauusd read with no zone near the price: the neutral line, as under the confluence filter
   if (empty.length) body.push("", body.some((l) => /^• |^Price is inside /.test(l)) ? noConfluenceOn(empty) : NO_CONFLUENCE_LINE);
-  return [...body, ...(step.liquidity ? smLiquidityBlock(smLevels(analysis)) : [])];
+  const sl = step.session ? sessionLine(analysis) : null;
+  return [...body, ...(sl ? ["", sl] : []), ...(step.liquidity ? smLiquidityBlock(smLevels(analysis)) : [])];
 }
 /** The latest BOS or CHoCH of a chart, for the card: its bar's close time, and its level when xauusd gives one. */
 function eventMark(analysis, chart) {
@@ -567,7 +589,7 @@ export function chartMapText(analysis, { charts, closed }, { channel = "threads"
   for (const [chart, { supply, demand }] of mapPicks(analysis, charts)) {
     if (!supply.length && !demand.length) continue;
     const st = structureLine(analysis?.structure?.[chart]);
-    body.push("", `${chart}:`, ...(st ? [st] : []), ...supply.map((z) => line(z, "Supply (sell area)")), ...demand.map((z) => line(z, "Demand (buy area)")));
+    body.push("", `${chart}:`, ...(st ? [st] : []), ...supply.map((z) => line(z, "Supply zone")), ...demand.map((z) => line(z, "Demand zone")));
   }
   if (!body.length) return null;
   const full = text(body);
@@ -640,6 +662,9 @@ export function patternText(p, analysis, { channel = "threads" } = {}) {
       `The pattern fails if ${an(p.chart)} candle closes back ${up ? "below" : "above"} ${f2(undo)}.`);
     const projection = saneProjection(p, analysis?.price);
     if (projection != null) lines.push(`Measured projection: ${f2(projection)} (analysis, not a trade objective).`);
+    // the market read (material plan M3): the range the price sits in, the zone the projection ends in
+    const context = patternContext(p.chart, readOf(analysis), projection);
+    if (context) lines.push(context);
   }
   if (analysis?.price != null) lines.push(`Price when read: ${f2(analysis.price)} · ${clock12(analysis.at)} UTC`);
   return finish(lines, channel);
@@ -926,6 +951,9 @@ export function invalidatedText(e, analysis, { channel = "threads" } = {}) {
   const lines = [`Education · Pattern invalidated · XAUUSD ${e.chart}`, `${e.name} · direction ${e.direction === "up" ? "up" : e.direction === "down" ? "down" : "unclear"}`, "",
     `${an(e.chart).replace(/^a/, "A")} candle closed back ${e.side} ${f2(e.level)}: the breakout did not hold.`];
   if (e.projection != null) lines.push(`Its measured projection ${f2(e.projection)} no longer applies.`);
+  // the structure after the failure (R6, material plan M3): only with xauusd's swing and internal directions
+  const sc = readChart(e.chart), s = readOf(analysis)?.structure?.[sc];
+  if (structureDirs(s) && structureLine(s)) lines.push(`Structure after the failure: ${sc} ${structureLine(s).replace(/^Structure: /, "")}.`);
   if (analysis?.price != null) lines.push(`Price when read: ${f2(analysis.price)} · ${clock12(analysis.at)} UTC`);
   return finish(lines, channel);
 }
@@ -942,9 +970,9 @@ export function activePatterns(analysis) {
   for (const p of list) if (!kept.some((k) => sameBand(k, p))) kept.push(p);
   return kept.sort((a, b) => CHART_ORDER.indexOf(a.chart) - CHART_ORDER.indexOf(b.chart));
 }
-const activeLine = (p, price) => {
+const activeLine = (p, price, read = null) => {
   const proj = saneProjection(p, price);
-  const shown = proj == null ? "" : projectionReached(p, price) ? " · measured projection reached" : ` · measured projection ${f2(proj)}`;
+  const shown = proj == null ? "" : projectionReached(p, price) ? " · measured projection reached" : ` · measured projection ${f2(proj)}${projectionZone(p.chart, read, proj)}`;
   return `• ${p.chart} ${p.name} · ${p.direction === "up" ? "up" : p.direction === "down" ? "down" : "unclear"} · breakout ${f2(failOf(p).line)}${shown}`;
 };
 const invalidLine = (e) => `• ${e.chart} ${e.name} · closed back ${e.side} ${f2(e.level)}`;
@@ -970,11 +998,14 @@ export function recapClose(analysis, now = Date.now()) {
  * or the disclaimer.
  */
 export function patternRecapText({ active, invalidated, analysis, closeIso, title = ["H1"] }, { channel = "threads" } = {}) {
-  const price = analysis?.price;
-  let act = active.map((p) => activeLine(p, price)), inv = invalidated.map(invalidLine);
+  const price = analysis?.price, read = readOf(analysis);
+  let act = active.map((p) => activeLine(p, price, read)), inv = invalidated.map(invalidLine);
+  // the read at the close (material plan M3), given up first when the text is too long
+  let top = recapRead(read);
   const build = () => {
     const lines = [`Education · XAUUSD pattern recap · ${title.join(" + ")} close · ${clock12(closeIso)} UTC`];
     if (price != null) lines.push(`Price when read: ${f2(price)}`);
+    if (top) lines.push(top);
     if (act.length) lines.push("", "Active (confirmed):", ...act);
     lines.push("", ...(inv.length ? ["Invalidated since the last close:", ...inv] : ["Invalidated since the last close: none"]));
     lines.push("", "Patterns fail often; a measured projection is analysis, not a trade objective.");
@@ -983,6 +1014,7 @@ export function patternRecapText({ active, invalidated, analysis, closeIso, titl
   };
   const max = TEXT_LIMITS[channel] ?? 500;
   let text = build();
+  if (text.length > max && top) { top = null; text = build(); }
   while (text.length > max && (act.length || inv.length)) { if (act.length) act = act.slice(0, -1); else inv = inv.slice(0, -1); text = build(); }
   return text.length <= max && (act.length || inv.length) ? text : null;
 }

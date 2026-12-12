@@ -1503,6 +1503,45 @@ test("the daily recap asks for 2 days and up to 200 rows and drafts the projecti
   assert.deepEqual([c.cut, c.rows, c.added], [true, 50, []]);
 });
 
+test("the daily recap's read at the close (material plan M2): analysis() only for a window that ends now; the line only with xauusd's read fields", async () => {
+  const now = Date.parse("2026-11-26T22:17:00Z");
+  const rows = Array.from({ length: 96 }, (_, i) => ({ bar_close: new Date(now - 60_000 - i * 15 * 60_000).toISOString(), stance: "WAIT", bias: "NEUTRAL", session: "london" }));
+  const { draftDay } = await import("../src/app.mjs");
+  const run = async (delay, analysis) => {
+    const base = env({ CONTENT_CHANNELS: "threads" });
+    let reads = 0;
+    const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, recaps: async () => ({ delay_hours: delay, recaps: rows }), analysis: async () => { reads += 1; return analysis; } } };
+    const r = await draftDay(e, { now });
+    return { reads, text: r.added.length ? getDraft(base.d.sql, r.added[0]).text : null };
+  };
+  const plain = { price: 3887.6, structure: { D1: { trend: "up" } }, structure_map: { range: { H1: { pd_of_price: "discount" } } } };
+  const read = { ...plain, structure: { D1: { trend: "up" }, H1: { trend: "up", swing_dir: "up" } }, structure_map: { range: { H1: { pd_of_price: "discount", pd_pct: 31, location: "discount" } } }, amd: { state: "ACCUMULATION" } };
+  const none = await run(0, plain);
+  assert.equal(none.reads, 1);
+  assert.doesNotMatch(none.text, /At the close/, "no read fields: today's recap");
+  const withRead = await run(0, read);
+  assert.match(withRead.text, /\nAt the close: H1 swing up, in the discount half \(31% of the range\)\. AMD cycle: accumulation \(a range building\)\.\n/);
+  assert.equal(withRead.text.replace(/\nAt the close: [^\n]+/, ""), none.text);
+  const late = await run(24, read);
+  assert.equal(late.reads, 0, "a delayed window is another day's: no read");
+  const failed = await (async () => { const base = env({ CONTENT_CHANNELS: "threads" }); const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, recaps: async () => ({ delay_hours: 0, recaps: rows }), analysis: async () => { throw new Error("down"); } } }; return draftDay(e, { now }); })();
+  assert.equal(failed.added.length, 1, "a failed read only leaves the line out");
+});
+
+test("the fast pass's market read (material plan M3): a due pattern draft gets the context line when analysis() carries the read; the card's overlay never sees it", async () => {
+  const base = env({ CONTENT_CHANNELS: "threads" });
+  const read = { at: "2026-11-27T18:16:00.000Z", price: 3641, zones: [], patterns: [], structure: { H1: { trend: "up", swing_dir: "up", internal_dir: "down" } },
+    structure_map: { zones_by_chart: { H1: [{ chart: "H1", type: "Order Block", side: "supply", low: 3648, high: 3652, where: "above", sd_confirmed: true }] }, range: { H1: { pd_pct: 62, location: "premium" } } } };
+  const e = { ...base.env, PROJECTION: { ...base.env.PROJECTION, analysis: async () => read,
+    patterns: async () => freshValue({ version: "cryptophys.public-patterns.v1", at_close_ms: Date.parse("2026-11-27T18:15:00.000Z"), closed: { M15: Date.parse("2026-11-27T18:15:00Z"), H1: Date.parse("2026-11-27T18:00:00Z"), H4: Date.parse("2026-11-27T16:00:00Z"), D1: Date.parse("2026-11-26T22:00:00Z") },
+      patterns: [{ chart: "M15", pattern: "broadening_wedge_descending", name: "Descending Broadening Wedge", chapter: 7, status: "confirmed", direction: "up", upper: 3625.34, lower: 3596.4, projection: 3650.11 }], price: 3640.2, price_at: "2026-11-27T18:15:00.000Z" }) } };
+  const r = await draftAnalysis(e, { now: Date.parse("2026-11-27T18:20:00Z"), fast: true });
+  assert.equal(r.price_from, "patterns");
+  const d = getDraft(base.d.sql, r.added[0]);
+  assert.match(d.text, /Measured projection: 3650\.11 \(analysis, not a trade objective\)\.\nContext: price in the premium half of the H1 range \(62%\); the projection sits inside an H1 supply order block\.\nPrice when read: 3640\.20/);
+  assert.doesNotMatch(JSON.stringify(d.overlay ?? {}), /3648|3652|sd_confirmed/, "the card draws the pattern's own lines only");
+});
+
 test("the guardian once more at publish: a draft approved before a rule existed (the 07:09 gap) fails, the platform is never called", async () => {
   const { env: e, d } = env({ CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "telegram", TELEGRAM_BOT_TOKEN: "123:SECRET", TELEGRAM_CHAT_ID: "@xauusd_ai_cta" });
   const gap = "Education - Pattern breakout - XAUUSD H1\nGap - direction up\n\nBreakout line 3631.57\nThe pattern fails if an H1 candle closes back below 3627.36.\nMeasured projection: 0.00 (analysis, not a trade objective).\nPrice when read: 3662.35 - 7:09 AM UTC\n\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
@@ -1631,7 +1670,7 @@ test("the 5-minute pattern pass is a switch (on in this deploy): off, the hourly
   assert.match(src("wrangler.jsonc"), /"PATTERN_FAST_PASS": "on"/, "on since xauusd's patterns() (#654) is live");
 });
 
-test("the 5-minute pass reads xauusd's patterns() only: never analysis() when it carries a price; unchanged closes do no draft work; a reached projection is not posted; without a price, analysis() only when a draft is due", async () => {
+test("the 5-minute pass reads xauusd's patterns(); with a price, analysis() only at a close where a draft is due (the market read, material plan M3); unchanged closes do no draft work; a reached projection is not posted; without a price, analysis() only when a draft is due", async () => {
   // Owner 2026-11-27: "pattern confirmed 15m dicek tiap 15m dan langsung dipost ketika muncul confirmed sehingga info
   // ketinggalan atau expired ini bisa dieliminasi"; orchestrator: patterns() (xauusd #654), skip on the per-chart closes.
   const base = env({ CONTENT_CHANNELS: "threads,telegram" });
@@ -1649,7 +1688,7 @@ test("the 5-minute pass reads xauusd's patterns() only: never analysis() when it
   assert.deepEqual(r1.added.sort(), ["pattern:M15:broadening_wedge_descending:confirmed:3625:3596:telegram", "pattern:M15:broadening_wedge_descending:confirmed:3625:3596:threads"]);
   assert.match(getDraft(base.d.sql, "pattern:M15:broadening_wedge_descending:confirmed:3625:3596:telegram").text, /Price when read: 3640\.20 · 6:15 PM UTC/);
   assert.equal(r1.price_from, "patterns");
-  assert.equal(calls.analysis, 0, "the fast pass never calls analysis() while patterns() carries a price");
+  assert.equal(calls.analysis, 1, "a draft due: one analysis() for the market read; the price stays patterns()' own");
   // the same closes: no draft work
   const r2 = await draftAnalysis(e, { now: Date.parse("2026-11-27T18:25:00Z"), fast: true });
   assert.deepEqual([r2.status, r2.added], ["same_close", undefined]);
@@ -1663,7 +1702,8 @@ test("the 5-minute pass reads xauusd's patterns() only: never analysis() when it
   const r4 = await draftAnalysis(e, { now: Date.parse("2026-11-27T18:35:00Z"), fast: true });
   assert.deepEqual(r4.added, []);
   assert.deepEqual(r4.dropped.map((x) => x.reason), ["projection_reached", "projection_reached"]);
-  assert.equal(calls.analysis, 0);
+  assert.equal(calls.analysis, 3, "one read at each close with a draft due (r1, r3, r4), none at the unchanged close");
+  calls.analysis = 0;
   // no price in the reading: analysis() only when a draft is due
   value = close("2026-11-27T18:45:00.000Z", { price: undefined, price_at: undefined });
   const r5 = await draftAnalysis(e, { now: Date.parse("2026-11-27T18:50:00Z"), fast: true });

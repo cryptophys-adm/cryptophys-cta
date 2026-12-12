@@ -125,7 +125,7 @@ export function reviewLines(part, facts) {
       `Education · How to read a key-level map, from last week's ${m.D1 + m.H4 + m.H1 >= 100 ? "maps" : `${m.D1 + m.H4 + m.H1} maps`}`,
       "",
       `Last week's maps went out ${list(closes)}${m.carousels ? `, plus ${m.carousels} carousel${m.carousels === 1 ? "" : "s"}` : ""}.`,
-      "Supply (sell area) is a zone above the price where selling met it before; demand (buy area) is the same below.",
+      "A supply zone is an area above the price where selling met it before; a demand zone is the same below.",
       "A zone is information about where price reacted, not a signal to act.",
       "Save this for the next map."
     ];

@@ -207,10 +207,10 @@ test("the key-level map and the pattern posts pass the guardian with levels allo
   const a = publicAnalysis(KEY_LEVELS, { structure: STRUCTURE, now: AT });
   const map = keyLevelsText(a, { channel: "threads" });
   assert.match(map, /^Education · XAUUSD key-level map · Monday, 16 November 2026 6:09 AM UTC/);
-  assert.match(map, /Supply zones \(sell area\):\n• 3918\.33–3923\.09 \(strong: 4H Camarilla H4\)\n• 3898\.09–3901\.12 \(moderate: 1H swing high\)/);
+  assert.match(map, /Supply zones:\n• 3918\.33–3923\.09 \(strong: 4H Camarilla H4\)\n• 3898\.09–3901\.12 \(moderate: 1H swing high\)/);
   assert.doesNotMatch(map, /sources|Bulkowski|catalogue/);
   assert.match(keyLevelsText(a, { channel: "instagram" }), /3918\.33–3923\.09 \(strong: 4H Camarilla H4, weekly pivot, 4H Flag: upper breakout line\)/);
-  assert.match(map, /Demand zones \(buy area\):\n• 3864\.14–3867\.80 \(strong: 4H Camarilla L4\)/);
+  assert.match(map, /Demand zones:\n• 3864\.14–3867\.80 \(strong: 4H Camarilla L4\)/);
   assert.match(map, /• 3846\.49–3850\.00 \(weak\)/, "no metric names (an older analysis): the strength alone");
   assert.match(map, /Structure: H4 down \(LH\/LL\) · H1 down \(LH\/LL\) · 15m up \(HH\/HL\)/);
   assert.ok(map.length <= 500, `${map.length}`);

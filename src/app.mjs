@@ -2,9 +2,10 @@
 // run it under Node). src/index.mjs holds the Durable Object and the RPC entrypoints.
 import { levelFailures, checkContentDraft } from "./guardian.mjs";
 import { dailyDrafts } from "./drafts.mjs";
+import { closeRead, hasRead } from "./market-read.mjs";
 import { OUTCOMES_SETTING_KEY, OUTCOMES_CLOSE_KEY, outcomesOn, mergePosts, applyAnswer, summarize } from "./harmonic-outcomes.mjs";
 import { readHarmonics, harmonicDrafts, harmonicPublishGate, harmonicPreviewDraft, harmonicCheck, HARMONIC_VOLUME, HARMONIC, HARMONIC_CHANNELS, HARMONIC_CHARTS, HARMONIC_LOOKBACK_MS } from "./harmonic-drafts.mjs";
-import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, AUTO_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
+import { analysisDrafts, PATTERN_LOOKBACK_MS, PATTERN_SEEN_KEY, PATTERN_CHARTS, seenPatternKeys, AUTO_FAMILY, MANUAL_KINDS, PATTERN_LEDGER_KEY, PATTERN_RECAP_KEY, updateLedger, invalidationDrafts, patternRecapDrafts, patternOfId, PATTERN_RECAP_CHANNELS, patternsDue, recapClose, projectionReached, breakoutState, BREAKOUT_SKIP, invalidatedId } from "./analysis-drafts.mjs";
 import { CHANNEL_SPECS as SPECS } from "./channels.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "./channels.mjs";
 import { publishTo, publishingQuota, refreshToken, tiktokAccessToken, googleAccessToken, REFRESH_AFTER_DAYS, isBusinessToken, threadsReplies, publishThreadsReply, publishInstagramReel } from "./publishers.mjs";
@@ -315,7 +316,11 @@ export async function draftDay(env, { now = Date.now() } = {}) {
   const projection = await env.PROJECTION.recaps({ days: 2, limit: RECAPS_LIMIT });
   const { settings } = await channelSettings(env);
   const windowDelayHours = Number.isFinite(Number(projection?.delay_hours)) ? Number(projection.delay_hours) : 24;
-  const made = dailyDrafts(projection?.recaps ?? [], { now, channels: draftingChannels(channelsOf(env), settings), delayHours: delayOf(env), windowDelayHours });
+  // The chart at the close (material plan M2): only for a window that ends now (delay 0), so the read is the same day's;
+  // nothing until xauusd sends the read's fields (closeRead null), and a failed read only leaves the line out.
+  let read = null;
+  if (windowDelayHours === 0) { try { read = closeRead(await env.PROJECTION.analysis()); } catch { read = null; } }
+  const made = dailyDrafts(projection?.recaps ?? [], { now, channels: draftingChannels(channelsOf(env), settings), delayHours: delayOf(env), windowDelayHours, read });
   const summary = made.summary;
   const drafts = await settled(env, made.drafts, settings, now);
   const added = drafts.length ? await desk(env).add(drafts, now) : [];
@@ -409,9 +414,18 @@ async function fastPatternPass(env, { now = Date.now() } = {}) {
     if (patternsDue(reading, { seen: Array.isArray(seen?.value?.keys) ? seen.value.keys : [], ledger: Array.isArray(ledgerRow?.value?.items) ? ledgerRow.value.items : [], now })) {
       const a = await env.PROJECTION.analysis();
       if (Number.isFinite(Number(a?.price))) { reading = { ...reading, at: a.at ?? reading.at, price: Number(a.price), zones: Array.isArray(a.zones) ? a.zones : [] }; priceFrom = "analysis"; } // `closed` stays patterns()' own
+      reading = withRead(reading, a);
       // One line per run that used it (orchestrator review of #117): it stops once xauusd's patterns() carries a price.
       console.log("cta_fast_pass_price_fallback", JSON.stringify({ at_close_ms: res.at_close_ms ?? null, price: priceFrom === "analysis" }));
     }
+  } else {
+    // The market read for the pattern posts and the recap (material plan M3): one analysis() read, only at a close where
+    // a pattern draft or the recap is due, kept apart under `read` (the card's overlay never sees it). A failed read
+    // only leaves the read lines out.
+    const seen = await d.studioSetting(PATTERN_SEEN_KEY);
+    const ledgerRow = await d.studioSetting(PATTERN_LEDGER_KEY);
+    const due = patternsDue(reading, { seen: Array.isArray(seen?.value?.keys) ? seen.value.keys : [], ledger: Array.isArray(ledgerRow?.value?.items) ? ledgerRow.value.items : [], now }) || recapClose(reading, now) != null;
+    if (due) { try { reading = withRead(reading, await env.PROJECTION.analysis()); } catch { /* the posts as before */ } }
   }
   const { settings } = await channelSettings(env);
   const channels = draftingChannels(channelsOf(env), settings);
@@ -420,6 +434,9 @@ async function fastPatternPass(env, { now = Date.now() } = {}) {
   await d.saveStudioSetting({ key: FAST_CLOSED_KEY, value: { at: new Date(now).toISOString(), at_close_ms: res.at_close_ms ?? null, closed: res.closed }, actor: "cta-agent" }, now);
   return { status: "read", charts: PATTERN_CHARTS, closed: res.closed, patterns: res.patterns.length, price_from: priceFrom, drafts: p.drafts.map((x) => ({ id: x.id, status: x.status })), added: p.added, ...(dropped.length ? { dropped } : {}) };
 }
+
+/** The reading with the analysis' market read under `read` (market-read.mjs), only when xauusd sends any of R1–R6. */
+const withRead = (reading, a) => (hasRead(a) ? { ...reading, read: { price: a.price, atr_h1: a.atr_h1, structure: a.structure, structure_map: a.structure_map, session: a.session, amd: a.amd } } : reading);
 
 /**
  * The harmonic pattern alerts (owner 2026-12-03: "buatkan signal harmonic pattern untuk CTA dan akan mengirimkan signal
@@ -450,7 +467,15 @@ export async function draftHarmonics(env, { now = Date.now(), onAnswer = null } 
   const dropped = [...read.skipped.map((x) => ({ ...x, reason: `unreadable_${x.reason}` }))];
   // The invalidated follow-up only where an approver ticked it (owner 2026-12-03).
   const followUps = new Set(Object.keys(channelCharts).filter((c) => settings[c]?.harmonic_invalidated === true));
-  const made = harmonicDrafts(read, { channelCharts, followUps, known, history, now, skipped: dropped });
+  let made = harmonicDrafts(read, { channelCharts, followUps, known, history, now, skipped: dropped });
+  // The market read (material plan M3): one analysis() read, only when a draft is due; drafted again with it when
+  // xauusd sends R1–R6. A failed read leaves the drafts as they were.
+  if (made.length) {
+    try {
+      const a = await env.PROJECTION.analysis();
+      if (hasRead(a)) { dropped.length = 0; dropped.push(...read.skipped.map((x) => ({ ...x, reason: `unreadable_${x.reason}` }))); made = harmonicDrafts({ ...read, market: { price: a.price, structure: a.structure, structure_map: a.structure_map, session: a.session, amd: a.amd } }, { channelCharts, followUps, known, history, now, skipped: dropped }); }
+    } catch { /* the drafts as they were */ }
+  }
   const drafts = await settled(env, made, settings, now, dropped);
   const added = drafts.length ? await d.add(drafts, now) : [];
   if (read.at_close_ms != null) await d.saveStudioSetting({ key: HARMONIC_CLOSE_KEY, value: { at_close_ms: read.at_close_ms }, actor: "cta-agent" }, now);
