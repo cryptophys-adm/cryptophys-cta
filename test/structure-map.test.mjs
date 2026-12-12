@@ -94,7 +94,7 @@ test("SM3 a short channel gives up scenarios, passed zones, names, structure, li
 test("SM4 no zone on a chart: its structure and the neutral line; xauusd's zones only through structure_map", () => {
   const empty = { ...A, structure_map: { ...SMAP, zones_by_chart: { H1: [], H4: [], D1: [] }, levels_to_watch: [] }, liquidity_targets: [] };
   const t = chartMapText(empty, H1, { channel: "telegram" });
-  assert.match(t, /H1:\nStructure: down · last BOS down \(swing, 6 bars ago\)\n\nNo supply or demand area/);
+  assert.match(t, /H1:\nStructure: down · last BOS down \(swing, 6 bars ago\)\n\nNo supply or demand zone/);
   assert.ok(t.includes(NO_CONFLUENCE_LINE));
   assert.deepEqual(smZones({ structure_map: { zones_by_chart: { H1: [{ where: "above", low: "x", high: 2 }, { where: "nowhere", low: 1, high: 2 }] } } }, "H1"), { inside: [], above: [], below: [], passed: [] });
   assert.deepEqual(smLevels(A).map((l) => l.name), ["1H swing high", "Previous day high", "Daily pivot S1", "Previous day low"]);
