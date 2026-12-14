@@ -449,12 +449,15 @@ export const SM_STEPS = Object.freeze([
   { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: true, headings: true, read: true, session: false },
   { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: true, read: true, session: false },
   { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: false, read: true, session: false },
+  // the short range line outlasts the zones' reasons (a long-reason chart on Threads, 2026-12-14 01:00 map)
+  { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: false, read: "range", session: false },
   { further: false, scenarios: false, passed: false, names: 0, structure: false, liquidity: false, headings: false, read: false, session: false }
 ]);
 function smMapBody(analysis, charts, step) {
   const body = [], empty = [];
   for (const chart of charts) {
     const z0 = smZones(analysis, chart), ranked = chartHasRead(analysis, chart);
+    const why = step.read === "range" ? false : step.read; // "range": the range line, no zone reasons
     // R1 present on the chart: the far zones dropped, the rest ranked by their read (market-read.mjs rankAhead)
     const { inside, passed } = z0, at = { chart, price: analysis?.price, atr: analysis?.atr_h1, ranked };
     const above = rankAhead(z0.above, { ...at, where: "above" }), below = rankAhead(z0.below, { ...at, where: "below" });
@@ -466,18 +469,18 @@ function smMapBody(analysis, charts, step) {
       continue;
     }
     const lines = [];
-    for (const z of inside) lines.push(`Price is inside ${zoneRange(z.low, z.high)} (${smMeta(z, step.names, null, step.read)}).`, ...(step.scenarios ? zoneScenario({ ...z, side: z.side }, chart, { long: false }) : []));
+    for (const z of inside) lines.push(`Price is inside ${zoneRange(z.low, z.high)} (${smMeta(z, step.names, null, why)}).`, ...(step.scenarios ? zoneScenario({ ...z, side: z.side }, chart, { long: false }) : []));
     // ahead: above acts as supply would, below as demand would (the scenario follows where the zone is)
     const ahead = (list, where) => {
       const heading = step.headings ? [`Area to watch, ahead (${where} price):`] : [];
       if (!list.length) return [...heading, noSideLine(where === "above" ? "supply" : "demand", chart)];
-      return [...heading, ...list.flatMap((z, i) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, step.names, null, step.read)})`,
+      return [...heading, ...list.flatMap((z, i) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, step.names, null, why)})`,
         ...(step.scenarios && (i === 0 || step.further) ? zoneScenario({ ...z, side: where === "above" ? "supply" : "demand" }, chart, { long: i === 0 }) : [])])];
     };
     lines.push(...ahead(above, "above"), ...ahead(below, "below"));
     if (step.passed && passed.length) {
       lines.push(...(step.headings ? ["Area to watch, passed (retest):"] : []),
-        ...passed.flatMap((z) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, 0, passedNote(z), step.read)})`, ...(step.scenarios ? passedScenario(z, chart) : [])]));
+        ...passed.flatMap((z) => [`• ${zoneRange(z.low, z.high)} (${smMeta(z, 0, passedNote(z), why)})`, ...(step.scenarios ? passedScenario(z, chart) : [])]));
     }
     body.push("", `${chart}:`, ...(st ? [st] : []), ...(rl ? [rl] : []), ...lines);
   }

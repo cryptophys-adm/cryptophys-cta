@@ -1,0 +1,170 @@
+{
+ "_note": "Live case, 2026-12-14 01:00 UTC H1 map: xauusd #971's publicAnalysis() + withAlPublicFields() on the production `public` snapshot of 01:25 UTC (zones from the published map, ATR 25). On Threads the zones' reasons overflow the length; the range line must stay.",
+ "closed": "2026-12-14T04:00:00.000Z",
+ "analysis": {
+  "version": "cryptophys.public-analysis.v1",
+  "at": "2026-12-14T04:46:00.000Z",
+  "price": 3743.03,
+  "atr_h1": 25,
+  "zones": [],
+  "patterns": [],
+  "structure": {
+   "H1": {
+    "trend": "up",
+    "label": "HH",
+    "swing_dir": "up",
+    "internal_dir": "down"
+   }
+  },
+  "structure_map": {
+   "version": "cryptophys.structure-map.v2",
+   "zones": [
+    {
+     "chart": "H1",
+     "type": "Fair Value Gap",
+     "name": "H1 Supply Fair Value Gap",
+     "side": "supply",
+     "low": 3755.95,
+     "high": 3761.02,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "premium",
+     "where": "above",
+     "validators": []
+    },
+    {
+     "chart": "H1",
+     "type": "Order Block",
+     "name": "H1 Supply Order Block",
+     "side": "supply",
+     "low": 3776.49,
+     "high": 3831.78,
+     "strength": "medium",
+     "freshness": "fresh",
+     "pd": "premium",
+     "where": "above",
+     "validators": [],
+     "volume": {
+      "pattern": "resistance_confluence",
+      "formation_buy_pct": 0.29,
+      "retest_buy_pct": null,
+      "retest_holds": true,
+      "retest_touches": 0,
+      "rel_vol_ratio": 1.95,
+      "source": "mt5"
+     },
+     "sd_confirmed": true,
+     "sd_sources": [
+      "prophet_zone",
+      "whale"
+     ]
+    }
+   ],
+   "zones_by_chart": {
+    "D1": [],
+    "H4": [],
+    "H1": [
+     {
+      "chart": "H1",
+      "type": "Fair Value Gap",
+      "name": "H1 Supply Fair Value Gap",
+      "side": "supply",
+      "low": 3755.95,
+      "high": 3761.02,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "premium",
+      "where": "above",
+      "validators": []
+     },
+     {
+      "chart": "H1",
+      "type": "Order Block",
+      "name": "H1 Supply Order Block",
+      "side": "supply",
+      "low": 3776.49,
+      "high": 3831.78,
+      "strength": "medium",
+      "freshness": "fresh",
+      "pd": "premium",
+      "where": "above",
+      "validators": [],
+      "volume": {
+       "pattern": "resistance_confluence",
+       "formation_buy_pct": 0.29,
+       "retest_buy_pct": null,
+       "retest_holds": true,
+       "retest_touches": 0,
+       "rel_vol_ratio": 1.95,
+       "source": "mt5"
+      },
+      "sd_confirmed": true,
+      "sd_sources": [
+       "prophet_zone",
+       "whale"
+      ]
+     }
+    ],
+    "15m": []
+   },
+   "range": {
+    "H1": {
+     "pd_of_price": "premium",
+     "high": 3800,
+     "low": 3660,
+     "eq": 3730,
+     "pd_pct": 57.1,
+     "location": "premium"
+    },
+    "15m": {
+     "pd_of_price": "discount",
+     "high": 3760,
+     "low": 3700,
+     "eq": 3730,
+     "pd_pct": 28.8,
+     "location": "discount"
+    }
+   },
+   "levels_to_watch": [],
+   "liquidity": {
+    "pools": [
+     {
+      "kind": "PWL",
+      "side": "below",
+      "status": "intact",
+      "touches": 1,
+      "tf": "1H",
+      "price": 3641.62
+     },
+     {
+      "kind": "EQL",
+      "side": "above",
+      "status": "swept",
+      "touches": 2,
+      "swept_bars_ago": 34,
+      "tf": "1H",
+      "price": 3753.29
+     }
+    ]
+   }
+  },
+  "session": {
+   "orb": {
+    "london": {
+     "status": "window_over"
+    },
+    "new_york": {
+     "status": "window_over"
+    }
+   }
+  },
+  "amd": {
+   "state": "DISTRIBUTION",
+   "direction": "down",
+   "since_ms": 1797213600000
+  },
+  "closed": {
+   "H1": "2026-12-14T04:00:00.000Z"
+  }
+ }
+}
