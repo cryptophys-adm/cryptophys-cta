@@ -124,7 +124,7 @@ test("MR4 key-level map: without the fields, every channel's text is today's; un
   assert.doesNotMatch(t, /Range:|Session:|AMD|volume:|S&D-confirmed|intact|reclaimed/);
   assert.match(t, /Structure: down · last CHoCH up \(internal, 3 bars ago\)/);
   assert.match(t, /3905\.00–3909\.50/, "without R1 the far zone stays, as today");
-  assert.equal(SM_STEPS.length, 11);
+  assert.equal(SM_STEPS.length, 12);
 });
 
 test("MR5 key-level map with the read: structure swing and internal, the range, each zone's reason, the session and AMD, the pools' status; within every channel's limit; the guardian passes", () => {
@@ -274,4 +274,19 @@ test("MR13 xauusd #971's own payload (fixture): off reads as today; on gives eve
     assert.doesNotMatch(x, NEVER, channel);
   }
   assert.equal(closeRead(AL_ON), "H1 swing up, at or above the range high. New York range tight (compression), no breakout yet. AMD cycle: manipulation (a sweep, no structure shift yet).");
+});
+
+test("MR14 live 2026-12-14 01:00 H1 map: on Threads the range line outlasts the zones' reasons; Telegram keeps both", () => {
+  const live = JSON.parse(readFileSync(new URL("./fixtures/al-public-live-20261214.json", import.meta.url), "utf8"));
+  const run = { charts: ["H1"], closed: live.closed };
+  const th = chartMapText(live.analysis, run, { channel: "threads" });
+  assert.match(th, /\nH1:\nRange: premium half \(57% of the range\)\n• 3755\.95–3761\.02 \(medium, premium: H1 Supply Fair Value Gap\)\n• 3776\.49–3831\.78 /);
+  assert.doesNotMatch(th, /S&D-confirmed|volume:/, "the reasons go first");
+  assert.ok(th.length <= TEXT_LIMITS.threads, `threads ${th.length}`);
+  const tg = chartMapText(live.analysis, run, { channel: "telegram" });
+  assert.match(tg, /Range: premium half \(57% of the range\)/);
+  assert.match(tg, /S&D-confirmed/);
+  // without the fields the last step is as before: no range line, no reasons
+  const { structure_map: { range, ...sm }, ...rest } = live.analysis;
+  assert.doesNotMatch(chartMapText({ ...rest, structure_map: { ...sm, range: {} } }, run, { channel: "threads" }) ?? "", /Range:/);
 });

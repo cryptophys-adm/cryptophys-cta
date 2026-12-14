@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 (Threads map keeps the range line)
+- fix(posts): a short channel now drops the zones' reasons before the "Range:" line (`SM_STEPS` step 11, `read: "range"`). On the first live maps with xauusd `public` on (14 Dec, 00:00 and 01:00 H1), the reasons made the Threads map too long, and its last step dropped the range line with them; Telegram and the pattern recap carried the read. Without the fields every post is as before.
+- Tests: MR14 on the live 01:00 case (`test/fixtures/al-public-live-20261214.json`, rebuilt from the production snapshot with #971's own code); SM_STEPS has 12 steps.
+
 ## 2026-12-12 (M1 wording: the empty-side lines say "zone")
 - fix(posts): the key-level map's lines for a chart or side with no zone now say "zone", finishing M1 (owner 2026-12-11, "Setujui semua"): "No supply or demand zone (order block, breaker or fair value gap) near price right now.", "… near price on H4 right now.", and "No supply zone (…) above price on H1 right now." with its demand mirror. Before, they said "area". Text only; cards unchanged.
 - Tests: MA-M1 (`test/map-areas.test.mjs`); the map, structure-map and SMC/ICT tests quote the new wording.
