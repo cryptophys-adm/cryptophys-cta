@@ -684,16 +684,19 @@ export const UNCAPPED_PATTERN_CHARTS = Object.freeze(["M15"]);
 /**
  * Whether a draft is outside the channel's daily maximum (`max_per_day`) too: a confirmed pattern post of an uncapped
  * chart (owner 2026-12-01, "sesuai rekomendasimu", option (a): the M15 pattern posts are truly "Tanpa batas khusus").
- * Its invalidated post, the recap, the maps and the other charts' patterns still count against the 32.
+ * Its invalidated post, the maps and the other charts' patterns still count against the 32 (the recap until 2026-12-16).
  */
 // The harmonic pattern alert and its follow-up too (owner 2026-12-03: "tidak terbatas waktu"; no daily cap).
 // The daily reel too (owner 2026-12-04: "reel tidak termasuk batas harian"): the hourly maps had filled Instagram's
 // max_per_day before the D1 close, so its reel was dropped; it keeps its own cap, one in REEL_GAP_HOURS (src/app.mjs).
 export const outsideDailyMax = (d) => (d?.kind === "pattern" && UNCAPPED_PATTERN_CHARTS.some((c) => String(d?.id ?? "").startsWith(`pattern:${c}:`)))
   || ((d?.kind === "harmonic" || d?.kind === "harmonic_invalidated") && /^(harmonic|hinvalid):/.test(String(d?.id ?? "")))
-  || (d?.kind === "reel" && /^reel:/.test(String(d?.id ?? "")));
+  || (d?.kind === "reel" && /^reel:/.test(String(d?.id ?? "")))
+  // The pattern recap too (owner 2026-12-16: "keluarkan rekap pola dari hitungan kuota"): a map and a recap at each H1
+  // close spent the 32 in 16 hours, so from about 09:00 UTC to the WIB day's end no map went out. Text only.
+  || (d?.kind === "pattern_recap" && /^precap:/.test(String(d?.id ?? "")));
 /** The id prefixes `outsideDailyMax` leaves out of the channel's daily count (the Desk's `channelCountsSince`). */
-export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze([...UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`), "harmonic:", "hinvalid:", "reel:"]);
+export const DAILY_MAX_EXEMPT_PREFIXES = Object.freeze([...UNCAPPED_PATTERN_CHARTS.map((c) => `pattern:${c}:`), "harmonic:", "hinvalid:", "reel:", "precap:"]);
 export const patternKey = (p) => `${p.chart}:${p.pattern}:${p.status}:${Math.round(p.upper)}:${Math.round(p.lower)}`;
 
 /**

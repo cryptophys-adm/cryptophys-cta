@@ -94,9 +94,9 @@ test("the desk stores one row per channel, with who changed it; counts every kin
 test("M15 pattern posts are outside the channel's daily maximum (owner 2026-12-01, option a); everything else keeps the 32", () => {
   const sql = sqlite();
   const at = Date.parse("2026-12-01T05:00:00Z"), since = "2026-11-30T17:00:00.000Z";
-  // 32 drafts that count (maps, recaps, H1 patterns, an M15 invalidation) and 5 M15 pattern posts that do not
+  // 32 drafts that count (maps, H1 patterns, an M15 invalidation), and 5 M15 pattern posts and a recap that do not
   const counted = [];
-  for (let i = 0; i < 28; i++) counted.push({ ...draft("telegram", "key_levels", i), id: `levels:H1:2026120${i % 10}T0${i % 10}0000Z:telegram:${i}` });
+  for (let i = 0; i < 29; i++) counted.push({ ...draft("telegram", "key_levels", i), id: `levels:H1:2026120${i % 10}T0${i % 10}0000Z:telegram:${i}` });
   counted.push({ ...draft("telegram", "pattern_recap", 1), id: "precap:20261201T04:telegram" });
   counted.push({ ...draft("telegram", "pattern", 1), id: "pattern:H1:wedge_rising:confirmed:3713:3657:telegram" });
   counted.push({ ...draft("telegram", "pattern", 2), id: "pattern:H4:double_top_adam_adam:confirmed:3705:3616:telegram" });
@@ -104,7 +104,7 @@ test("M15 pattern posts are outside the channel's daily maximum (owner 2026-12-0
   const m15 = [0, 1, 2, 3, 4].map((i) => ({ ...draft("telegram", "pattern", 10 + i), id: `pattern:M15:wedge_rising:confirmed:${3650 + i}:3640:telegram` }));
   addDrafts(sql, [...counted, ...m15], { now: at });
   const today = channelCountsSince(sql, since);
-  assert.deepEqual(today, { telegram: 32 }, "the M15 pattern posts are not counted");
+  assert.deepEqual(today, { telegram: 32 }, "the M15 pattern posts and the recap are not counted");
   const s = effectiveSettings({ telegram: { max_per_day: 32, kinds: KINDS } });
   const dropped = [];
   const fresh = [
@@ -120,6 +120,47 @@ test("M15 pattern posts are outside the channel's daily maximum (owner 2026-12-0
   // under the cap an M15 pattern post still uses no room: 31 counted + 1 M15 + 1 map both fit
   const room = applySettings([fresh[0], fresh[1]], s, { today: { telegram: 31 } });
   assert.deepEqual(room.map((d) => d.id), [fresh[0].id, fresh[1].id]);
+});
+
+test("the pattern recap is outside the channel's daily maximum (owner 2026-12-16: \"keluarkan rekap pola dari hitungan kuota\"): a day with a map and a recap at each H1 close keeps all 24 maps", async () => {
+  const { DAILY_MAX_EXEMPT_PREFIXES, outsideDailyMax, patternRecapId } = await import("../src/analysis-drafts.mjs");
+  const sql = sqlite();
+  const s = effectiveSettings({ threads: { max_per_day: 32, kinds: KINDS }, telegram: { max_per_day: 32, kinds: KINDS } });
+  // the WIB day: 2026-12-15 17:00 UTC to 2026-12-16 17:00 UTC, one H1 close an hour, drafted at :09
+  const since = "2026-12-15T17:00:00.000Z", start = Date.parse(since);
+  const made = { threads: { key_levels: [], pattern_recap: [] }, telegram: { key_levels: [], pattern_recap: [] } }, droppedAll = [];
+  for (let h = 0; h < 24; h++) {
+    const close = new Date(start + h * 3_600_000).toISOString(), stamp = close.replace(/[-:]/g, "").slice(0, 15) + "Z";
+    const fresh = ["threads", "telegram"].flatMap((c) => [
+      { ...draft(c, "key_levels", h), id: `levels:H1:${stamp}:${c}` },
+      { ...draft(c, "pattern_recap", h), id: patternRecapId(close, c) }
+    ]);
+    const dropped = [];
+    const out = applySettings(fresh, s, { today: channelCountsSince(sql, since), dropped });
+    addDrafts(sql, out, { now: start + h * 3_600_000 + 9 * 60_000 });
+    for (const d of out) made[d.channel][d.kind].push(h);
+    droppedAll.push(...dropped);
+  }
+  for (const c of ["threads", "telegram"]) {
+    assert.equal(made[c].key_levels.length, 24, `${c}: every close has its map, the 09:00 to 16:00 UTC closes included`);
+    assert.equal(made[c].pattern_recap.length, 24, `${c}: every close has its recap`);
+  }
+  assert.deepEqual(droppedAll, []);
+  assert.deepEqual(channelCountsSince(sql, since), { threads: 24, telegram: 24 }, "only the maps count");
+  // the maps and the invalidated post still count: at 32 they are dropped, the recap is not
+  const full = [], at32 = { threads: 32 };
+  const out = applySettings([
+    { ...draft("threads", "key_levels", 90), id: "levels:H1:20261216T170000Z:threads" },
+    { ...draft("threads", "pattern_invalidated", 90), id: "pinvalid:H1:wedge_rising:3650:3640:threads" },
+    { ...draft("threads", "pattern_recap", 90), id: "precap:20261216T17:threads" }
+  ], s, { today: at32, dropped: full });
+  assert.deepEqual(out.map((d) => d.id), ["precap:20261216T17:threads"]);
+  assert.deepEqual(full.map((d) => [d.id.split(":")[0], d.reason, d.max]), [["levels", "max_per_day", 32], ["pinvalid", "max_per_day", 32]]);
+  const recap = { id: "precap:20261216T17:threads", kind: "pattern_recap" };
+  assert.ok(outsideDailyMax(recap) && !outsideDailyMax({ ...recap, kind: "key_levels" }) && !outsideDailyMax({ ...recap, id: "levels:H1:x:threads" }), "by its kind and id both");
+  assert.ok(DAILY_MAX_EXEMPT_PREFIXES.includes("precap:"), "the Desk's daily count leaves the recaps out");
+  // the recap still follows the channel's Chart pattern kind
+  assert.deepEqual(applySettings([{ ...draft("threads", "pattern_recap", 91), id: "precap:20261216T18:threads" }], effectiveSettings({ threads: { max_per_day: 32, kinds: ["key_levels"] } }), { dropped: [] }), []);
 });
 
 test("the Channels page: editable settings, saved through the studio API; no token in the markup, no inline script", () => {
