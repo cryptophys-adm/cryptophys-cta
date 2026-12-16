@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 (The pattern recap is outside the daily maximum)
+- fix(posts): the pattern recap no longer counts toward a channel's `max_per_day` (owner 2026-12-16: "keluarkan rekap pola dari hitungan kuota"), as the M15 pattern posts, the harmonic alerts and the daily reel already do not (`outsideDailyMax`, `DAILY_MAX_EXEMPT_PREFIXES` "precap:"). On 15 and 16 Dec, Threads and Telegram reached the 32 at about 09:00 UTC, and every key-level map and recap of the next eight H1 closes was dropped until the WIB day ended (17:00 UTC). The maps and the invalidated-pattern posts count as before; `MAX_PER_DAY` stays 32.
+- Tests: a WIB day with a map and a recap at each H1 close keeps all 24 maps and 24 recaps on Threads and Telegram (`test/settings.test.mjs`); the 32 test counts 29 maps and no recap.
+
 ## 2026-12-14 (Threads map keeps the range line)
 - fix(posts): a short channel now drops the zones' reasons before the "Range:" line (`SM_STEPS` step 11, `read: "range"`). On the first live maps with xauusd `public` on (14 Dec, 00:00 and 01:00 H1), the reasons made the Threads map too long, and its last step dropped the range line with them; Telegram and the pattern recap carried the read. Without the fields every post is as before.
 - Tests: MR14 on the live 01:00 case (`test/fixtures/al-public-live-20261214.json`, rebuilt from the production snapshot with #971's own code); SM_STEPS has 12 steps.
