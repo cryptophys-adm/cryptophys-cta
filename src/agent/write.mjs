@@ -203,7 +203,8 @@ export function checkWritten({ draft, written, channel, check }) {
 
 /**
  * One run on one channel. deps: candidates() → drafts; ask(messages) → askModel's answer; check(draft) → guardian;
- * record({ id, text?, reason?, detail? }). Stops at once when the model is off, has no key or met its cap (nothing is
+ * record({ id, text?, reason?, detail?, recorded? }); outcome?(answer, { kept, reason }). An answer with `record: true`
+ * is measured only: checked and recorded, the template left as it is. Stops at once when the model is off, has no key or met its cap (nothing is
  * logged, the drafts are tried at the next run while they are fresh).
  */
 export async function runWrite(channel, deps, { max = WRITE_MAX_PER_RUN } = {}) {
@@ -220,6 +221,15 @@ export async function runWrite(channel, deps, { max = WRITE_MAX_PER_RUN } = {}) 
     // Claude answers { body, skip } (WRITE_SCHEMA); Beam's plain text is read as before.
     const written = m.json && typeof m.json === "object" ? (m.json.skip === true ? "SKIP" : String(m.json.body ?? "")) : m.text;
     const c = checkWritten({ draft, written, channel, check: deps.check });
+    // The guards' verdict on this call, for the kept rate (never the text).
+    if (deps.outcome) await deps.outcome(m, { kept: c.ok, reason: c.ok ? null : c.failures.join(",") });
+    // Measured only (the model's switch is "record"): the template is what is posted; the draft is tried once.
+    if (m.record === true) {
+      await deps.record({ id: draft.id, recorded: true, reason: c.ok ? "would_keep" : c.failures.join(",") });
+      out.recorded = (out.recorded ?? 0) + 1;
+      if (c.ok) out.would_keep = (out.would_keep ?? 0) + 1; else out.reasons[c.failures[0]] = (out.reasons[c.failures[0]] ?? 0) + 1;
+      continue;
+    }
     if (!c.ok) { await deps.record({ id: draft.id, reason: c.failures.join(",") }); kept(c.failures[0]); continue; }
     await deps.record({ id: draft.id, draft, text: c.text, detail: `hook ${hookScore(openingLine(parts.body)).score} → ${c.hook}` });
     out.written += 1;

@@ -29,9 +29,17 @@
 // Command's CTA row stays the switch: Claude is called only while its state is "on", the global paid stop is not set
 // (orchestrator 2026-12-02: the owner's platform-wide kill switch for paid model spend) and its mode is paid_capped
 // (free_only allows free models only; Claude is a paid call).
+//
+// OpenRouter (owner 2026-12-19: "CTA ikut OpenRouter, lanjutkan PR"; src/agent/openrouter.mjs): while the var
+// OPENROUTER_MODE is record or live and the Worker secret OPENROUTER_API_KEY is set, the calls of OPENROUTER_TASKS
+// (write, slides, frames, reel, audit_summary) go to a small open model there first, capped at $1 a WIB day; every
+// other call (replies, comments, the narration) takes the paths above as before. A paid call: Command's CTA row stays
+// the switch exactly as for Claude (on, the global paid stop clear, paid_capped). In record the answer is checked and
+// its outcome stored, but the caller keeps its template (`record: true` on the answer).
 import { anthropicConfig, ANTHROPIC_SETTING, ANTHROPIC_EFFORTS, ANTHROPIC_MIN_TOKENS, ANTHROPIC_BUDGET, toMessages, sendAnthropic, worstCase, budgetAllows, anthropicCost, daysLeft } from "./anthropic.mjs";
+import { openrouterConfig, openrouterTakes, sendOpenRouter, worstCost, fallbackCost, OPENROUTER_DEFAULTS, OPENROUTER_TASKS, NO_CREDIT_WAIT_MS } from "./openrouter.mjs";
 /** The router's Worker secrets, set by the owner (organism.json `deploy.secrets_kept`). */
-export const AGENT_SECRETS = Object.freeze(["REFLECTION_API_KEY", "ANTHROPIC_API_KEY"]);
+export const AGENT_SECRETS = Object.freeze(["REFLECTION_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]);
 export const MODEL_DEFAULTS = Object.freeze({ base: "https://api.reflection.ai/openai/v1", model: "Beam-1.0-501B-A23B", daily_usd: 1, price_in: 0.4, price_out: 1.2,
   free_only: true, tokens_in_day: 1_000_000, tokens_out_day: 200_000, rpm: 20 });
 /** The skips that end a run quietly: the caller falls back (the template, or no reply) and tries again later. */
@@ -135,9 +143,13 @@ export const costOf = (cfg, tokensIn, tokensOut) => Math.round(((tokensIn * cfg.
 
 /**
  * One chat completion through the router. `store` holds the switch and the log: { setting(key), saveSetting(input),
- * record(call), spendSince(iso) }. Returns { ok: true, text, usage, cost_usd, retention } or { ok: false, skipped | error }.
+ * record(call), spendSince(iso), outcome?(id, { kept, reason }) }. Returns { ok: true, text, usage, cost_usd, retention }
+ * or { ok: false, skipped | error }. `call` is the call's row in the log, for reportOutcome; `record: true` (OpenRouter
+ * in record) means the answer is measured only: the caller checks it, reports the outcome and keeps its template.
  */
 export async function askModel(env, store, opts) {
+  // OpenRouter first, for its tasks only, while its switch is not off and its key is set (owner 2026-12-19).
+  if (openrouterTakes(env, opts?.purpose)) return askOpenRouter(env, store, opts);
   if (String(env?.ANTHROPIC_API_KEY ?? "").trim()) return askAnthropic(env, store, opts);
   // Beam keeps its own effort ("low"): the callers' effort is Claude's (orchestrator 2026-12-02).
   return askBeam(env, store, { ...opts, effort: undefined });
@@ -183,7 +195,7 @@ async function askAnthropic(env, store, { purpose, messages, maxTokens = 2000, e
   const ms = Math.max(0, Date.now() - started);
   // Counts and times only, never the prompt or the answer (cta_model_call), with the cache's reads and writes.
   console.log("cta_model_call", JSON.stringify({ purpose, provider: "anthropic", status: r.status, ms, tokens_in, tokens_out, ...cache, cost_usd, fallback: r.served && r.served !== cfg.model ? true : undefined }));
-  await store.record({ purpose, provider: "anthropic", model: r.served ?? cfg.model, status: r.status, ms, tokens_in, tokens_out, cost_usd, detail: `cache_read ${cache.cache_read} cache_write ${cache.cache_write}${r.error ? ` ${r.error}` : ""}` }).catch(() => false);
+  const call = callId(await store.record({ purpose, provider: "anthropic", model: r.served ?? cfg.model, status: r.status, ms, tokens_in, tokens_out, cost_usd, detail: `cache_read ${cache.cache_read} cache_write ${cache.cache_write}${r.error ? ` ${r.error}` : ""}` }).catch(() => false));
   if (r.status === "http_429") {
     const until = new Date(rateUntil(r.said, r.retry_after, now)).toISOString();
     await store.saveSetting({ key: RATE_KEY, value: { until, reason: "rate_limited" }, actor: "cta-agent" }).catch(() => null);
@@ -201,7 +213,63 @@ async function askAnthropic(env, store, { purpose, messages, maxTokens = 2000, e
   if (schema) {
     try { json = JSON.parse(r.text); } catch { return { ok: false, error: "the model's answer is not JSON" }; }
   }
-  return { ok: true, text: r.text, ...(schema ? { json } : {}), usage: { tokens_in, tokens_out, ...cache }, cost_usd, model: r.served };
+  return { ok: true, text: r.text, ...(schema ? { json } : {}), usage: { tokens_in, tokens_out, ...cache }, cost_usd, model: r.served, ...(call ? { call } : {}) };
+}
+
+/** A call's row id from store.record's answer (a number), else null. */
+const callId = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+/**
+ * A caller's verdict on an answer, stored on its call's row (never the text): whether its guards kept the model's
+ * words, and the reason when they did not. Quiet when the store keeps no outcomes or the call has no row.
+ */
+export async function reportOutcome(store, answer, { kept, reason = null } = {}) {
+  if (!answer?.call || typeof store?.outcome !== "function") return false;
+  // A verdict that cannot be stored never stops the post.
+  try { return Boolean(await store.outcome(answer.call, { kept: kept === true, reason: reason == null ? null : String(reason).slice(0, 200) })); } catch { return false; }
+}
+
+/**
+ * The OpenRouter path (src/agent/openrouter.mjs). `schema` a JSON schema for the answer (then `json` is the parsed and
+ * checked answer). Returns as askModel, plus `model`, `provider` "openrouter", `call` and, in record, `record: true`.
+ */
+async function askOpenRouter(env, store, { purpose, messages, maxTokens = 2000, schema = null, fetcher, now = Date.now(), timeoutMs }) {
+  const cfg = openrouterConfig(env);
+  const sw = await store.setting("agent_model").catch(() => null);
+  if (sw?.value?.enabled === false) return { ok: false, skipped: "off", reason: sw?.value?.reason ?? "turned off in the studio" };
+  const max_tokens = Math.max(Number(maxTokens) || 0, OPENROUTER_DEFAULTS.min_tokens);
+  const today = (await store.spendSince(wibDayStartIso(now), "openrouter")).cost_usd;
+  const worst = worstCost(messages, max_tokens);
+  if (today + worst > cfg.daily_usd) return { ok: false, skipped: "budget", spent_usd: today, cap_usd: cfg.daily_usd, worst_usd: worst };
+  const minute = await store.spendSince(new Date(now - 60_000).toISOString(), "openrouter");
+  if (minute.calls >= MODEL_DEFAULTS.rpm) return { ok: false, skipped: "rpm", calls_last_minute: minute.calls };
+  const wait = await store.setting(RATE_KEY).catch(() => null);
+  const waitUntil = Date.parse(wait?.value?.until);
+  if (Number.isFinite(waitUntil) && now < waitUntil) return { ok: false, skipped: wait?.value?.reason === "no_credit" ? "paid" : "rate", until: wait.value.until };
+  // A paid call, so Command's switch as for Claude: CTA's row on, the global paid stop clear, and paid_capped.
+  const command = await kernelSwitch(env, store, now);
+  if (command.state !== "on") return { ok: false, skipped: "command_off", reason: command.reason ?? "command_off" };
+  if (command.clear !== true) return { ok: false, skipped: "paid_stop", reason: command.paid_off === true ? "paid_stop" : "no_global_row" };
+  if (command.mode !== "paid_capped") return { ok: false, skipped: "mode_free_only", reason: `Command's CTA row is ${command.mode ?? "unknown"}, not paid_capped` };
+  const started = Date.now();
+  const r = await sendOpenRouter(env, cfg, { purpose, messages, maxTokens: max_tokens, schema, ...(fetcher ? { fetcher } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
+  const { tokens_in, tokens_out } = r.usage;
+  // OpenRouter's own figure; an answer without one is priced from its tokens at the fallback prices, never at zero.
+  const cost_usd = r.usage.cost != null ? Math.round(r.usage.cost * 1e6) / 1e6 : fallbackCost(tokens_in, tokens_out);
+  const ms = Math.max(0, Date.now() - started);
+  // Counts and times only, never the prompt or the answer (cta_model_call).
+  console.log("cta_model_call", JSON.stringify({ purpose, provider: "openrouter", mode: cfg.mode, status: r.status, ms, tokens_in, tokens_out, cost_usd }));
+  const call = callId(await store.record({ purpose, provider: "openrouter", model: cfg.model, status: r.status, ms, tokens_in, tokens_out, cost_usd, mode: cfg.mode, detail: r.error ?? null }).catch(() => false));
+  // A 429 waits for its Retry-After; a 402 is no credit and waits for the owner (an hour between tries). The model
+  // stays on either way and posts keep their templates.
+  if (r.code === 429 || r.code === 402) {
+    const paid = r.code === 402;
+    const until = new Date(paid && !/^\d+$/.test(String(r.retry_after ?? "").trim()) ? now + NO_CREDIT_WAIT_MS : rateUntil(r.said, r.retry_after, now)).toISOString();
+    await store.saveSetting({ key: RATE_KEY, value: { until, reason: paid ? "no_credit" : "rate_limited" }, actor: "cta-agent" }).catch(() => null);
+    console.log("cta_model_rate", JSON.stringify({ purpose, provider: "openrouter", until, reason: paid ? "no_credit" : "rate_limited" }));
+    return { ok: false, skipped: paid ? "paid" : "rate", until };
+  }
+  if (r.status !== "ok") return { ok: false, error: `the model gave no answer: ${r.error ?? r.status}`, status: r.status };
+  return { ok: true, text: r.text, ...(schema ? { json: r.json } : {}), usage: { tokens_in, tokens_out }, cost_usd, model: cfg.model, provider: "openrouter", ...(call ? { call } : {}), ...(cfg.mode === "record" ? { record: true } : {}) };
 }
 
 /** The Beam path (Reflection's OpenAI-compatible endpoint), as before Claude. */
@@ -284,8 +352,8 @@ async function askBeam(env, store, { purpose, messages, maxTokens = 2000, effort
     return { ok: false, error: `the model refused: ${code}`, status: res.status };
   }
   const text = String(body?.choices?.[0]?.message?.content ?? "").trim();
-  await log({ status: text ? "ok" : "empty", retention, ...usage, cost_usd });
-  return text ? { ok: true, text, usage, cost_usd, retention } : { ok: false, error: "the model returned no text" };
+  const call = callId(await log({ status: text ? "ok" : "empty", retention, ...usage, cost_usd }));
+  return text ? { ok: true, text, usage, cost_usd, retention, ...(call ? { call } : {}) } : { ok: false, error: "the model returned no text" };
 }
 
 /** The router's state for the studio: the switch, today's spend against the cap, the latest calls. */
@@ -299,7 +367,29 @@ export async function modelStatus(env, store, { now = Date.now() } = {}) {
     switched_by: sw?.updated_by ?? null, switched_at: sw?.updated_at ?? null,
     cap_usd: cfg.daily_usd, free_only: cfg.free_only, caps: { tokens_in: cfg.tokens_in_day, tokens_out: cfg.tokens_out_day, rpm: cfg.rpm },
     today: await store.spendSince(wibDayStartIso(now)), recent: await store.recent(10),
-    anthropic: await anthropicStatus(env, store, now)
+    anthropic: await anthropicStatus(env, store, now),
+    openrouter: await openrouterStatus(env, store, now)
+  };
+}
+
+/**
+ * OpenRouter's state for the studio: the switch, the key, the model, today's spend against the cap, and whether the
+ * next call of one of its tasks would go out or what blocks it (askOpenRouter's order).
+ */
+export async function openrouterStatus(env, store, now = Date.now()) {
+  const cfg = openrouterConfig(env);
+  const today = await store.spendSince(wibDayStartIso(now), "openrouter");
+  const sw = await store.setting("agent_model").catch(() => null);
+  const cmd = (await store.setting(KERNEL_KEY).catch(() => null))?.value ?? null;
+  const wait = (await store.setting(RATE_KEY).catch(() => null))?.value ?? null;
+  const waiting = Number.isFinite(Date.parse(wait?.until)) && now < Date.parse(wait.until);
+  const blocked = cfg.mode === "off" ? "mode_off" : !cfg.has_key ? "no_key" : sw?.value?.enabled === false ? "off" : today.cost_usd >= cfg.daily_usd ? "budget"
+    : waiting ? (wait.reason === "no_credit" ? "paid" : "rate") : !cmd ? "command_not_read" : cmd.state !== "on" ? "command_off"
+    : cmd.clear !== true ? (cmd.paid_off === true ? "paid_stop" : "no_global_row") : cmd.mode !== "paid_capped" ? "mode_free_only" : null;
+  return {
+    mode: cfg.mode, has_key: cfg.has_key, model: cfg.model, host: new URL(cfg.base).host, tasks: [...OPENROUTER_TASKS],
+    gate: blocked ? { ready: false, blocked } : { ready: true, blocked: null }, waiting_until: waiting ? wait.until : null,
+    today_usd: today.cost_usd, today_calls: today.calls, daily_cap_usd: cfg.daily_usd, left_today_usd: Math.round(Math.max(0, cfg.daily_usd - today.cost_usd) * 100) / 100
   };
 }
 

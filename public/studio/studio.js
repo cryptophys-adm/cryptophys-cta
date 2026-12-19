@@ -1370,6 +1370,7 @@
     box.appendChild(make("div", "meta", !m.connected ? "Beam for CTA is turned on and off on the platform's Cerebrum → Command page; this Worker is not connected to it yet, so the model stays off."
       : `Command (Cerebrum → Command, CTA row): ${m.command ? `${m.command.on ? "on" : `off (${m.command.reason ?? "off"})`}, read ${when(m.command.at)}` : "not read yet"}. The switch below only stops the model here.`));
     renderClaude(box, m.anthropic, canEdit);
+    renderOpenRouter(box, m.openrouter);
     renderReelCheck(box, window.__reelCheck ?? null, canEdit, window.__reelCheckRequest ?? null);
     box.appendChild(make("div", "meta", `Today (WIB): ${usd(m.today.cost_usd)} of ${usd(m.cap_usd, 2)} · ${m.today.calls} call(s) · ${m.today.tokens_in + m.today.tokens_out} tokens`));
     if (m.caps) box.appendChild(make("div", "meta", `${m.free_only ? "Free only: a payment request turns it off · " : ""}today ${m.today.tokens_in.toLocaleString("en-US")} of ${m.caps.tokens_in.toLocaleString("en-US")} input and ${m.today.tokens_out.toLocaleString("en-US")} of ${m.caps.tokens_out.toLocaleString("en-US")} output tokens · at most ${m.caps.rpm} calls a minute`));
@@ -1382,6 +1383,26 @@
       b.addEventListener("click", async () => { b.disabled = true; try { await call("/api/studio/agent/model", "POST", { enabled: !m.enabled }); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });
       box.appendChild(b);
     }
+  }
+  // OpenRouter through the router (src/agent/openrouter.mjs, owner 2026-12-19): its switch (the var OPENROUTER_MODE), the
+  // key, the model, today's spend against the cap, and whether the next call goes out. In record the template is posted.
+  function renderOpenRouter(box, o) {
+    if (!o) return;
+    const head = make("div");
+    const label = o.mode === "off" ? "Off" : !o.has_key ? "No key" : o.mode === "record" ? "Record" : "Live";
+    head.append(badge(o.mode !== "off" && o.has_key && o.gate?.ready ? "green" : "", label), " ", make("b", null, `OpenRouter: ${o.model}`));
+    box.appendChild(head);
+    const what = o.mode === "off" ? "The switch (OPENROUTER_MODE) is off: no call goes to OpenRouter."
+      : !o.has_key ? "The key (OPENROUTER_API_KEY) is set by the owner as a Worker secret; until then no call goes to OpenRouter."
+      : o.mode === "record" ? "Record: the model rewords and the guards check it, but the template is what is posted. Each call's outcome is stored, never its text."
+      : "Live: a rewrite the guards keep is posted.";
+    box.appendChild(make("div", "meta", `${what} Tasks: ${(o.tasks ?? []).join(", ")}. Today (WIB): ${usd(o.today_usd, 4)} of ${usd(o.daily_cap_usd, 2)} · ${o.today_calls} call(s)`));
+    if (o.mode !== "off" && o.has_key && !o.gate?.ready) {
+      const why = { off: "the model is stopped here", budget: "today's cap is reached", paid: "OpenRouter reported no credit", rate: "OpenRouter asked to wait", command_not_read: "Command not read yet", command_off: "Command's CTA row is not on",
+        paid_stop: "the global paid stop is set", no_global_row: "Command has no global row (paid stop not 0)", mode_free_only: "Command's CTA row is not paid_capped" };
+      box.appendChild(make("div", "meta warn", `OpenRouter is blocked: ${why[o.gate?.blocked] ?? o.gate?.blocked}${o.waiting_until ? ` (until ${when(o.waiting_until)})` : ""}`));
+    }
+    if (o.mode !== "off") { const a = make("a", "meta", "Kept rate, last 7 days (JSON)"); a.href = "/api/studio/agent/kept-rate?days=7"; a.target = "_blank"; a.rel = "noopener"; box.appendChild(a); }
   }
   // Claude through the router (src/agent/anthropic.mjs, owner 2026-12-02): the key, the model an approver picked from its
   // price table, the spend left today and in all, and the days left of the credit. Every skip keeps the template.
@@ -1447,7 +1468,7 @@
     head.append(badge(w.mode === "on" ? "green" : "", w.mode === "on" ? "Writing" : "Template"), " ", make("b", null, "Model-worded posts (cta-write)"));
     box.appendChild(head);
     box.appendChild(make("div", "meta", w.mode === "on" ? `The model rewords fresh ${w.kinds.join(", ")} posts from their own facts; any failed guard keeps the template.` : `Off: ${w.why}${w.switched_by ? ` (${w.switched_by}, ${when(w.switched_at)})` : ""}`));
-    for (const x of w.recent ?? []) box.appendChild(make("div", "meta", `${when(x.at)} · ${KIND[x.kind] ?? x.kind} · ${x.action === "written" ? "written" : "template kept"}${x.detail ? ` · ${x.detail}` : ""}`));
+    for (const x of w.recent ?? []) box.appendChild(make("div", "meta", `${when(x.at)} · ${KIND[x.kind] ?? x.kind} · ${x.action === "written" ? "written" : x.action === "write_recorded" ? "measured, template posted" : "template kept"}${x.detail ? ` · ${x.detail}` : ""}`));
     const b = make("button", w.enabled ? "btn outline sm" : "btn primary sm", w.enabled ? "Stop writing: use the templates" : "Let the model word posts"); b.type = "button"; b.disabled = !canEdit;
     if (!canEdit) b.title = "Approvers only";
     b.addEventListener("click", async () => { b.disabled = true; try { await call("/api/studio/agent/write", "POST", { enabled: !w.enabled }); await loadAgent(); } catch (e) { showErr(e); b.disabled = false; } });

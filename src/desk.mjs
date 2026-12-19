@@ -117,6 +117,12 @@ export function ensureDesk(sql) {
   let provider = true;
   try { sql.exec("SELECT provider FROM model_calls LIMIT 0").toArray(); } catch { provider = false; }
   if (!provider) sql.exec("ALTER TABLE model_calls ADD COLUMN provider TEXT");
+  // model_calls.mode, outcome, outcome_reason (owner 2026-12-19, OpenRouter's kept-rate measurement): the provider's
+  // switch at the call ("record" or "live"), and the caller's verdict on the answer: "kept" or "failed" with the guards'
+  // reason. Never the text. Earlier rows have none.
+  let outcome = true;
+  try { sql.exec("SELECT mode, outcome, outcome_reason FROM model_calls LIMIT 0").toArray(); } catch { outcome = false; }
+  if (!outcome) for (const c of ["mode", "outcome", "outcome_reason"]) { try { sql.exec(`ALTER TABLE model_calls ADD COLUMN ${c} TEXT`); } catch { /* already there */ } }
   migrated.add(sql);
 }
 
@@ -925,15 +931,36 @@ export function credsStatus(sql) {
 }
 
 // ---- The CTA agent's model calls (src/agent/router.mjs) ----
-/** Records one model call (never its text). */
+/** Records one model call (never its text). Returns the row's id, for modelOutcome. */
 export function recordModelCall(sql, c, { now = Date.now() } = {}) {
   ensureDesk(sql);
   const n = (v) => Math.max(0, Math.round(Number(v) || 0));
-  sql.exec("INSERT INTO model_calls (at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail, ms, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  const r = rows(sql, "INSERT INTO model_calls (at, purpose, model, status, tokens_in, tokens_out, cost_usd, retention, detail, ms, provider, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     iso(now), clip(c?.purpose, 40) || "unknown", clip(c?.model, 80) || "unknown", clip(c?.status, 40) || "unknown", n(c?.tokens_in), n(c?.tokens_out),
     Math.max(0, Number(c?.cost_usd) || 0), clip(c?.retention ?? "", 20) || null, clip(c?.detail ?? "", 200) || null, Number.isFinite(Number(c?.ms)) && c?.ms != null ? n(c.ms) : null,
-    clip(c?.provider ?? "", 20) || null);
+    clip(c?.provider ?? "", 20) || null, ["record", "live"].includes(c?.mode) ? c.mode : null)[0];
+  return Number(r?.id) || true;
+}
+/**
+ * The caller's verdict on one call's answer (src/agent/router.mjs reportOutcome): whether its guards kept the model's
+ * words, and the reason when they did not (the guards' names, never the text). Set once per call.
+ */
+export function modelOutcome(sql, id, { kept, reason = null } = {}) {
+  ensureDesk(sql);
+  if (!Number.isInteger(Number(id)) || Number(id) <= 0) return false;
+  sql.exec("UPDATE model_calls SET outcome = ?, outcome_reason = ? WHERE id = ? AND outcome IS NULL", kept === true ? "kept" : "failed", clip(String(reason ?? ""), 200) || null, Number(id));
   return true;
+}
+/**
+ * The calls since `sinceIso` grouped for the kept-rate readout (src/agent/kept.mjs keptRate): per purpose, provider,
+ * mode, status, outcome and reason, their count, tokens and cost. Counts only.
+ */
+export function modelOutcomes(sql, { sinceIso, provider = null } = {}) {
+  ensureDesk(sql);
+  const q = `SELECT purpose, COALESCE(provider, 'beam') AS provider, mode, status, outcome, outcome_reason AS reason, COUNT(*) AS calls,
+    COALESCE(SUM(tokens_in), 0) AS tokens_in, COALESCE(SUM(tokens_out), 0) AS tokens_out, COALESCE(SUM(cost_usd), 0) AS cost_usd
+    FROM model_calls WHERE at >= ?${provider ? " AND COALESCE(provider, 'beam') = ?" : ""} GROUP BY 1, 2, 3, 4, 5, 6`;
+  return provider ? rows(sql, q, String(sinceIso ?? ""), String(provider)) : rows(sql, q, String(sinceIso ?? ""));
 }
 /** The calls and their cost since `sinceIso`: every provider's, or one provider's (e.g. "anthropic"). */
 export function modelSpendSince(sql, sinceIso, provider = null) {
@@ -1024,19 +1051,25 @@ export function writeCandidates(sql, { channel, kinds = [], sinceIso } = {}) {
   if (!ks.length || !/^[a-z]{1,20}$/.test(String(channel ?? ""))) return [];
   return rows(sql, `SELECT d.id, d.kind, d.channel, d.text, d.image_url, d.decision_times, d.slides, d.created_at FROM drafts d
     WHERE d.status IN ('pending', 'needs_image') AND d.channel = ? AND d.kind IN (${ks.map(() => "?").join(", ")}) AND d.created_at >= ?
-      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.draft_id = d.id AND e.action IN ('edited', 'written', 'write_kept'))
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.draft_id = d.id AND e.action IN ('edited', 'written', 'write_kept', 'write_recorded'))
     ORDER BY d.created_at ASC LIMIT 10`, String(channel), ...ks, String(sinceIso ?? ""))
     // A carousel's slides come along, so the guardian reads its caption with every slide's words (recheck).
     .map((r) => { const { slides, ...d } = r; let sl = null; try { sl = slides ? JSON.parse(slides) : null; } catch { sl = null; } return { ...d, decision_times: JSON.parse(r.decision_times || "[]"), ...(Array.isArray(sl) ? { slides: sl } : {}) }; });
 }
 /**
  * cta-write's outcome for one draft: the written text (with the guardian's result) replacing the template, event
- * "written" with the template kept in its detail; or the template kept, event "write_kept" with the reason.
+ * "written" with the template kept in its detail; or the template kept, event "write_kept" with the reason; or, while
+ * the model is only measured (`recorded`, OpenRouter in record), the template kept and event "write_recorded" with
+ * what the guards said ("would_keep" or their reasons), never the model's text.
  */
-export function recordWrite(sql, { id, text = null, guardian = null, reason = null, detail = null, actor = "cta-write" }, { now = Date.now() } = {}) {
+export function recordWrite(sql, { id, text = null, guardian = null, reason = null, detail = null, recorded = false, actor = "cta-write" }, { now = Date.now() } = {}) {
   ensureDesk(sql);
   const d = getDraft(sql, id);
   if (!d || !["pending", "needs_image"].includes(d.status)) return { ok: false, error: "not waiting" };
+  if (recorded === true) {
+    event(sql, { at: iso(now), id: d.id, action: "write_recorded", actor: clip(actor, 120), detail: clip(String(reason ?? "would_keep"), 300) });
+    return { ok: true, written: false, recorded: true };
+  }
   if (typeof text === "string" && text.trim()) {
     sql.exec("UPDATE drafts SET text = ?, guardian = ? WHERE id = ? AND status IN ('pending', 'needs_image')", text, JSON.stringify(guardian ?? d.guardian ?? null), d.id);
     event(sql, { at: iso(now), id: d.id, action: "written", actor: clip(actor, 120), detail: clip(`${detail ? `${detail}; ` : ""}template: ${d.text}`, 1200) });
@@ -1048,7 +1081,7 @@ export function recordWrite(sql, { id, text = null, guardian = null, reason = nu
 /** The latest cta-write outcomes, newest first (the studio's Agent page). */
 export function recentWrites(sql, { limit = 20 } = {}) {
   ensureDesk(sql);
-  return rows(sql, "SELECT e.at, e.draft_id AS id, e.action, e.detail, d.kind, d.channel FROM events e JOIN drafts d ON d.id = e.draft_id WHERE e.action IN ('written', 'write_kept') ORDER BY e.at DESC LIMIT ?", Math.max(1, Math.min(100, Number(limit) || 20)))
+  return rows(sql, "SELECT e.at, e.draft_id AS id, e.action, e.detail, d.kind, d.channel FROM events e JOIN drafts d ON d.id = e.draft_id WHERE e.action IN ('written', 'write_kept', 'write_recorded') ORDER BY e.at DESC LIMIT ?", Math.max(1, Math.min(100, Number(limit) || 20)))
     .map((r) => ({ ...r, detail: r.action === "written" ? String(r.detail ?? "").replace(/; template: [\s\S]*$|^template: [\s\S]*$/, "") : r.detail }));
 }
 

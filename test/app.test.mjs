@@ -12,7 +12,7 @@ import { ABOUT_LEDE } from "../src/agent/write.mjs";
 import { resetKeyCacheForTests } from "../src/access.mjs";
 import { CONNECT_SECRETS } from "../src/oauth.mjs";
 import { AGENT_SECRETS, KERNEL_AGENT, KERNEL_CAPABILITIES } from "../src/agent/router.mjs";
-import { recheck, expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, putReelCheck, endReelCheck, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
+import { recheck, expireStale, expireDraft, addDrafts, listDrafts, getDraft, draftEvents, decideDraft, recordPublish, requeueFailed, deskCounts, channelStatusCounts, storedToken, storeToken, draftIdsWithPrefix, kindCountsSince, publishedPosts, draftsNeedingImage, attachImage, attachSlides, framesPublished, mediaOf, noteDraft, publishedSince, saveMetrics, storedSettings, saveChannelSettings, channelCountsSince, searchDrafts, editDraft, duplicateDraft, calendarMonth, listMedia, nextApproved, approvedCounts, claimSlot, slotOutcome, recentSlots, addLink, getLink, countClick, listLinks, listHashtagSets, saveHashtagSet, studioSetting, saveStudioSetting, kindMixSince, addAbTest, listAbTests, measuredPosts, copiedSince, putOAuthState, takeOAuthState, saveConnection, connectionsOf, removeConnection, saveCreds, credsOf, credsStatus, recordModelCall, modelOutcome, modelOutcomes, modelSpendSince, recentModelCalls, replySeen, answeredInThread, repliesSentSince, recordReply, recentReplies, forgetReplies, commentedPost, commentsSentSince, authorCommentedSince, recordComment, recentComments, autoCandidates, writeCandidates, recordWrite, recentWrites, claimPublish, failStuckPublishing, STUCK_NOTE, putReelCheck, endReelCheck, draftsWithPrefixSince, ARCHIVE_LAST_CHANNELS, postKey, onePatternPost } from "../src/desk.mjs";
 import { editCheck } from "../src/compose.mjs";
 import { publishX, publishTelegram, publishTo } from "../src/publishers.mjs";
 import { CHANNELS, CHANNEL_SPECS } from "../src/channels.mjs";
@@ -59,7 +59,7 @@ function deskStub() {
     autoCandidates: async (i) => autoCandidates(sql, i),
     writeCandidates: async (i) => writeCandidates(sql, i), recordWrite: async (i, now) => recordWrite(sql, i, { now }), recentWrites: async (n) => recentWrites(sql, { limit: n }),
     replySeen: async (id) => replySeen(sql, id), answeredInThread: async (p, a) => answeredInThread(sql, p, a), repliesSentSince: async (s) => repliesSentSince(sql, s), recordReply: async (r) => recordReply(sql, r), recentReplies: async (n) => recentReplies(sql, { limit: n }), forgetReplies: async (b) => forgetReplies(sql, b),
-    recordModelCall: async (i, now) => recordModelCall(sql, i, { now }), modelSpendSince: async (s, p) => modelSpendSince(sql, s, p ?? null), recentModelCalls: async (n) => recentModelCalls(sql, { limit: n }),
+    recordModelCall: async (i, now) => recordModelCall(sql, i, { now }), modelOutcome: async (id, v) => modelOutcome(sql, id, v ?? {}), modelOutcomes: async (i) => modelOutcomes(sql, i ?? {}), modelSpendSince: async (s, p) => modelSpendSince(sql, s, p ?? null), recentModelCalls: async (n) => recentModelCalls(sql, { limit: n }),
     studioSetting: async (k) => studioSetting(sql, k), saveStudioSetting: async (i, now) => saveStudioSetting(sql, i, { now }), kindMix: async (f, t) => kindMixSince(sql, f, t),
     addAbTest: async (i, now) => { addAbTest(sql, i, { now }); return true; }, abTests: async () => listAbTests(sql), measuredPosts: async () => measuredPosts(sql), copiedSince: async (s) => copiedSince(sql, s),
     putOAuthState: async (i, now) => putOAuthState(sql, i, { now }), takeOAuthState: async (i, now) => takeOAuthState(sql, i, { now }),
@@ -2143,4 +2143,135 @@ test("Instagram's budget (owner 2026-12-08): a limit error holds Instagram for 6
   const r3 = await publishDraft(e, getDraft(d.sql, "h2:instagram"), { now: T0 + 7_200_000, fetcher, slot: true });
   assert.deepEqual([r3.status, r3.held], ["expired", "ig_daily_cap"]);
   assert.equal(calls.length, 0);
+});
+
+// OpenRouter (owner 2026-12-19: "CTA ikut OpenRouter, lanjutkan PR"): the provider's own cases are in test/openrouter.test.mjs;
+// here the Worker's whole run, in record (measured, the template posted) and in live.
+const OR_KERNEL = { syscall: async (agent, cap) => (cap === "model_router.status" ? { outcome: "succeeded", result: { schema: "model_router.status.v1", system: "cta", state: { state: "on", mode: "paid_capped", paid_cap_usd: 10 }, global: { paid_off: false } } } : { outcome: "succeeded", result: {} }) };
+const orAnswer = (content) => Response.json({ id: "gen-1", model: "openai/gpt-oss-120b", choices: [{ finish_reason: "stop", message: { role: "assistant", content } }], usage: { prompt_tokens: 300, completion_tokens: 90, cost: 0.0001 } });
+const orCalls = (d) => d.sql.exec("SELECT purpose, provider, model, status, mode, outcome, outcome_reason, cost_usd, detail FROM model_calls ORDER BY id").toArray();
+
+test("OpenRouter in record, end to end: the run measures the rewrite and posts the template; the kept-rate readout counts it; live posts the kept rewrite; off asks nothing", async () => {
+  resetKeyCacheForTests();
+  const base = { CONTENT_PUBLISH: "on", PUBLISH_CHANNELS: "threads", THREADS_ACCESS_TOKEN: "T", THREADS_USER_ID: "77", OPENROUTER_API_KEY: "or-test", AGENTS: OR_KERNEL };
+  const { env: e, d } = env({ ...base, OPENROUTER_MODE: "record" });
+  const T0 = Date.parse("2026-12-18T06:00:00Z"); // in the past: the studio token of this file expires ten minutes after the real clock
+  const TEMPLATE = "Education · Pattern breakout · XAUUSD H1\nRounding Top · direction down\n\nBreakout line 3570.54\nThe pattern fails if an H1 candle closes back above 3689.87.\nPrice when read: 3555.10 · 12:09 AM UTC\n\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
+  const GOOD = "Rounding Top, direction down.\n\nThe breakout line is at 3570.54.\nIt fails if an H1 candle closes back above 3689.87.\nPrice when read: 3555.10 at 12:09 AM UTC.";
+  addDrafts(d.sql, [
+    { id: "pattern:a:threads", channel: "threads", kind: "pattern", text: TEMPLATE, status: "pending" },
+    { id: "pattern:b:threads", channel: "threads", kind: "pattern", text: TEMPLATE.replace("Rounding Top", "Double Top"), status: "pending" }
+  ], { now: T0 });
+  const answers = [GOOD, GOOD.replace("Rounding Top", "Double Top") + " Target 3427.31."];
+  const posted = [], asked = [];
+  const fetcher = async (url, init) => {
+    const u = String(url);
+    if (u === "https://openrouter.ai/api/v1/chat/completions") { asked.push(JSON.parse(init.body)); return orAnswer(JSON.stringify({ body: answers.shift(), skip: false })); }
+    if (u.includes("/me?")) return Response.json({ id: "77" });
+    if (u.endsWith("/77/threads")) { posted.push(Object.fromEntries(new URLSearchParams(String(init.body)))); return Response.json({ id: "c1" }); }
+    if (u.includes("/c1?")) return Response.json({ status: "FINISHED" });
+    if (u.endsWith("/threads_publish")) return Response.json({ id: "p1" });
+    if (u.includes("threads_publishing_limit")) return Response.json({ data: [{ quota_usage: 0, config: { quota_total: 250 } }] });
+    throw new Error(`unexpected ${u}`);
+  };
+  const person = await jwt({ email: "owner@example.com", sub: "u1" });
+  const get = async (ee, path, at) => (await handle(req(path, { token: person }), ee, { ...opts, now: at / 1000 })).json();
+  saveStudioSetting(d.sql, { key: "agent_model", value: { enabled: true }, actor: "owner" }, { now: T0 });
+  saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" }, { now: T0 });
+  saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true }, actor: "owner" }, { now: T0 });
+  const r = await runSchedule(e, { now: T0 + 5 * 60_000, fetcher });
+  assert.deepEqual([r.written.written, r.written.kept, r.written.recorded, r.written.would_keep], [0, 0, 2, 1], JSON.stringify(r.written));
+  assert.equal(asked.length, 2);
+  assert.deepEqual([asked[0].model, asked[0].reasoning, asked[0].provider, asked[0].response_format.type], ["openai/gpt-oss-120b", { effort: "low" }, { data_collection: "deny" }, "json_schema"]);
+  // Both go out with the template's words: record never posts the model's text.
+  assert.deepEqual(r.auto.map((x) => [x.id, x.publish]).sort(), [["pattern:a:threads", "published"], ["pattern:b:threads", "published"]]);
+  assert.equal(posted.length, 2);
+  assert.ok(posted.every((p) => p.text.includes("Breakout line 3570.54") && !p.text.includes("The breakout line is at") && !p.text.includes("Target")), JSON.stringify(posted));
+  assert.deepEqual(draftEvents(d.sql, "pattern:a:threads").map((x) => x.action).sort(), ["approved", "drafted", "published", "publishing", "write_recorded"]);
+  assert.equal(draftEvents(d.sql, "pattern:a:threads").find((x) => x.action === "write_recorded").detail, "would_keep");
+  assert.match(draftEvents(d.sql, "pattern:b:threads").find((x) => x.action === "write_recorded").detail, /number_added/);
+  const rows = orCalls(d);
+  assert.deepEqual(rows.map((c) => [c.purpose, c.provider, c.model, c.status, c.mode, c.outcome, c.cost_usd]), [
+    ["write:threads", "openrouter", "openai/gpt-oss-120b", "ok", "record", "kept", 0.0001],
+    ["write:threads", "openrouter", "openai/gpt-oss-120b", "ok", "record", "failed", 0.0001]]);
+  assert.match(rows[1].outcome_reason, /number_added/);
+  const stored = JSON.stringify([rows, draftEvents(d.sql, "pattern:a:threads"), draftEvents(d.sql, "pattern:b:threads")]);
+  assert.ok(!stored.includes("The breakout line is at") && !stored.includes("Target 3427.31") && !stored.includes("or-test"), "never the model's text, never the key");
+  assert.equal((await runSchedule(e, { now: T0 + 10 * 60_000, fetcher })).written, undefined, "each draft is measured once");
+  assert.equal(asked.length, 2);
+  // The readout: per task and channel, counts and dollars only.
+  const kr = await get(e, "/api/studio/agent/kept-rate?days=1", T0 + 11 * 60_000);
+  assert.deepEqual([kr.days, kr.provider, kr.openrouter], [1, "all", { mode: "record", has_key: true, model: "openai/gpt-oss-120b", tasks: ["write", "slides", "frames", "reel", "audit_summary"], daily_cap_usd: 1 }]);
+  assert.equal(kr.rows.length, 1);
+  const row = kr.rows[0];
+  assert.deepEqual([row.task, row.channel, row.provider, row.mode, row.calls, row.answered, row.kept, row.failed, row.kept_pct, row.usd], ["write", "threads", "openrouter", "record", 2, 2, 1, 1, 50, 0.0002]);
+  assert.ok(row.reasons.some((x) => x.reason === "number_added" && x.calls === 1), JSON.stringify(row.reasons));
+  assert.deepEqual([kr.total.calls, kr.total.kept, kr.total.kept_pct], [2, 1, 50]);
+  assert.ok(!JSON.stringify(kr).includes("3570.54") && !JSON.stringify(kr).includes("or-test"));
+  assert.equal((await get(e, "/api/studio/agent/kept-rate?days=1&provider=anthropic", T0 + 11 * 60_000)).rows.length, 0);
+  assert.equal((await get(e, "/api/studio/agent/kept-rate?days=99", T0 + 11 * 60_000)).days, 30);
+  assert.equal((await handle(req("/api/studio/agent/kept-rate"), e, opts)).status, 403, "studio only: no token, no readout");
+  assert.equal((await handle(req("/api/studio/agent/kept-rate", { method: "POST", body: {}, token: person }), e, opts)).status, 405, "read only");
+  // The studio's Agent tab: the switch, the spend against $1, the measured writes.
+  const page = await get(e, "/api/studio/agent", T0 + 12 * 60_000);
+  assert.deepEqual([page.model.openrouter.mode, page.model.openrouter.has_key, page.model.openrouter.today_calls, page.model.openrouter.today_usd, page.model.openrouter.daily_cap_usd, page.model.openrouter.gate.ready],
+    ["record", true, 2, 0.0002, 1, true]);
+  assert.deepEqual(page.write.recent.map((x) => x.action), ["write_recorded", "write_recorded"]);
+  assert.ok(!JSON.stringify(page).includes("or-test"));
+  // Live (the owner's flip, never a session's): the kept rewrite is what goes out.
+  const liveEnv = { ...e, OPENROUTER_MODE: "live" };
+  addDrafts(d.sql, [{ id: "pattern:c:threads", channel: "threads", kind: "pattern", text: TEMPLATE, status: "pending" }], { now: T0 + 20 * 60_000 });
+  answers.push(GOOD);
+  const live = await runSchedule(liveEnv, { now: T0 + 25 * 60_000, fetcher });
+  assert.deepEqual([live.written.written, live.written.kept, live.written.recorded], [1, 0, undefined], JSON.stringify(live.written));
+  assert.ok(posted.at(-1).text.includes("The breakout line is at 3570.54."), "the written text went out");
+  assert.deepEqual(orCalls(d).at(-1).mode, "live");
+  assert.equal(orCalls(d).at(-1).outcome, "kept");
+  // Off (the code's default): no call to OpenRouter; with no other key the template stays.
+  const offEnv = { ...e, OPENROUTER_MODE: undefined };
+  addDrafts(d.sql, [{ id: "pattern:d:threads", channel: "threads", kind: "pattern", text: TEMPLATE, status: "pending" }], { now: T0 + 30 * 60_000 });
+  answers.push("should never be asked");
+  await runSchedule(offEnv, { now: T0 + 35 * 60_000, fetcher });
+  assert.equal(answers.length, 1, "no model call");
+  assert.equal(asked.length, 3);
+  assert.ok(posted.at(-1).text.includes("Breakout line 3570.54"));
+});
+
+test("OpenRouter in record for a carousel's slides and a reel's words: asked and judged, the template's words stay; live uses the kept ones", async () => {
+  const { carouselDraft } = await import("../src/agent/carousel.mjs");
+  const { checkContentDraft } = await import("../src/guardian.mjs");
+  const { BRANDS } = await import("../src/brands.mjs");
+  const brand = BRANDS.cryptophys ?? Object.values(BRANDS)[0];
+  const CLOSE = "2026-12-01T22:00:00.000Z", at = Date.parse("2026-12-01T22:09:00Z");
+  const A = { price: 4118.4, closed: { D1: CLOSE }, zones_by_chart: { D1: [{ role: "supply", low: 4151.8, high: 4155, metrics: [] }, { role: "demand", low: 4060, high: 4065.5, metrics: [] }] } };
+  const draft = () => carouselDraft(A, CLOSE, "threads", { check: ({ text }) => checkContentDraft({ text, chart: true, decisionTimes: [], allowLevels: true, now: at }) });
+  const { env: e, d } = env({ OPENROUTER_API_KEY: "or-test", OPENROUTER_MODE: "record", AGENTS: OR_KERNEL, PUBLIC_DELAY_HOURS: "0" });
+  saveStudioSetting(d.sql, { key: "agent_replies", value: { about_lede_ok: true }, actor: "owner" });
+  saveStudioSetting(d.sql, { key: "agent_write", value: { enabled: true, kinds: ["carousel", "key_levels"] }, actor: "owner" }, { now: at });
+  const user = (init) => JSON.parse(JSON.parse(init.body).messages.find((m) => m.role === "user").content);
+  const slidesFetch = async (u, init) => orAnswer(JSON.stringify({ slides: user(init).slides.map((x) => ({ n: x.n, title: x.n === 1 ? "Gold after the daily close" : x.title, body: x.body })) }));
+  // Slides, record: one call, its verdict kept, the template's slides unchanged.
+  const rec = [draft()];
+  const before = JSON.stringify(rec[0].slides);
+  const r = await rewordCards(e, desk(e), rec, { now: at, closed: CLOSE, fetcher: slidesFetch });
+  assert.deepEqual([r.length, r[0].recorded, r[0].would_keep, r[0].would_write], [1, true, true, [1]], JSON.stringify(r));
+  assert.equal(JSON.stringify(rec[0].slides), before, "record: the template's slides are what is rendered");
+  assert.deepEqual(orCalls(d).map((c) => [c.purpose, c.provider, c.mode, c.outcome]), [["slides:threads", "openrouter", "record", "kept"]]);
+  // Slides, live: the kept title is applied.
+  const liveEnv = { ...e, OPENROUTER_MODE: "live" };
+  const on = [draft()];
+  const lr = await rewordCards(liveEnv, desk(liveEnv), on, { now: at, closed: CLOSE, fetcher: slidesFetch });
+  assert.deepEqual(lr[0].written, [1]);
+  assert.equal(on[0].slides[0].title, "Gold after the daily close");
+  // The reel's words: record returns none (the template's words are spoken), and keeps the verdict either way.
+  const text = "Education · XAUUSD key-level map · Tuesday, 1 December 2026\nPrice when read: 4118.40\n\nSupply zones (sell area):\n• 4124.00–4125.00 (1H)\n\nDemand zones (buy area):\n• 4101.00–4104.50 (1H)\n\nChart by TradingView.\nEducational analysis by Cryptophys. Not an invitation to buy or sell, and not financial advice.";
+  const reel = { id: "levels:H1:test:youtube", kind: "key_levels", channel: "youtube", text, decision_times: "[]", status: "needs_video" };
+  const reelFetch = (title) => async (u, init) => orAnswer(JSON.stringify({ title, lines: user(init).lines }));
+  assert.equal(await reelWords(e, reel, brand, { now: at, fetcher: reelFetch("Gold map, 1 December 2026") }), null, "record: the template's words");
+  assert.equal(await reelWords(e, reel, brand, { now: at, fetcher: reelFetch("Risk-free map, 1 December 2026") }), null);
+  assert.deepEqual(orCalls(d).filter((c) => c.purpose === "reel:youtube").map((c) => [c.mode, c.outcome]), [["record", "kept"], ["record", "failed"]]);
+  assert.equal((await reelWords(liveEnv, reel, brand, { now: at, fetcher: reelFetch("Gold map, 1 December 2026") })).title, "Gold map, 1 December 2026", "live: the kept words");
+  // A reply, a comment and the narration never reach OpenRouter, in record or live.
+  for (const ee of [e, liveEnv]) assert.equal(await voiceFor(ee, reel, brand, { now: at, fetcher: async (u) => { throw new Error(`unexpected ${u}`); } }).then((v) => v?.provider ?? null).catch((x) => `threw ${x.message}`), null);
+  assert.ok(!orCalls(d).some((c) => /^(reply|comment|narration)/.test(c.purpose)));
 });

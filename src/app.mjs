@@ -26,7 +26,9 @@ import { agentChecks } from "./agent/checks.mjs";
 import { publishText } from "./agent/humanizer.mjs";
 import { auditChannel, planChannel } from "./agent/audit.mjs";
 import { AGENT_CHANNELS, agentChannels } from "./agent/rules.mjs";
-import { modelStatus, askModel, MODEL_STOPS } from "./agent/router.mjs";
+import { modelStatus, askModel, reportOutcome, MODEL_STOPS } from "./agent/router.mjs";
+import { openrouterConfig, OPENROUTER_TASKS } from "./agent/openrouter.mjs";
+import { keptRate } from "./agent/kept.mjs";
 import { checkAnthropicSetting, ANTHROPIC_SETTING } from "./agent/anthropic.mjs";
 import { dueNow, autoAt, AUTO_ACTOR } from "./agent/auto-approve.mjs";
 import { runReplies, replyMode, REPLY_CHANNELS, REPLY_CAPS, REPLY_WINDOW_DAYS, KEEP_DAYS, DRY_RUN_HOURS } from "./agent/replies.mjs";
@@ -650,7 +652,7 @@ export async function runSchedule(env, { now = Date.now(), fetcher } = {}) {
       slots.push({ channel, slot: slot.key, id: draft.id, outcome, ...(r?.held ? { held: r.held } : {}) });
     }
   }
-  return { status: "ran", slots, ...(auto.length ? { auto } : {}), ...(written?.status === "ran" && (written.written || written.kept) ? { written } : written?.status === "error" ? { written } : {}) };
+  return { status: "ran", slots, ...(auto.length ? { auto } : {}), ...(written?.status === "ran" && (written.written || written.kept || written.recorded) ? { written } : written?.status === "error" ? { written } : {}) };
 }
 
 /**
@@ -859,7 +861,7 @@ async function rpc(fn, failure) {
 }
 
 const isStudio = (path) => path === "/studio" || path.startsWith("/studio/") || path.startsWith("/api/studio/");
-const STUDIO_ROUTES = ["/api/studio/harmonic-outcomes", "/api/studio/harmonic-check", "/api/studio/harmonic-card", "/api/studio/agent/comments", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
+const STUDIO_ROUTES = ["/api/studio/harmonic-outcomes", "/api/studio/harmonic-check", "/api/studio/harmonic-card", "/api/studio/agent/comments", "/api/studio/agent/kept-rate", "/api/studio/agent/profile", "/api/studio/agent/replies", "/api/studio/agent/model", "/api/studio/agent/anthropic", "/api/studio/agent/reel-check", "/api/studio/agent/write", "/api/studio/agent", "/api/studio/connections", "/api/studio/connect/app", "/api/studio/connect/token", "/api/studio/connect/start", "/api/studio/connect/disconnect", "/api/studio/connect/check", "/api/studio/growth", "/api/studio/links", "/api/studio/hashtag-sets", "/api/studio/mix", "/api/studio/schedule", "/api/studio/library", "/api/studio/edit", "/api/studio/duplicate", "/api/studio/calendar", "/api/studio/media-library", "/api/studio/templates", "/api/studio/check", "/api/studio/compose", "/api/studio/settings", "/api/studio/performance", "/api/studio/insights-now", "/api/studio/drafts", "/api/studio/draft", "/api/studio/preview", "/api/studio/status", "/api/studio/decide", "/api/studio/publish-now", "/api/studio/draft-now", "/api/studio/render-now", "/api/studio/media", "/api/studio/whoami"];
 /** The public origin of the cards Instagram fetches (GET /media/<id>.jpg). */
 export const originOf = (env) => String(env?.PUBLIC_ORIGIN || "https://cta.cryptophys.work").replace(/\/+$/, "");
 const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|webm|mp4)$/;
@@ -1293,6 +1295,22 @@ export async function handle(request, env, { fetchImpl = fetch, now, launch, cac
       // its charts, the patterns per chart and state, and what the 5-minute pass would draft and skip (and why) for a
       // channel taking every chart. An approver opens it in the browser (or a service token reads it); no draft, no
       // write, no post, whether the kind is on or off.
+      // The kept-rate readout (owner 2026-12-19, OpenRouter's measurement before `write` goes live; src/agent/kept.mjs),
+      // studio only and read only: per task and channel over the last `days` (1 to 30, default 7), the calls, how many
+      // answers the guards kept, the top reasons the others failed, and the dollars. Counts only: no prompt, no answer.
+      if (route === "GET /api/studio/agent/kept-rate") {
+        return rpc(async () => {
+          const at = now ? now * 1000 : Date.now();
+          const days = Math.min(30, Math.max(1, Math.round(Number(url.searchParams.get("days")) || 7)));
+          const asked = String(url.searchParams.get("provider") ?? "").trim().toLowerCase();
+          const provider = /^[a-z]{1,20}$/.test(asked) && asked !== "all" ? asked : null;
+          const since = new Date(at - days * 86_400_000).toISOString();
+          const cfg = openrouterConfig(env);
+          return { since, days, provider: provider ?? "all", openrouter: { mode: cfg.mode, has_key: cfg.has_key, model: cfg.model, tasks: [...OPENROUTER_TASKS], daily_cap_usd: cfg.daily_usd },
+            ...keptRate(await desk(env).modelOutcomes({ sinceIso: since, provider })),
+            note: "Counts only. kept: the guards kept the model's words. In record the template is posted either way." };
+        }, "kept_rate_failed");
+      }
       // The harmonic outcome log (owner 2026-12-04: "ya, buat PR pencatat hasil harmonic"), studio only: the counts per
       // chart and per trend at posting, and the rows; an approver (or a service token) reads it; an approver switches it.
       if (route === "GET /api/studio/harmonic-outcomes") {
@@ -1690,10 +1708,18 @@ export async function rewordCards(env, d, drafts, { now = Date.now(), closed = n
     const m = await askModel(env, store, { purpose: `${x.kind === STORY_KIND ? "frames" : "slides"}:${x.channel}`, messages: slidesPrompt(x.kind, x.slides), maxTokens: 2000, effort: SLIDES_EFFORT, schema: SLIDES_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
     if (!m.ok) { out.push({ id: x.id, kept: m.skipped ?? "no_model" }); if (MODEL_STOPS.includes(m.skipped)) break; continue; }
     const r = rewordSlides(x.kind, x.slides, m.json, { caption: x.text, check });
+    // What the draft would become, checked before anything changes: a story's description follows its frames' titles.
+    const text = r.written.length && x.kind === STORY_KIND && closed ? storyText(r.slides, closed) : x.text;
+    const guardian = r.written.length ? check({ text: carouselText(text, r.slides) }) : null;
+    const fails = [...new Set(Object.values(r.kept).flatMap((v) => String(v).split(",")))];
+    const why = r.reverted ? `reverted_${r.reverted}` : !r.written.length ? (fails.join(",") || "unchanged") : !guardian.pass ? "guardian" : null;
+    await reportOutcome(store, m, { kept: !why, reason: why });
+    // Measured only (the model's switch is "record"): the template's slides stay.
+    if (m.record === true) { out.push({ id: x.id, recorded: true, would_keep: !why, would_write: why ? [] : r.written, kept: r.kept, ...(why ? { why } : {}) }); continue; }
     if (r.written.length) {
       x.slides = r.slides;
-      if (x.kind === STORY_KIND && closed) x.text = storyText(r.slides, closed);
-      x.guardian = check({ text: carouselText(x.text, x.slides) });
+      x.text = text;
+      x.guardian = guardian;
       x.status = x.guardian.pass ? "needs_image" : "blocked";
     }
     out.push({ id: x.id, written: r.written, kept: r.kept, ...(r.reverted ? { reverted: r.reverted } : {}) });
@@ -1714,14 +1740,20 @@ export async function reelWords(env, draft, brand, { now = Date.now(), disclaime
   if (mode.mode !== "on" || !mode.kinds.includes(draft.kind === "reel" ? "key_levels" : draft.kind)) return null;
   const script = videoScript(draft, brand, { disclaimers });
   if (!script.lines.length) return null;
-  const m = await askModel(env, modelStore(env, now), { purpose: `reel:${draft.channel}`, messages: reelPrompt(script), maxTokens: 2000, effort: REEL_EFFORT, schema: REEL_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
+  const store = modelStore(env, now);
+  const m = await askModel(env, store, { purpose: `reel:${draft.channel}`, messages: reelPrompt(script), maxTokens: 2000, effort: REEL_EFFORT, schema: REEL_SCHEMA, now, ...(fetcher ? { fetcher } : {}) });
   if (!m.ok) return null;
   const r = rewordReel(script, m.json, { layout: videoLayout(script.chart.height) });
   // The guardian on the caption with the reel's title and every line (orchestrator 2026-12-02, #131): Claude's words are
   // rendered into the public video, so they pass the same check as every public word; else the template's, whole.
   let reverted = r.reverted ?? null;
   if (r.written.length && !reverted && !recheck({ ...draft, reel_words: { title: r.title, lines: r.lines } }, { delayHours: delayOf(env), now }).pass) reverted = "guardian";
-  console.log("cta_reel_written", JSON.stringify({ id: draft.id, written: reverted ? [] : r.written, kept: r.kept, ...(reverted ? { reverted } : {}) }));
+  const fails = [...new Set(Object.values(r.kept).flatMap((v) => String(v).split(",")))];
+  const why = reverted ? `reverted_${reverted}` : !r.written.length ? (fails.join(",") || "unchanged") : null;
+  await reportOutcome(store, m, { kept: !why, reason: why });
+  console.log("cta_reel_written", JSON.stringify({ id: draft.id, written: reverted ? [] : r.written, kept: r.kept, ...(reverted ? { reverted } : {}), ...(m.record === true ? { recorded: true } : {}) }));
+  // Measured only (the model's switch is "record"): the video keeps the template's words.
+  if (m.record === true) return null;
   return r.written.length && !reverted ? { title: r.title, lines: r.lines } : null;
 }
 
@@ -1839,7 +1871,8 @@ export async function reelCheckQueued(env, { launch, now = Date.now(), check = r
 /** The router's store on the Desk (src/agent/router.mjs): the switch, the call log and the spend. */
 export const modelStore = (env, now = Date.now()) => {
   const d = desk(env);
-  return { setting: (k) => d.studioSetting(k), saveSetting: (i) => d.saveStudioSetting(i, now), record: (c) => d.recordModelCall(c, now), spendSince: (s, p) => d.modelSpendSince(s, p ?? null), recent: (n) => d.recentModelCalls(n) };
+  return { setting: (k) => d.studioSetting(k), saveSetting: (i) => d.saveStudioSetting(i, now), record: (c) => d.recordModelCall(c, now), spendSince: (s, p) => d.modelSpendSince(s, p ?? null), recent: (n) => d.recentModelCalls(n),
+    outcome: (id, v) => d.modelOutcome(id, v) };
 };
 /**
  * cta-write (src/agent/write.mjs), at each scheduler run while it is on: rewords up to 3 fresh template drafts per
@@ -1858,18 +1891,22 @@ export async function agentWrite(env, { now = Date.now(), fetcher } = {}) {
       candidates: () => d.writeCandidates({ channel, kinds: mode.kinds.filter((k) => TEXT_KINDS.includes(k)), sinceIso: new Date(now - WRITE_WINDOW_MINUTES * 60_000).toISOString() }),
       ask: (messages) => askModel(env, store, { purpose: `write:${channel}`, messages, maxTokens: 1200, effort: WRITE_EFFORT, schema: WRITE_SCHEMA, now, ...(fetcher ? { fetcher } : {}) }),
       check: (x) => recheck(x, { delayHours: delayOf(env), now }),
-      record: ({ draft, ...x }) => d.recordWrite({ ...x, ...(x.text && draft ? { guardian: recheck({ ...draft, text: x.text }, { delayHours: delayOf(env), now }) } : {}), actor: WRITE_ACTOR }, now)
+      record: ({ draft, ...x }) => d.recordWrite({ ...x, ...(x.text && draft ? { guardian: recheck({ ...draft, text: x.text }, { delayHours: delayOf(env), now }) } : {}), actor: WRITE_ACTOR }, now),
+      outcome: (m, v) => reportOutcome(store, m, v)
     });
     out.channels[channel] = r; out.written += r.written; out.kept += r.kept;
+    if (r.recorded) { out.recorded = (out.recorded ?? 0) + r.recorded; out.would_keep = (out.would_keep ?? 0) + (r.would_keep ?? 0); }
     if (r.stopped) { out.stopped = r.stopped; break; }
   }
   if (out.stopped) console.log("cta_write_status", JSON.stringify({ status: "skipped", why: out.stopped, written: out.written, kept: out.kept }));
+  // Measured only: one line a run with the counts (the template went out for each).
+  if (out.recorded) console.log("cta_write_status", JSON.stringify({ status: "recorded", recorded: out.recorded, would_keep: out.would_keep ?? 0 }));
   return out;
 }
 
 /** The Audit's weekly summary (src/agent/weekly.mjs), at the daily run: once a WIB week per channel the agent manages, only with the model's key. */
 export async function agentWeekly(env, { now = Date.now(), fetcher } = {}) {
-  if (!String(env?.REFLECTION_API_KEY ?? "").trim() && !String(env?.ANTHROPIC_API_KEY ?? "").trim()) return { status: "no_key" };
+  if (!String(env?.REFLECTION_API_KEY ?? "").trim() && !String(env?.ANTHROPIC_API_KEY ?? "").trim() && !String(env?.OPENROUTER_API_KEY ?? "").trim()) return { status: "no_key" };
   const posts = await desk(env).measuredPosts();
   const out = {};
   for (const channel of AGENT_CHANNELS) out[channel] = await weeklySummary(env, modelStore(env, now), posts, { channel, now, ...(fetcher ? { fetcher } : {}) });
