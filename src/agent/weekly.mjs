@@ -4,7 +4,7 @@
 // thrown away (the model adds nothing), and so is one that reads as advice about buying or selling.
 import { auditChannel } from "./audit.mjs";
 import { rulesOf } from "./rules.mjs";
-import { askModel } from "./router.mjs";
+import { askModel, reportOutcome } from "./router.mjs";
 
 /** The studio setting a channel's summary is kept under. */
 export const summaryKey = (channel) => `agent_audit_summary:${channel}`;
@@ -40,7 +40,14 @@ export async function weeklySummary(env, store, posts, { channel = "threads", no
     ]
   });
   if (!r.ok) return { status: "no_summary", week: audit.week.from, ...(r.skipped ? { skipped: r.skipped } : { error: r.error }) };
-  if (!summaryOk(r.text, facts)) return { status: "summary_refused", week: audit.week.from };
-  await store.saveSetting({ key, value: { week: audit.week.from, text: r.text, model: "beam" }, actor: "cta-agent" });
+  const ok = summaryOk(r.text, facts);
+  await reportOutcome(store, r, { kept: ok, reason: ok ? null : "summary_refused" });
+  // Measured only (the model's switch is "record"): the week is marked done with no text, so it is asked once.
+  if (r.record === true) {
+    await store.saveSetting({ key, value: { week: audit.week.from, text: null, recorded: true, would_keep: ok }, actor: "cta-agent" });
+    return { status: "recorded", week: audit.week.from, would_keep: ok, cost_usd: r.cost_usd };
+  }
+  if (!ok) return { status: "summary_refused", week: audit.week.from };
+  await store.saveSetting({ key, value: { week: audit.week.from, text: r.text, model: r.provider ?? (r.model ? "claude" : "beam") }, actor: "cta-agent" });
   return { status: "written", week: audit.week.from, cost_usd: r.cost_usd };
 }

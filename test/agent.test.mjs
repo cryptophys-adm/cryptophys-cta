@@ -174,7 +174,7 @@ test("AG6 the model router: the key, the switch, the daily cap, Reflection's ref
   const msgs = [{ role: "user", content: "hi" }];
   const answer = (status, body, retention = "zero") => async (url, init) => { answer.last = { url, init }; return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "reflection-data-retention": retention } }); };
   assert.deepEqual(MODEL_DEFAULTS, { base: "https://api.reflection.ai/openai/v1", model: "Beam-1.0-501B-A23B", daily_usd: 1, price_in: 0.4, price_out: 1.2, free_only: true, tokens_in_day: 1_000_000, tokens_out_day: 200_000, rpm: 20 });
-  assert.deepEqual(AGENT_SECRETS, ["REFLECTION_API_KEY", "ANTHROPIC_API_KEY"]);
+  assert.deepEqual(AGENT_SECRETS, ["REFLECTION_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]);
   assert.deepEqual(await askModel({}, store(), { purpose: "t", messages: msgs, fetcher: () => { throw new Error("no call"); } }), { ok: false, skipped: "no_key" });
   // Command's CTA row is the switch (owner 2026-11-27: "usulan saya"): without the kernel binding, off.
   assert.deepEqual(await askModel({ REFLECTION_API_KEY: "rk-test" }, store(), { purpose: "t", messages: msgs, fetcher: () => { throw new Error("no call"); } }), { ok: false, skipped: "command_off", reason: "not_connected" }, "off until Command's CTA row is read");

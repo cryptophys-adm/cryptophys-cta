@@ -103,7 +103,10 @@ kernel, sebagai services/engine terpisah dari xauusd-ai-trading-assistant"). Top
    "usulan saya"; the studio's switch only stops it; within its daily cap; from 2026-12-02, once ANTHROPIC_API_KEY is
    set, through Claude instead, owner: "semua content production dialihkan ke claude API router", with the model an
    approver stores in the studio, never in the repo, at most $10 a WIB day and $190 in all, and no call after
-   2026-12-20 23:59 WIB) to write public text, posts,
+   2026-12-20 23:59 WIB; from 2026-12-19, owner: "CTA ikut OpenRouter", posts, slides, frames, reel words and the
+   weekly summary go through OpenRouter when its key is set and `OPENROUTER_MODE` is not off, at most $1 a WIB day,
+   measured in "record" with the template posted until the owner sets "live"; a reply and a comment are never sent to
+   it) to write public text, posts,
    replies, comments and messages included, and each text it writes:
    - is written only from the facts the step hands it (the `PublicProjection`, or the comment it answers, which is
      untrusted), and names no number those facts do not hold;

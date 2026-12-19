@@ -75,7 +75,12 @@
     // The 5-minute pattern pass (owner 2026-11-27: "pattern confirmed 15m dicek tiap 15m dan langsung dipost ketika
     // muncul confirmed"): "on" reads xauusd's PublicProjection.patterns() every 5 minutes while gold trades and posts a
     // new confirmed or invalidated pattern at once; the hourly run then leaves the pattern posts to it. Anything else: off.
-    "PATTERN_FAST_PASS": "on"
+    "PATTERN_FAST_PASS": "on",
+    // The router's OpenRouter provider (owner 2026-12-19: "CTA ikut OpenRouter, lanjutkan PR"; src/agent/openrouter.mjs).
+    // "record": with the Worker secret OPENROUTER_API_KEY set, the model rewords and every guard checks its answer, but
+    // the template is what is posted; each call's outcome is stored (never its text) for the kept-rate readout.
+    // "live" posts a kept rewrite: the owner sets it, in a PR, after the measurement. Unset or anything else: off.
+    "OPENROUTER_MODE": "record"
   },
   // The public pages and the studio page. run_worker_first lists the paths the Worker answers first (owner 2026-11-19,
   // the holo war room: static files, the 670 KB scene among them, no longer invoke the Worker): the health check, the
